@@ -47,6 +47,10 @@ export default function FavoritesPage() {
     if (authLoading) return;
     setLoading(true);
     setLoadError(false);
+    // Never leave favorites from the previous learning language visible while
+    // the newly filtered list is being loaded.
+    setSongs([]);
+    setCollections([]);
     try {
       const db = getSupabaseBrowserClient();
       if (!db) throw new Error("SERVICE_UNAVAILABLE");
@@ -88,6 +92,7 @@ export default function FavoritesPage() {
       if (requestId !== refreshIdRef.current) return;
       try {
         const completion = await fetchMediaCompletion(db, userId, favoriteSongs.map((song) => song.id));
+        if (requestId !== refreshIdRef.current) return;
         setSongs(songsWithStats.map((song) => ({
           ...song,
           isCompleted: completion[song.id]?.isCompleted ?? false,
@@ -95,6 +100,7 @@ export default function FavoritesPage() {
           averageAccuracy: completion[song.id]?.averageAccuracy ?? null,
         })));
       } catch (progressError) {
+        if (requestId !== refreshIdRef.current) return;
         console.error("[favorites] Could not load completion badges.", progressError);
         setSongs(songsWithStats);
       }
