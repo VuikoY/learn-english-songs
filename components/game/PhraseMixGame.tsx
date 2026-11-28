@@ -1,24 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowUpDown, Globe, Loader2, LockKeyhole, Shuffle, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
-import ExplanationCard, { ExplanationSkeleton, StreamingExplanation } from "@/components/ExplanationCard";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { useStreamingExplanation } from "@/hooks/useStreamingExplanation";
 import TranscriptTimingModal, { type TranscriptEditContext, type TranscriptEditSave } from "@/components/TranscriptTimingEditor";
 import PhraseMixFavoriteButton from "@/components/game/PhraseMixFavoriteButton";
 import WordBank from "@/components/game/WordBank";
 import { buildRound, buildWordPool, countHideableWords, firstLetterOf, normalizeLetter, sameWord } from "@/lib/game/buildRound";
-import { readExplanationCache } from "@/lib/explanations/cache";
 import { AUDIO_END_BUFFER_SECONDS, AUDIO_START_BUFFER_SECONDS } from "@/lib/lyricTiming";
-import { queueLearningActivitySave, saveLearningActivity } from "@/lib/learningActivity";
+import { queueLearningActivitySave } from "@/lib/learningActivity";
 import { requestTranslation } from "@/lib/translation";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
-import type { Explanation } from "@/lib/types";
 import type { Round } from "@/types/game";
 
 type Phrase = {
@@ -90,8 +85,6 @@ function createSessionId(): string {
 export default function PhraseMixGame() {
   const { t, sourceLanguage, targetLanguage, uiLanguage } = useLanguage();
   const { incrementWordsToday } = useDailyWordCounter();
-  const streamExplanation = useStreamingExplanation();
-  const router = useRouter();
   const { userId, loading: authLoading } = useAuthState();
   const [favoriteMedia, setFavoriteMedia] = useState(false);
   const [favoriteCollections, setFavoriteCollections] = useState(false);
@@ -106,10 +99,6 @@ export default function PhraseMixGame() {
   const [error, setError] = useState<"none" | "empty" | "load" | "save" | "activity-save">("none");
   const [shakeKey, setShakeKey] = useState(0);
   const [recordFlash, setRecordFlash] = useState(false);
-  const [explanationStatus, setExplanationStatus] = useState<"closed" | "loading" | "open" | "error">("closed");
-  const [explanationError, setExplanationError] = useState("");
-  const [remoteExplanation, setRemoteExplanation] = useState<Explanation | null>(null);
-  const [partialExplanation, setPartialExplanation] = useState<Partial<Explanation> | null>(null);
   const [lineTranslation, setLineTranslation] = useState<string | null>(null);
   const [lineTranslationStatus, setLineTranslationStatus] = useState<"idle" | "loading" | "error">("idle");
   const [lineTranslationError, setLineTranslationError] = useState("");
@@ -222,10 +211,6 @@ export default function PhraseMixGame() {
     setConsecutiveMistakes(0);
     playerRef.current?.pause();
     pausedAtBoundaryRef.current = false;
-    setExplanationStatus("closed");
-    setExplanationError("");
-    setRemoteExplanation(null);
-    setPartialExplanation(null);
     setLineTranslation(null);
     setLineTranslationStatus("idle");
     setLineTranslationError("");
@@ -353,22 +338,6 @@ export default function PhraseMixGame() {
     }
   }
 
-  async function quitGame() {
-    const sessionId = activitySessionIdRef.current;
-    const wordsCovered = activityWordsCoveredRef.current;
-    if (userId && sessionId && wordsCovered > 0 && !activitySavedRef.current) {
-      try {
-        await saveLearningActivity({ sessionId, source: "phrase-mix", wordsCovered });
-        activitySavedRef.current = true;
-      } catch (reason) {
-        console.error("[phrase-mix] Could not save learning activity on quit.", reason);
-        setError("activity-save");
-        return;
-      }
-    }
-    router.push("/");
-  }
-
   function skipPhrase() {
     setCurrentStreak(0);
     void loadNextPhrase(phrase?.youtubeId);
@@ -413,12 +382,12 @@ export default function PhraseMixGame() {
   }, [phrase, playerReady, rewardReady]);
 
   useEffect(() => {
-    if (!phrase || phrase.activeRecall || !playerReady || loadingPhrase || transcriptEditOpen || explanationStatus !== "closed") return;
+    if (!phrase || phrase.activeRecall || !playerReady || loadingPhrase || transcriptEditOpen) return;
     const phraseKey = String(phraseInstanceId);
     if (autoPlayedPhraseRef.current === phraseKey) return;
     autoPlayedPhraseRef.current = phraseKey;
     replayPhrase();
-  }, [explanationStatus, loadingPhrase, phrase, phraseInstanceId, playerReady, replayPhrase, transcriptEditOpen]);
+  }, [loadingPhrase, phrase, phraseInstanceId, playerReady, replayPhrase, transcriptEditOpen]);
 
   const finishPhrase = useCallback((answeredCorrectly: boolean) => {
     if (!phrase) return;
@@ -443,41 +412,6 @@ export default function PhraseMixGame() {
       playerRef.current?.pause();
     }
   }, [loadingPhrase, phrase, transcriptEditOpen]);
-
-  async function toggleExplanation() {
-    if (!phrase) return;
-    if (explanationStatus === "open") {
-      setExplanationStatus("closed");
-      return;
-    }
-    if (explanationStatus === "loading") return;
-    playerRef.current?.pause();
-    setExplanationStatus("loading");
-    setExplanationError("");
-    setPartialExplanation(null);
-    try {
-      const cached = await readExplanationCache({
-        youtubeId: phrase.youtubeId,
-        lineIndex: phrase.lineIndex,
-        text: phrase.text,
-        sourceLanguage,
-        targetLanguage,
-        context: "",
-      });
-      const result = cached ?? await streamExplanation({
-        text: phrase.text,
-        youtubeId: phrase.youtubeId,
-        lineIndex: phrase.lineIndex,
-        sourceLanguage,
-        targetLanguage,
-      }, setPartialExplanation);
-      setRemoteExplanation(result);
-      setExplanationStatus("open");
-    } catch (reason) {
-      setExplanationError(reason instanceof Error ? reason.message : t("explain.requestError"));
-      setExplanationStatus("error");
-    }
-  }
 
   const showLineTranslation = useCallback(async () => {
     if (!phrase) return;
@@ -729,8 +663,6 @@ export default function PhraseMixGame() {
                   setLineTranslationStatus("idle");
                   setLineTranslationError("");
                   setTranslationExpanded(false);
-                  setExplanationStatus("closed");
-                  setRemoteExplanation(null);
                 }
                 if (previousLine || nextLine) {
                   setPhrase((current) => current ? {
@@ -770,11 +702,6 @@ export default function PhraseMixGame() {
       {error === "load" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.loadError")}</p>}
       {error === "save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.saveError")}</p>}
       {error === "activity-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.activitySaveError")}</p>}
-      <div className="sticky bottom-3 z-10 space-y-2">
-        {explanationStatus === "loading" && (partialExplanation ? <StreamingExplanation data={partialExplanation} /> : <ExplanationSkeleton />)}
-        {explanationStatus === "error" && <p role="alert" className="text-sm text-destructive">{explanationError}</p>}
-        {explanationStatus === "open" && remoteExplanation && <ExplanationCard data={remoteExplanation} />}
-      </div>
     </section>
   );
 }

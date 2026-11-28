@@ -4,12 +4,9 @@
 import { useMemo, useState } from "react";
 import { Globe, Loader2, Maximize2, Minimize2, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import ExplanationCard, { ExplanationSkeleton, StreamingExplanation } from "@/components/ExplanationCard";
 import { useLanguage } from "@/context/LanguageContext";
-import type { Explanation, LyricLine } from "@/lib/types";
-import { readExplanationCache } from "@/lib/explanations/cache";
+import type { LyricLine } from "@/lib/types";
 import { requestTranslation } from "@/lib/translation";
-import { useStreamingExplanation } from "@/hooks/useStreamingExplanation";
 import TranscriptTimingModal, { type TranscriptEditContext, type TranscriptEditSave } from "@/components/TranscriptTimingEditor";
 
 type Props = {
@@ -18,8 +15,6 @@ type Props = {
   currentTime: number;
   /** Clicking a lyric line seeks to its start. */
   onSeek: (seconds: number) => void;
-  /** Called when AI Explain is clicked, so playback can be paused. */
-  onExplainStart?: () => void;
   /** The current song ID lets the server use its Supabase explanation cache. */
   youtubeId?: string;
   /** Resolves media IDs when a playlist line belongs to a different video. */
@@ -31,12 +26,6 @@ type Props = {
   onEditPlayLine?: (seconds: number, lineIndex: number, duration: number) => void;
   onLineSaved?: (save: TranscriptEditSave) => void;
 };
-
-// Explanation panel state for one lyric line.
-type LineState =
-  | { kind: "loading"; partial?: Partial<Explanation> }
-  | { kind: "error"; message: string }
-  | { kind: "open"; explanation?: Explanation }; // The card is expanded.
 
 type TranslationState =
   | { kind: "loading" }
@@ -56,7 +45,6 @@ export default function InteractiveLyrics({
   lines,
   currentTime,
   onSeek,
-  onExplainStart,
   youtubeId,
   getLineYoutubeId,
   songId,
@@ -66,8 +54,6 @@ export default function InteractiveLyrics({
   onEditPlayLine,
   onLineSaved,
 }: Props) {
-  // Explanation panel state for each line (loading, error, or open).
-  const [lineStates, setLineStates] = useState<Record<string, LineState>>({});
   const [lineTranslations, setLineTranslations] = useState<Record<string, string>>({});
   const [lineTranslationStates, setLineTranslationStates] = useState<Record<string, TranslationState>>({});
   const [expandedTranslations, setExpandedTranslations] = useState<Record<string, boolean>>({});
@@ -75,7 +61,6 @@ export default function InteractiveLyrics({
   const [wordLookup, setWordLookup] = useState<WordLookupState | null>(null);
   const [showAllLines, setShowAllLines] = useState(false);
   const [editingLineIndex, setEditingLineIndex] = useState<number | null>(null);
-  const streamExplanation = useStreamingExplanation();
 
   // The target language controls AI explanations and their client cache.
   const { t, sourceLanguage, targetLanguage } = useLanguage();
@@ -98,16 +83,6 @@ export default function InteractiveLyrics({
   const visibleStart = Math.max(0, Math.min(visibleAnchor - 1, lines.length - 3));
   const visibleLines = showAllLines ? lines : lines.slice(visibleStart, visibleStart + 3);
   const lineListStart = showAllLines ? 0 : visibleStart;
-
-  // Update one line's state; undefined closes the panel.
-  function setLineState(id: string, state: LineState | undefined) {
-    setLineStates((prev) => {
-      const next = { ...prev };
-      if (state) next[id] = state;
-      else delete next[id];
-      return next;
-    });
-  }
 
   function translationError(error: unknown): string {
     const code = error instanceof Error ? error.message : "translation_unavailable";
@@ -176,58 +151,6 @@ export default function InteractiveLyrics({
     }
   }
 
-  async function handleExplain(index: number) {
-    const line = lines[index];
-    const id = lineId(line, index, langKey);
-
-    // A second click closes an already open card.
-    if (lineStates[id]?.kind === "open") {
-      setLineState(id, undefined);
-      return;
-    }
-
-    onExplainStart?.();
-
-    // Show the loading skeleton while requesting a new explanation.
-    setLineState(id, { kind: "loading" });
-
-    try {
-      let databaseExplanation: Explanation | null = null;
-      try {
-        databaseExplanation = await readExplanationCache({
-          youtubeId: getLineYoutubeId ? undefined : youtubeId,
-          lineIndex: index,
-          text: line.text,
-          sourceLanguage,
-          targetLanguage,
-          context: lines.slice(Math.max(0, index - 1), index + 2).filter((_, i) => i !== index - Math.max(0, index - 1)).map((item) => item.text).join(" "),
-        });
-      } catch {
-        // If the cache is unreachable, the explain endpoint can still try its own lookup and generate a response.
-      }
-      if (databaseExplanation) {
-        setLineState(id, { kind: "open", explanation: databaseExplanation });
-        return;
-      }
-      const explanation = await streamExplanation({
-          text: line.text,
-          ...(getLineYoutubeId?.(index) ?? youtubeId
-            ? { youtubeId: getLineYoutubeId?.(index) ?? youtubeId }
-            : {}),
-          ...(!getLineYoutubeId ? { lineIndex: index } : {}),
-          context: lines.slice(Math.max(0, index - 1), index + 2).filter((_, i) => i !== index - Math.max(0, index - 1)).map((item) => item.text).join(" "),
-          sourceLanguage,
-          targetLanguage,
-        }, (partial) => setLineState(id, { kind: "loading", partial }));
-
-      // The API route stores successful explanations in Supabase before returning.
-      setLineState(id, { kind: "open", explanation });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : t("explain.unknownError");
-      setLineState(id, { kind: "error", message });
-    }
-  }
-
   return (
     <div className="flex flex-col gap-2">
       <div className="flex justify-end px-2">
@@ -244,11 +167,9 @@ export default function InteractiveLyrics({
             currentTime >= line.start + line.duration &&
             currentTime < line.start + line.duration + 1
           );
-          const state = lineStates[id];
           const translationState = lineTranslationStates[id];
           const lineTranslation = line.translations?.[targetLanguage] ?? lineTranslations[id];
           const showWordLookup = wordLookup?.lineIndex === index && wordLookup.targetLanguage === targetLanguage;
-          const explanation = state?.kind === "open" ? state.explanation : undefined;
           const elapsed = Math.max(0, Math.min(currentTime - line.start, line.duration));
           const progress = isCurrent && line.duration > 0
             ? Math.round((elapsed / line.duration) * 100)
@@ -272,7 +193,7 @@ export default function InteractiveLyrics({
                   {(editingLineIndex === index || (editingLineIndex === null && isActive)) && (
                     <TranscriptTimingModal
                       context={editContext}
-                      onPause={onPause ?? onExplainStart ?? (() => undefined)}
+                      onPause={onPause ?? (() => undefined)}
                       onPlayLine={(seconds, lineIndex, duration) => {
                         if (editContext && onEditPlayLine) onEditPlayLine(seconds, lineIndex, duration);
                         else onSeek(seconds);
@@ -381,24 +302,6 @@ export default function InteractiveLyrics({
                 <p className="mx-10 mt-1 text-sm text-destructive" role="alert">{wordLookup.message}</p>
               )}
 
-              {/* Render content below the line based on its state. */}
-              {state?.kind === "loading" && (
-                state.partial
-                  ? <StreamingExplanation data={state.partial} />
-                  : <ExplanationSkeleton />
-              )}
-
-              {state?.kind === "error" && (
-                <p role="alert" className="mt-2 text-sm text-destructive">
-                  {state.message}
-                </p>
-              )}
-
-              {state?.kind === "open" && explanation && (
-                <ExplanationCard
-                  data={explanation}
-                />
-              )}
             </div>
           );
         })}

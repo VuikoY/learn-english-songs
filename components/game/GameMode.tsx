@@ -8,14 +8,11 @@ import {
   ArrowLeft,
   LogOut,
   Loader2,
-  ChevronUp,
   Globe,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import GameCompletionModal from "@/components/game/GameCompletionModal";
 import WordBank from "@/components/game/WordBank";
-import ExplanationCard, { ExplanationSkeleton, StreamingExplanation } from "@/components/ExplanationCard";
-import { useStreamingExplanation } from "@/hooks/useStreamingExplanation";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   buildRound,
@@ -26,9 +23,8 @@ import {
   sameWord,
 } from "@/lib/game/buildRound";
 import { gameReducer, initialGameState } from "@/lib/game/gameState";
-import type { Explanation, LyricLine } from "@/lib/types";
+import type { LyricLine } from "@/lib/types";
 import TranscriptTimingModal, { type TranscriptEditContext, type TranscriptEditSave } from "@/components/TranscriptTimingEditor";
-import { readExplanationCache } from "@/lib/explanations/cache";
 import { AUDIO_END_BUFFER_SECONDS } from "@/lib/lyricTiming";
 import { queueLearningActivitySave, saveLearningActivity, type LearningActivitySource } from "@/lib/learningActivity";
 import { requestTranslation } from "@/lib/translation";
@@ -87,11 +83,6 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   const { t, sourceLanguage, targetLanguage } = useLanguage();
   const { incrementWordsToday } = useDailyWordCounter();
   const activitySource = learningActivitySource ?? (songId ? "media" : "collection");
-  const streamExplanation = useStreamingExplanation();
-  const [explanationStatus, setExplanationStatus] = useState<"closed" | "loading" | "open" | "error">("closed");
-  const [explanationError, setExplanationError] = useState("");
-  const [remoteExplanation, setRemoteExplanation] = useState<Explanation | null>(null);
-  const [partialExplanation, setPartialExplanation] = useState<Partial<Explanation> | null>(null);
   const [lineTranslations, setLineTranslations] = useState<Record<string, string>>({});
   const [lineTranslationStates, setLineTranslationStates] = useState<Record<string, "loading" | "error">>({});
   const [lineTranslationErrors, setLineTranslationErrors] = useState<Record<string, string>>({});
@@ -179,7 +170,6 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   const currentLineTranslation = currentLine
     ? currentLine.translations?.[targetLanguage] ?? lineTranslations[currentTranslationKey]
     : undefined;
-  const currentLineYoutubeId = round ? getLineYoutubeId?.(round.lineIndex) ?? youtubeId : youtubeId;
   const lineEditContext = round && currentLine
     ? getLineEditContext?.(round.lineIndex) ?? (songId ? {
       songId,
@@ -214,67 +204,6 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       });
     });
   }, [phase, settings, lines, wordPool]);
-  const explainKey = currentLine ? `${sourceLanguage}>${targetLanguage}::${currentLine.text.trim().toLowerCase()}` : "";
-  const explanationLineKey = `${youtubeId ?? ""}:${round?.lineIndex ?? ""}:${explainKey}`;
-  const explanationLineRef = useRef(explanationLineKey);
-  useEffect(() => {
-    if (explanationLineRef.current === explanationLineKey) return;
-    explanationLineRef.current = explanationLineKey;
-    setExplanationStatus("closed");
-    setExplanationError("");
-    setRemoteExplanation(null);
-    setPartialExplanation(null);
-  }, [explanationLineKey]);
-
-  async function toggleExplanation() {
-    if (!currentLine || !explainKey) return;
-    if (explanationStatus === "open") {
-      setExplanationStatus("closed");
-      return;
-    }
-    onPause?.();
-    const context = lines.slice(Math.max(0, round!.lineIndex - 1), round!.lineIndex + 2)
-      .filter((_, index) => index !== round!.lineIndex - Math.max(0, round!.lineIndex - 1))
-      .map((line) => line.text)
-      .join(" ");
-    setExplanationStatus("loading");
-    setExplanationError("");
-    setPartialExplanation(null);
-    try {
-      let databaseExplanation: Explanation | null = null;
-      try {
-        databaseExplanation = await readExplanationCache({
-          youtubeId: getLineYoutubeId ? undefined : youtubeId,
-          lineIndex: round!.lineIndex,
-          text: currentLine.text,
-          sourceLanguage,
-          targetLanguage,
-          context,
-        });
-      } catch {
-        // The API route will make its own cache lookup if the browser cannot reach Supabase.
-      }
-      if (databaseExplanation) {
-        setRemoteExplanation(databaseExplanation);
-        setExplanationStatus("open");
-        return;
-      }
-      const result = await streamExplanation({
-          text: currentLine.text,
-          ...(currentLineYoutubeId ? { youtubeId: currentLineYoutubeId } : {}),
-          ...(!getLineYoutubeId ? { lineIndex: round!.lineIndex } : {}),
-          context,
-          sourceLanguage,
-          targetLanguage,
-        }, setPartialExplanation);
-      setRemoteExplanation(result);
-      setExplanationStatus("open");
-    } catch (error) {
-      setExplanationError(error instanceof Error ? error.message : "Unknown error");
-      setExplanationStatus("error");
-    }
-  }
-
   const showLineTranslation = useCallback(async () => {
     if (!currentLine || !round || !currentTranslationKey) return;
     setExpandedTranslationKey(currentTranslationKey);
@@ -893,19 +822,8 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
         )}
       </div>
 
-      {/* Bottom floating panel for AI actions or the word bank. */}
+      {/* Bottom panel for the word bank. */}
       <div className="sticky bottom-3 z-10 space-y-2">
-        {explanationStatus === "loading" && (
-          partialExplanation
-            ? <StreamingExplanation data={partialExplanation} />
-            : <ExplanationSkeleton />
-        )}
-        {explanationStatus === "error" && <p role="alert" className="text-sm text-destructive">{explanationError}</p>}
-        {explanationStatus === "open" && remoteExplanation && currentLine && (
-          <ExplanationCard
-            data={remoteExplanation}
-          />
-        )}
         {settings.mode === "fill-blanks" && (
           <WordBank items={round.bank} onPick={handlePickWord} disabled={isRoundComplete} />
         )}

@@ -59,7 +59,7 @@ export function LanguageProvider({ children, initialSettings }: { children: Reac
   const { userId, loading: authLoading } = useAuthState();
   const [settings, setSettings] = useState<LanguageSettings>(() => getInitialLanguages({ savedSettings: initialSettings }));
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+  useEffect(() => { settingsRef.current = settings; }, [settings]);
   const [hydratedUserId, setHydratedUserId] = useState<string | null | undefined>(undefined);
   const [cloudWritableUserId, setCloudWritableUserId] = useState<string | null>(null);
   const hydrated = !authLoading && hydratedUserId === userId;

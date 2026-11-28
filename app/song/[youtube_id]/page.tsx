@@ -209,7 +209,6 @@ function SongPageContent() {
             songId={songDbId}
             canEdit={canEditSong}
             onSeek={playFrom}
-            onExplainStart={pausePlayer}
             onPause={pausePlayer}
             onEditPlayLine={playEditedLine}
             onLineSaved={(save) => {

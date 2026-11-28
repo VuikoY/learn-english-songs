@@ -351,7 +351,6 @@ export default function CollectionLearningSession({ items }: Props) {
             const lineIndex = lines.findIndex((line) => line.start === seconds);
             playLine(seconds, lineIndex);
           }}
-          onExplainStart={pausePlayer}
         />
       </div>
       <div className={view === "play" ? "" : "hidden"}>
