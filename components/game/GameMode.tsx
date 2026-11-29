@@ -29,6 +29,7 @@ import { AUDIO_END_BUFFER_SECONDS } from "@/lib/lyricTiming";
 import { queueLearningActivitySave, saveLearningActivity, type LearningActivitySource } from "@/lib/learningActivity";
 import { requestTranslation } from "@/lib/translation";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
+import { useTrainingStats } from "@/context/TrainingStatsContext";
 import {
   DIFFICULTIES,
   HIDE_RATIO,
@@ -82,6 +83,7 @@ function maskWordPreservingApostrophes(word: string): string {
 export default function GameMode({ lines, currentTime, youtubeId, getLineYoutubeId, songId, collectionId, canEdit = false, getLineEditContext, onEditPlayLine, onLineSaved, onPlayLine, onStart, onAutoAdvance, onPauseAtBoundary, onPause, settings, onDifficultyChange, onProgressChange, startRequest, hasPlaybackStarted, onQuit, active, learningActivitySource, activeRecall = false, activeRecallRewardReady = false, onActiveRecallComplete, onPlayActiveRecallReward }: Props) {
   const { t, sourceLanguage, targetLanguage } = useLanguage();
   const { incrementWordsToday } = useDailyWordCounter();
+  const { recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
   const activitySource = learningActivitySource ?? (songId ? "media" : "collection");
   const [lineTranslations, setLineTranslations] = useState<Record<string, string>>({});
   const [lineTranslationStates, setLineTranslationStates] = useState<Record<string, "loading" | "error">>({});
@@ -458,6 +460,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     const wordKey = `${round?.lineIndex ?? ""}:${tokenId}`;
     dispatch({ type: "correct", wordKey });
     incrementWordsToday();
+    void recordCorrectAnswer();
     setConsecutiveMistakes(0);
     const hiddenCount = round?.tokens.filter((token) => token.hidden).length ?? 0;
     if (round && round.filledIds.length + 1 >= hiddenCount && phase === "playing" && pauseRequestedRoundRef.current === round) {
@@ -481,6 +484,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   }
 
   function registerWrong(token: WordToken) {
+    resetCurrentStreak();
     setShakeKey((key) => key + 1); // Trigger the shake animation.
     const wordKey = `${round?.lineIndex ?? ""}:${token.id}`;
     const count = consecutiveMistakes + 1;

@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
 import InteractiveLyrics from "@/components/InteractiveLyrics";
 import GameMode from "@/components/game/GameMode";
+import TrainingStatsBar from "@/components/game/TrainingStatsBar";
 import LearningModeControls from "@/components/LearningModeControls";
 import { useLanguage } from "@/context/LanguageContext";
 import { DEMO_VIDEO_ID } from "@/lib/mock-lyrics";
@@ -200,6 +201,7 @@ function SongPageContent() {
         />
 
         <YouTubePlayer key={videoId} ref={playerRef} videoId={videoId} onTimeUpdate={setCurrentTime} onPlayingChange={handlePlayingChange} />
+        <TrainingStatsBar />
 
         <div className={view === "read" ? "mx-auto w-full lg:w-[85%]" : "hidden"}>
           <InteractiveLyrics

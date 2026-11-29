@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import InteractiveLyrics from "@/components/InteractiveLyrics";
 import LearningModeControls from "@/components/LearningModeControls";
 import GameMode from "@/components/game/GameMode";
+import TrainingStatsBar from "@/components/game/TrainingStatsBar";
 import SnippetPlayer, { type SnippetPlayerHandle } from "@/components/SnippetPlayer";
 import { Headphones, LockKeyhole, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -336,6 +337,7 @@ export default function CollectionLearningSession({ items }: Props) {
           </div>
         )}
       </div>
+      <TrainingStatsBar />
       {playerError && <p role="alert" className="text-sm text-destructive">{t("collections.playerError")}</p>}
 
       <div className={view === "read" ? "mx-auto w-full lg:w-[85%]" : "hidden"}>

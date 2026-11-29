@@ -8,12 +8,14 @@ import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import TranscriptTimingModal, { type TranscriptEditContext, type TranscriptEditSave } from "@/components/TranscriptTimingEditor";
 import PhraseMixFavoriteButton from "@/components/game/PhraseMixFavoriteButton";
+import TrainingStatsBar from "@/components/game/TrainingStatsBar";
 import WordBank from "@/components/game/WordBank";
 import { buildRound, buildWordPool, countHideableWords, firstLetterOf, normalizeLetter, sameWord } from "@/lib/game/buildRound";
 import { AUDIO_END_BUFFER_SECONDS, AUDIO_START_BUFFER_SECONDS } from "@/lib/lyricTiming";
 import { queueLearningActivitySave } from "@/lib/learningActivity";
 import { requestTranslation } from "@/lib/translation";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
+import { useTrainingStats } from "@/context/TrainingStatsContext";
 import type { Round } from "@/types/game";
 
 type Phrase = {
@@ -38,29 +40,8 @@ type Phrase = {
   lines?: { text: string; start: number; duration: number }[];
 };
 
-type Records = { dailyBest: number; allTimeBest: number; date: string };
-
-const GUEST_RECORDS_KEY = "lingo-clips:phrase-mix-records:v1";
 const ONLY_FAVORITES_KEY = "lingo-clips:phrase-mix-only-favorites:v1";
 const FAVORITE_SOURCES_KEY = "lingo-clips:phrase-mix-favorite-sources:v1";
-
-function readGuestRecords(): Records {
-  const date = new Date().toISOString().slice(0, 10);
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(GUEST_RECORDS_KEY) ?? "null");
-    if (typeof parsed === "object" && parsed !== null) {
-      const value = parsed as Partial<Records>;
-      return {
-        date,
-        dailyBest: value.date === date && Number.isInteger(value.dailyBest) ? value.dailyBest! : 0,
-        allTimeBest: Number.isInteger(value.allTimeBest) ? value.allTimeBest! : 0,
-      };
-    }
-  } catch {
-    // Browser storage may be unavailable.
-  }
-  return { date, dailyBest: 0, allTimeBest: 0 };
-}
 
 function maskWord(word: string): string {
   return Array.from(word, (character) => /['’]/u.test(character) ? character : "\u2022").join("");
@@ -85,20 +66,17 @@ function createSessionId(): string {
 export default function PhraseMixGame() {
   const { t, sourceLanguage, targetLanguage, uiLanguage } = useLanguage();
   const { incrementWordsToday } = useDailyWordCounter();
+  const { loading: statsLoading, error: statsError, recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
   const { userId, loading: authLoading } = useAuthState();
   const [favoriteMedia, setFavoriteMedia] = useState(false);
   const [favoriteCollections, setFavoriteCollections] = useState(false);
   const [favoritesPreferenceLoaded, setFavoritesPreferenceLoaded] = useState(false);
   const [phrase, setPhrase] = useState<Phrase | null>(null);
   const [round, setRound] = useState<Round | null>(null);
-  const [currentStreak, setCurrentStreak] = useState(0);
   const [consecutiveMistakes, setConsecutiveMistakes] = useState(0);
-  const [records, setRecords] = useState<Records>({ date: "", dailyBest: 0, allTimeBest: 0 });
-  const [recordsLoading, setRecordsLoading] = useState(true);
   const [loadingPhrase, setLoadingPhrase] = useState(true);
   const [error, setError] = useState<"none" | "empty" | "load" | "save" | "activity-save">("none");
   const [shakeKey, setShakeKey] = useState(0);
-  const [recordFlash, setRecordFlash] = useState(false);
   const [lineTranslation, setLineTranslation] = useState<string | null>(null);
   const [lineTranslationStatus, setLineTranslationStatus] = useState<"idle" | "loading" | "error">("idle");
   const [lineTranslationError, setLineTranslationError] = useState("");
@@ -160,33 +138,6 @@ export default function PhraseMixGame() {
       // Skip persistence when browser storage is unavailable.
     }
   }, [favoritesPreferenceLoaded, favoriteMedia, favoriteCollections]);
-
-  useEffect(() => {
-    if (authLoading) return;
-    let active = true;
-    void (async () => {
-      if (!userId) {
-        const guestRecords = readGuestRecords();
-        queueMicrotask(() => {
-          if (!active) return;
-          setRecords(guestRecords);
-          setRecordsLoading(false);
-        });
-        return;
-      }
-      try {
-        const recordsResponse = await fetch("/api/phrase-mix?action=records", { cache: "no-store" });
-        const recordsResult = await recordsResponse.json().catch(() => null) as { records?: Records } | null;
-        if (!recordsResponse.ok || !recordsResult?.records) throw new Error("Record lookup failed");
-        if (active) setRecords(recordsResult.records);
-      } catch {
-        if (active) setError("save");
-      } finally {
-        if (active) setRecordsLoading(false);
-      }
-    })();
-    return () => { active = false; };
-  }, [authLoading, userId]);
 
   useEffect(() => {
     const saveBeforeExit = () => {
@@ -282,13 +233,13 @@ export default function PhraseMixGame() {
   }, [favoriteMedia, favoriteCollections, sourceLanguage, userId]);
 
   useEffect(() => {
-    if (authLoading || recordsLoading || !favoritesPreferenceLoaded || autoStartRef.current) return;
+    if (authLoading || statsLoading || !favoritesPreferenceLoaded || autoStartRef.current) return;
     autoStartRef.current = true;
     activitySessionIdRef.current = createSessionId();
     activityWordsCoveredRef.current = 0;
     activitySavedRef.current = false;
     void loadNextPhrase();
-  }, [authLoading, favoritesPreferenceLoaded, loadNextPhrase, recordsLoading]);
+  }, [authLoading, favoritesPreferenceLoaded, loadNextPhrase, statsLoading]);
 
   useEffect(() => {
     if (authLoading || !favoritesPreferenceLoaded) return;
@@ -299,53 +250,18 @@ export default function PhraseMixGame() {
     }
     if (favoriteFilterKeyRef.current === filterKey) return;
     favoriteFilterKeyRef.current = filterKey;
-    setCurrentStreak(0);
+    resetCurrentStreak();
     void loadNextPhrase();
-  }, [authLoading, favoriteCollections, favoriteMedia, favoritesPreferenceLoaded, loadNextPhrase, sourceLanguage, userId]);
-
-  async function saveRecord(score: number) {
-    const date = new Date().toISOString().slice(0, 10);
-    if (!userId) {
-      const updated = {
-        date,
-        dailyBest: Math.max(records.date === date ? records.dailyBest : 0, score),
-        allTimeBest: Math.max(records.allTimeBest, score),
-      };
-      const brokeRecord = updated.dailyBest > (records.date === date ? records.dailyBest : 0) || updated.allTimeBest > records.allTimeBest;
-      setRecords(updated);
-      try {
-        localStorage.setItem(GUEST_RECORDS_KEY, JSON.stringify(updated));
-      } catch {
-        setError("save");
-      }
-      if (brokeRecord) setRecordFlash(true);
-      return;
-    }
-
-    try {
-      const response = await fetch("/api/phrase-mix", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ streak: score }),
-      });
-      const result = await response.json() as { records?: Records; error?: string };
-      if (!response.ok || !result.records) throw new Error("Record save failed");
-      const brokeRecord = result.records.dailyBest > (records.date === date ? records.dailyBest : 0) || result.records.allTimeBest > records.allTimeBest;
-      setRecords(result.records);
-      if (brokeRecord) setRecordFlash(true);
-    } catch {
-      setError("save");
-    }
-  }
+  }, [authLoading, favoriteCollections, favoriteMedia, favoritesPreferenceLoaded, loadNextPhrase, resetCurrentStreak, sourceLanguage, userId]);
 
   function skipPhrase() {
-    setCurrentStreak(0);
+    resetCurrentStreak();
     void loadNextPhrase(phrase?.youtubeId);
   }
 
   function registerWrongAnswer() {
     setShakeKey((value) => value + 1);
-    setCurrentStreak(0);
+    resetCurrentStreak();
     if (!nextBlank || !round) return;
 
     const mistakeCount = consecutiveMistakes + 1;
@@ -461,11 +377,9 @@ export default function PhraseMixGame() {
   function registerCorrectAnswer(bankItemId?: string) {
     if (!nextBlank || !round || loadingPhrase) return;
     setConsecutiveMistakes(0);
-    const nextStreak = currentStreak + 1;
-    setCurrentStreak(nextStreak);
     activityWordsCoveredRef.current += 1;
     incrementWordsToday();
-    void saveRecord(nextStreak);
+    void recordCorrectAnswer().then((saved) => { if (!saved) setError("save"); });
     const filledIds = [...round.filledIds, nextBlank.id];
     setRound({
       ...round,
@@ -518,13 +432,6 @@ export default function PhraseMixGame() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [loadingPhrase, nextBlank, phrase, playerReady, transcriptEditOpen, replayPhrase, round]);
-
-  useEffect(() => {
-    if (recordFlash) {
-      const timer = window.setTimeout(() => setRecordFlash(false), 1200);
-      return () => window.clearTimeout(timer);
-    }
-  }, [recordFlash]);
 
   useEffect(() => {
     if (shakeKey === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -584,20 +491,7 @@ export default function PhraseMixGame() {
         )}
       </div>
 
-      <div className="grid w-full grid-cols-2 gap-1 rounded-xl border border-neutral-800 bg-neutral-900/80 p-2.5 text-center text-xs text-neutral-100 sm:grid-cols-3 sm:gap-3 sm:px-4 sm:text-sm">
-        <div className="min-w-0">
-          <p className="truncate text-neutral-300">{t("game.phraseMix.currentStreak")}</p>
-          <p className="font-semibold tabular-nums" aria-live="polite">{currentStreak}</p>
-        </div>
-        <div className={`min-w-0 ${recordFlash ? "animate-pulse text-amber-300" : ""}`}>
-          <p className="truncate text-neutral-300">{t("game.phraseMix.dailyBest")}</p>
-          <p className="font-semibold tabular-nums">{records.dailyBest}</p>
-        </div>
-        <div className={`min-w-0 ${recordFlash ? "animate-pulse text-amber-300" : ""}`}>
-          <p className="truncate text-neutral-300">{t("game.phraseMix.allTimeBest")}</p>
-          <p className="font-semibold tabular-nums">{records.allTimeBest}</p>
-        </div>
-      </div>
+      <TrainingStatsBar />
 
       <div className="flex w-full flex-nowrap items-center gap-1.5">
         <Button className="w-auto shrink-0 whitespace-nowrap px-2" type="button" variant="outline" size="sm" disabled={loadingPhrase} onClick={skipPhrase}>
@@ -620,7 +514,7 @@ export default function PhraseMixGame() {
           </label>
         </div>
       </div>
-      {!authLoading && !userId && <p className="text-center text-xs text-neutral-300">{t("game.phraseMix.signInFavorites")}</p>}
+      {!authLoading && !userId && <p className="text-center text-sm font-medium text-slate-500 dark:text-slate-500">{t("game.phraseMix.signInFavorites")}</p>}
 
       {phrase?.activeRecall && (
         <div className="rounded-xl border border-primary/40 bg-primary/10 px-5 py-4 text-center" aria-live="polite">
@@ -700,7 +594,7 @@ export default function PhraseMixGame() {
       {phrase && loadingPhrase && <span className="sr-only" role="status">{t("game.phraseMix.next")}</span>}
       {error === "empty" && <p role="status" className="text-sm text-muted-foreground">{t("game.phraseMix.noPhrases")}</p>}
       {error === "load" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.loadError")}</p>}
-      {error === "save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.saveError")}</p>}
+      {(error === "save" || statsError) && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.saveError")}</p>}
       {error === "activity-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.activitySaveError")}</p>}
     </section>
   );
