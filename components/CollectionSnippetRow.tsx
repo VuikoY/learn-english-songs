@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Globe, Loader2, Play, Trash2 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -45,6 +45,8 @@ export default function CollectionSnippetRow({
   const [translation, setTranslation] = useState<{ expanded: boolean; loading: boolean; text?: string; error?: string }>({ expanded: false, loading: false });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const hoveredRef = useRef(false);
+  const toggleTranslationRef = useRef<() => void>(() => undefined);
 
   async function commit(updated: EditableCollectionSnippet) {
     const rounded = { ...updated, start: roundToTenth(updated.start), duration: roundDuration(updated.duration) };
@@ -101,8 +103,23 @@ export default function CollectionSnippetRow({
     }
   }
 
+  useEffect(() => {
+    toggleTranslationRef.current = () => { void toggleTranslation(); };
+  });
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!hoveredRef.current || event.key !== "ArrowRight" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || target?.closest("input, textarea, select, button, a, [role=\"button\"]")) return;
+      event.preventDefault();
+      toggleTranslationRef.current();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
-    <div className="min-w-[392px] rounded-md border bg-background p-1">
+    <div className="min-w-[392px] rounded-md border bg-background p-1" onMouseEnter={() => { hoveredRef.current = true; }} onMouseLeave={() => { hoveredRef.current = false; }}>
       <div className="grid grid-cols-[32px_64px_60px_minmax(80px,1fr)_60px_32px_32px] items-center gap-1.5">
         <button
           type="button"

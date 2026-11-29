@@ -1,7 +1,7 @@
 // components/InteractiveLyrics.tsx
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Globe, Loader2, Maximize2, Minimize2, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
@@ -84,12 +84,12 @@ export default function InteractiveLyrics({
   const visibleLines = showAllLines ? lines : lines.slice(visibleStart, visibleStart + 3);
   const lineListStart = showAllLines ? 0 : visibleStart;
 
-  function translationError(error: unknown): string {
+  const translationError = useCallback((error: unknown): string => {
     const code = error instanceof Error ? error.message : "translation_unavailable";
     if (code === "invalid_request") return t("lyrics.translationInvalid");
     if (code === "unsupported_language") return t("lyrics.translationUnsupported");
     return t("lyrics.translationError");
-  }
+  }, [t]);
 
   async function handleWordClick(word: string, index: number) {
     const key = `${sourceLanguage}:${targetLanguage}:${word.toLowerCase()}`;
@@ -117,7 +117,7 @@ export default function InteractiveLyrics({
     }
   }
 
-  async function handleLineTranslation(index: number) {
+  const handleLineTranslation = useCallback(async (index: number) => {
     const line = lines[index];
     const id = lineId(line, index, langKey);
     if (expandedTranslations[id]) {
@@ -149,7 +149,20 @@ export default function InteractiveLyrics({
         [id]: { kind: "error", message: translationError(error) },
       }));
     }
-  }
+  }, [expandedTranslations, getLineYoutubeId, langKey, lineTranslationStates, lineTranslations, lines, sourceLanguage, targetLanguage, translationError, youtubeId]);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "ArrowRight" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || target?.closest("input, textarea, select, button, a, [role=\"button\"]")) return;
+      if (editingLineIndex !== null || lines.length === 0) return;
+      event.preventDefault();
+      void handleLineTranslation(currentLineIndex);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [currentLineIndex, editingLineIndex, handleLineTranslation, lines.length]);
 
   return (
     <div className="flex flex-col gap-2">

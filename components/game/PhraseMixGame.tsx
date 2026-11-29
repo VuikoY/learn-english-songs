@@ -367,13 +367,13 @@ export default function PhraseMixGame() {
     return () => window.clearTimeout(timeoutId);
   }, [lineTranslation, lineTranslationStatus, loadingPhrase, phrase, showLineTranslation]);
 
-  function toggleTranslation() {
+  const toggleTranslation = useCallback(() => {
     if (translationExpanded) {
       setTranslationExpanded(false);
       return;
     }
     void showLineTranslation();
-  }
+  }, [showLineTranslation, translationExpanded]);
 
   function registerCorrectAnswer(bankItemId?: string) {
     if (!nextBlank || !round || loadingPhrase) return;
@@ -419,6 +419,12 @@ export default function PhraseMixGame() {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (event.key === "ArrowRight") {
+        if (!phrase || phrase.activeRecall) return;
+        event.preventDefault();
+        toggleTranslation();
+        return;
+      }
       if (event.key === "ArrowUp" || event.key === "ArrowDown") {
         if (!phrase || !playerReady) return;
         event.preventDefault();
@@ -432,7 +438,7 @@ export default function PhraseMixGame() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [loadingPhrase, nextBlank, phrase, playerReady, transcriptEditOpen, replayPhrase, round]);
+  }, [loadingPhrase, nextBlank, phrase, playerReady, transcriptEditOpen, replayPhrase, round, toggleTranslation]);
 
   useEffect(() => {
     if (shakeKey === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;

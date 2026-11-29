@@ -240,13 +240,13 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     }
   }, [currentLine, currentLineTranslation, currentTranslationKey, getLineYoutubeId, lineTranslationStates, round, sourceLanguage, t, targetLanguage, youtubeId]);
 
-  function toggleLineTranslation() {
+  const toggleLineTranslation = useCallback(() => {
     if (expandedTranslationKey === currentTranslationKey) {
       setExpandedTranslationKey(null);
       return;
     }
     void showLineTranslation();
-  }
+  }, [currentTranslationKey, expandedTranslationKey, showLineTranslation]);
 
   useEffect(() => {
     if (!activeRecall || phase !== "playing" || !currentLine || !round || transcriptEditOpen) return;
@@ -544,6 +544,11 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
         goPrevious();
         return;
       }
+      if (event.key === "ArrowRight") {
+        event.preventDefault();
+        toggleLineTranslation();
+        return;
+      }
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         if (activeRecall && !activeRecallRewardReady) return;
         if (!currentLine || !onPlayLine) return;
@@ -560,7 +565,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeRecall, activeRecallRewardReady, currentLine, goPrevious, isGamePlaying, onPlayLine, position, replayCurrentLine, settings.mode]);
+  }, [activeRecall, activeRecallRewardReady, currentLine, goPrevious, isGamePlaying, onPlayLine, position, replayCurrentLine, settings.mode, toggleLineTranslation]);
 
   // ---------- Shake animation for incorrect answers ----------
   // Use the Web Animations API instead of CSS keyframes.

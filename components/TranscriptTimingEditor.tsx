@@ -58,6 +58,7 @@ export function TranscriptTimingEditor({ videoId, lines, onLinesChange, compact 
   const { t, sourceLanguage, targetLanguage } = useLanguage();
   const [currentTime, setCurrentTime] = useState(0);
   const [lineTranslations, setLineTranslations] = useState<Record<string, { loading: boolean; expanded: boolean; translation?: string; error?: string }>>({});
+  const translateLineRef = useRef<(index: number) => void>(() => undefined);
   const [emptyLineInputs, setEmptyLineInputs] = useState<Record<number, { start?: boolean; duration?: boolean }>>({});
   const handleTimeUpdate = useCallback((seconds: number) => {
     const previousTime = previousTimeRef.current;
@@ -130,6 +131,23 @@ export function TranscriptTimingEditor({ videoId, lines, onLinesChange, compact 
       setLineTranslations((current) => ({ ...current, [key]: { loading: false, expanded: true, error: t("lyrics.translationError") } }));
     }
   }
+
+  useEffect(() => {
+    translateLineRef.current = (index) => { void translateLine(index); };
+  });
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "ArrowRight" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || target?.closest("input, textarea, select, button, a, [role=\"button\"]")) return;
+      event.preventDefault();
+      const currentIndex = activeLineIndex ?? Math.max(0, lines.findLastIndex((line) => line.start <= currentTime));
+      if (lines.length === 0) return;
+      translateLineRef.current(currentIndex);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeLineIndex, currentTime, lines]);
 
   return <div className="grid gap-4">
     {!compact && <section className="space-y-2"><h3 className="font-medium">{t("dashboard.player")}</h3><YouTubePlayer ref={playerRef} videoId={videoId} onTimeUpdate={handleTimeUpdate} onPlayingChange={handlePlaybackChange}/><p className="text-sm text-muted-foreground">{t("dashboard.reviewTiming")}</p><p className="text-xs tabular-nums text-muted-foreground">{formatTimestamp(currentTime)}</p></section>}
