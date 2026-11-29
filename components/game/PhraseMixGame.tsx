@@ -9,6 +9,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import TranscriptTimingModal, { type TranscriptEditContext, type TranscriptEditSave } from "@/components/TranscriptTimingEditor";
 import PhraseMixFavoriteButton from "@/components/game/PhraseMixFavoriteButton";
 import TrainingStatsBar from "@/components/game/TrainingStatsBar";
+import TranslatableWord from "@/components/game/TranslatableWord";
 import WordBank from "@/components/game/WordBank";
 import { buildRound, buildWordPool, countHideableWords, firstLetterOf, normalizeLetter, sameWord } from "@/lib/game/buildRound";
 import { AUDIO_END_BUFFER_SECONDS, AUDIO_START_BUFFER_SECONDS } from "@/lib/lyricTiming";
@@ -573,8 +574,8 @@ export default function PhraseMixGame() {
             <p className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2 gap-y-3 text-xl leading-snug">
               {round && round.tokens.map((token) => {
                 if (!token.hidden) return <span key={token.id}>{token.raw}</span>;
-                if (round.revealedIds.includes(token.id)) return <span key={token.id} className="font-semibold text-amber-700 dark:text-amber-300">{token.raw}</span>;
-                if (round.filledIds.includes(token.id)) return <span key={token.id} className="font-semibold text-emerald-700 dark:text-emerald-300">{token.raw}</span>;
+                if (round.revealedIds.includes(token.id)) return <span key={token.id} className="font-semibold text-amber-700 dark:text-amber-300"><TranslatableWord key={`${phrase.lineIndex}:${token.id}:${token.core}:${targetLanguage}`} word={token.core}>{token.raw}</TranslatableWord></span>;
+                if (round.filledIds.includes(token.id)) return <span key={token.id} className="font-semibold text-emerald-700 dark:text-emerald-300"><TranslatableWord key={`${phrase.lineIndex}:${token.id}:${token.core}:${targetLanguage}`} word={token.core}>{token.raw}</TranslatableWord></span>;
                 return <span key={token.id}>{token.leading}<span role="img" aria-label={t("game.hiddenWord")} className="inline-flex min-w-8 items-center justify-center px-1 text-center leading-none text-foreground" style={{ width: `${Math.min(Math.max(token.core.length, 2), 14)}ch` }}>{phrase.gameMode === "first-letter" ? maskWord(token.core) : "___"}</span>{token.trailing}</span>;
               })}
             </p>

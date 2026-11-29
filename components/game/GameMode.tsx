@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import GameCompletionModal from "@/components/game/GameCompletionModal";
 import WordBank from "@/components/game/WordBank";
+import TranslatableWord from "@/components/game/TranslatableWord";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   buildRound,
@@ -762,7 +763,9 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
                   key={token.id}
                   className={`font-semibold duration-200 animate-in zoom-in-90 ${revealed ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300"}`}
                 >
-                  {token.raw}
+                  <TranslatableWord key={`${round.lineIndex}:${token.id}:${token.core}:${targetLanguage}`} word={token.core}>
+                    {token.raw}
+                  </TranslatableWord>
                 </span>
               );
             }
