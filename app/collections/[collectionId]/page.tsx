@@ -1,12 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Loader2 } from "lucide-react";
 import CollectionLearningSession, { type CollectionLearningItem } from "@/components/CollectionLearningSession";
-import CollectionFavoriteButton from "@/components/CollectionFavoriteButton";
-import CollectionCompletionButton from "@/components/CollectionCompletionButton";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -116,30 +112,15 @@ function WordCollectionContent() {
     return () => { active = false; };
   }, [authLoading, loadCollection]);
 
-  const collectionListHref = collection?.isOwner ? "/my-collections" : "/collections";
-
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
-      <Link href={collectionListHref} className="inline-flex items-center gap-2 text-sm text-primary underline-offset-4 hover:underline">
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        {t("nav.collections")}
-      </Link>
-
-      {authLoading || loading ? (
-        <p role="status" className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" />{t("collections.loading")}</p>
-      ) : error ? (
+    <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-3 sm:py-5">
+      {authLoading || loading ? null : error ? (
         <p role="alert" className="text-destructive">{t("collections.loadError")}</p>
       ) : collection ? (
         <>
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0 flex-1">
-              <h1 title={collection.title} className="block w-full truncate text-3xl font-bold">{collection.title}</h1>
-              <p className="mt-1 text-sm text-muted-foreground">{t("collections.instruction")}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <CollectionCompletionButton collectionId={collection.id} />
-              {collection.isPublic && <CollectionFavoriteButton collectionId={collection.id} />}
-            </div>
+          <div className="mx-auto w-full lg:w-[65%]">
+            <h1 title={collection.title} className="block w-full truncate text-xl font-bold sm:text-2xl">{collection.title}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{t("collections.instruction")}</p>
           </div>
 
           {items.length === 0 ? (

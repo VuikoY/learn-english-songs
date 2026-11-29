@@ -92,12 +92,6 @@ function SongPageContent() {
   const handlePlayingChange = useCallback((isPlaying: boolean) => {
     if (isPlaying) setHasPlaybackStarted(true);
   }, []);
-  const resetVideoToStart = useCallback(() => {
-    pausePlayer();
-    playerRef.current?.seekTo(0);
-    setCurrentTime(0);
-    setHasPlaybackStarted(false);
-  }, [pausePlayer]);
   function playFrom(seconds: number) {
     playerRef.current?.seekTo(seconds);
     playerRef.current?.play();
@@ -230,7 +224,7 @@ function SongPageContent() {
           />
         </div>
         <div className={view === "play" ? "" : "hidden"}>
-          <GameMode active={view === "play"} hasPlaybackStarted={hasPlaybackStarted} onQuit={resetVideoToStart} startRequest={gameStartRequest} key={videoId} lines={lines} currentTime={currentTime} youtubeId={videoId} songId={songDbId} canEdit={canEditSong} onLineSaved={(save: TranscriptEditSave) => {
+          <GameMode active={view === "play"} hasPlaybackStarted={hasPlaybackStarted} startRequest={gameStartRequest} key={videoId} lines={lines} currentTime={currentTime} youtubeId={videoId} songId={songDbId} canEdit={canEditSong} onLineSaved={(save: TranscriptEditSave) => {
             if (save.lines) {
               setLines(save.lines);
               return;

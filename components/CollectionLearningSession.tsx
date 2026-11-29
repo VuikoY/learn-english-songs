@@ -263,18 +263,6 @@ export default function CollectionLearningSession({ items }: Props) {
     return () => window.clearTimeout(timeoutId);
   }, [clipEnded, playLine, position, timeline, view]);
 
-  const onQuitGame = useCallback(() => {
-    setAutoPlay(false);
-    setClipEnded(false);
-    setCurrentTime(0);
-    setHasPlaybackStarted(false);
-    if (position === 0) {
-      playerRef.current?.restart();
-    } else {
-      setPosition(0);
-    }
-  }, [position]);
-
   const onPlayingChange = useCallback((isPlaying: boolean) => {
     if (isPlaying) {
       setHasPlaybackStarted(true);
@@ -359,7 +347,6 @@ export default function CollectionLearningSession({ items }: Props) {
         <GameMode
           active={view === "play"}
           hasPlaybackStarted={hasPlaybackStarted}
-          onQuit={onQuitGame}
           startRequest={gameStartRequest}
           lines={lines}
           collectionId={currentEntry.item.collectionId}

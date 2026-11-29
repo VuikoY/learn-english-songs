@@ -5,8 +5,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   ArrowUpDown,
-  ArrowLeft,
-  LogOut,
   Loader2,
   Globe,
 } from "lucide-react";
@@ -65,7 +63,6 @@ type Props = {
   onProgressChange: (current: number, total: number) => void;
   startRequest: number;
   hasPlaybackStarted: boolean;
-  onQuit: () => void;
   active: boolean;
   learningActivitySource?: LearningActivitySource;
   activeRecall?: boolean;
@@ -80,7 +77,7 @@ function maskWordPreservingApostrophes(word: string): string {
   ).join("");
 }
 
-export default function GameMode({ lines, currentTime, youtubeId, getLineYoutubeId, songId, collectionId, canEdit = false, getLineEditContext, onEditPlayLine, onLineSaved, onPlayLine, onStart, onAutoAdvance, onPauseAtBoundary, onPause, settings, onDifficultyChange, onProgressChange, startRequest, hasPlaybackStarted, onQuit, active, learningActivitySource, activeRecall = false, activeRecallRewardReady = false, onActiveRecallComplete, onPlayActiveRecallReward }: Props) {
+export default function GameMode({ lines, currentTime, youtubeId, getLineYoutubeId, songId, collectionId, canEdit = false, getLineEditContext, onEditPlayLine, onLineSaved, onPlayLine, onStart, onAutoAdvance, onPauseAtBoundary, onPause, settings, onDifficultyChange, onProgressChange, startRequest, hasPlaybackStarted, active, learningActivitySource, activeRecall = false, activeRecallRewardReady = false, onActiveRecallComplete, onPlayActiveRecallReward }: Props) {
   const { t, sourceLanguage, targetLanguage } = useLanguage();
   const { incrementWordsToday } = useDailyWordCounter();
   const { recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
@@ -422,24 +419,6 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     onPlayLine(currentLine.start, round?.lineIndex ?? position);
   }, [activeRecall, activeRecallRewardReady, currentLine, onPlayActiveRecallReward, onPlayLine, position, round]);
 
-  async function quitToSetup() {
-    const sessionId = activitySessionIdRef.current;
-    if (sessionId && completedWords > 0 && !activitySavedRef.current) {
-      try {
-        await saveLearningActivity({ sessionId, source: activitySource, wordsCovered: completedWords });
-        activitySavedRef.current = true;
-        setActivitySaveError(null);
-      } catch (error) {
-        console.error("[game] Could not save learning activity on quit.", error);
-        setActivitySaveError(error instanceof Error && error.message === "AUTH_REQUIRED" ? "sign-in" : "error");
-      }
-    }
-    setRound(null);
-    setPosition(0);
-    setPhase("setup");
-    onQuit();
-  }
-
   // ---------- Answer handling ----------
 
   function completeActiveRecallLine(lineIndex: number) {
@@ -666,7 +645,6 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
         isCompleted={accuracy >= 80}
         progressStatus={progressStatus}
         onPlayAgain={startGame}
-        onExit={quitToSetup}
       />
     );
   }
@@ -678,50 +656,51 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
 
   return (
     <section className="space-y-4">
-      <div className="flex w-full items-center gap-3 rounded-xl border border-neutral-800 bg-neutral-900/80 p-2.5 px-4 text-sm text-neutral-100">
-        <span className="shrink-0">🎯 {t("game.accuracy")}: <strong className="tabular-nums">{accuracy}%</strong></span>
-        <div
-          role="progressbar"
-          aria-label={t("game.wordProgress")}
-          aria-valuemin={0}
-          aria-valuemax={totalHiddenWords}
-          aria-valuenow={completedWords}
-          className="mx-1 min-w-20 flex-1 overflow-hidden rounded-full"
-          style={{ flex: "1 1 8rem", height: "8px", backgroundColor: "#262626" }}
-        >
-          <div
-            className="block rounded-full transition-all duration-300"
-            style={{ width: `${progressPercent}%`, height: "100%", backgroundColor: "#10b981" }}
-          />
-        </div>
-        <span className="shrink-0">✍️ {t("game.words")}: <strong className="tabular-nums">{completedWords} / {totalHiddenWords}</strong></span>
-      </div>
-      {nextBlank && (
-        <div role="img" className="flex justify-end" aria-label={t("game.mistakesRemaining", { count: 2 - activeWordMistakes })}>
-          <span className="flex gap-1" aria-hidden="true">
-            {[0, 1].map((index) => (
-              <span key={index} className={`size-2 rounded-full ${index < activeWordMistakes ? "bg-red-500" : "bg-neutral-400/40"}`} />
-            ))}
+      <div className="flex w-full min-w-0 items-center justify-between gap-3">
+        <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-2 text-xs text-neutral-100">
+          {onPlayLine && (!activeRecall || activeRecallRewardReady) && (
+            <Button
+              className="h-8 shrink-0 gap-1.5 whitespace-nowrap px-2 text-white hover:text-white"
+              type="button"
+              size="sm"
+              variant="ghost"
+              title={t("game.replay")}
+              aria-label={t("game.replay")}
+              onClick={replayCurrentLine}
+            >
+              <ArrowUpDown className="size-4 text-white" aria-hidden="true" />
+              {t("game.replay")}
+            </Button>
+          )}
+          <span role="img" className="flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums" aria-label={`${t("game.accuracy")}: ${accuracy}%`}>
+            <span className="text-base leading-none" aria-hidden="true">{"\u{1F3AF}"}</span>{accuracy}%
           </span>
-        </div>
-      )}
-
-      <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_minmax(0,1fr)]">
-        {onPlayLine && !activeRecall && (
-          <Button className="w-full min-w-0 whitespace-normal px-2" type="button" variant="outline" size="sm" disabled={position === 0} onClick={goPrevious}>
-            <ArrowLeft className="size-4" />
-            {t("game.previous")}
-          </Button>
-        )}
-        {onPlayLine && (!activeRecall || activeRecallRewardReady) && (
-          <Button className="w-full min-w-0 whitespace-normal px-2" type="button" variant="outline" size="sm" onClick={replayCurrentLine}>
-            <ArrowUpDown className="size-4" />
-            {t("game.replay")}
-          </Button>
-        )}
-        <div className="flex items-center justify-center gap-1">
+          <div
+            role="progressbar"
+            aria-label={t("game.wordProgress")}
+            aria-valuemin={0}
+            aria-valuemax={totalHiddenWords}
+            aria-valuenow={completedWords}
+            className="min-w-[80px] flex-1 overflow-hidden rounded-full"
+            style={{ height: "8px", backgroundColor: "#262626" }}
+          >
+            <div
+              className="block rounded-full transition-all duration-300"
+              style={{ width: `${progressPercent}%`, height: "100%", backgroundColor: "#10b981" }}
+            />
+          </div>
+          <span role="img" className="flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums" aria-label={`${t("game.words")}: ${completedWords} / ${totalHiddenWords}`}>
+            <span className="text-base leading-none" aria-hidden="true">{"\u270D\uFE0F"}</span>{completedWords}/{totalHiddenWords}
+          </span>
+          {nextBlank && (
+            <span role="img" className="flex shrink-0 gap-1" aria-label={t("game.mistakesRemaining", { count: 2 - activeWordMistakes })}>
+              {[0, 1].map((index) => (
+                <span key={index} className={`size-2 rounded-full ${index < activeWordMistakes ? "bg-red-500" : "bg-white"}`} />
+              ))}
+            </span>
+          )}
           <Button
-            className="size-8 min-w-8 p-0 text-muted-foreground hover:text-foreground"
+            className="size-8 min-w-8 shrink-0 p-0 text-white hover:text-white"
             type="button"
             size="sm"
             variant="ghost"
@@ -735,18 +714,11 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
             onClick={() => void toggleLineTranslation()}
           >
             {lineTranslationStates[currentTranslationKey] === "loading"
-              ? <Loader2 className="size-4 animate-spin" aria-hidden="true"/>
-              : <Globe className="size-4" aria-hidden="true"/>}
+              ? <Loader2 className="size-4 text-white animate-spin" aria-hidden="true" />
+              : <Globe className="size-4 text-white" aria-hidden="true" />}
           </Button>
         </div>
-        <Button className="w-full min-w-0 whitespace-normal px-2" type="button" variant="ghost" size="sm" onClick={quitToSetup}>
-          <span className="flex w-full items-center justify-end gap-2">
-            <LogOut className="size-4" />
-            {t("game.quit")}
-          </span>
-        </Button>
       </div>
-
       {activeRecall && (
         <div className="rounded-xl border border-primary/40 bg-primary/10 px-5 py-4 text-center" aria-live="polite">
           {lineTranslationStates[currentTranslationKey] === "loading" && (

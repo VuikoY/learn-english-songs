@@ -81,14 +81,10 @@ export default function CollectionsPage() {
         <h1 className="text-3xl font-bold">{t("collections.title")}</h1>
         <p className="text-muted-foreground">{t("collections.subtitle")}</p>
       </header>
-      {authLoading ? (
-        <p role="status" className="text-muted-foreground">{t("collections.loading")}</p>
-      ) : (
+      {!authLoading && (
         <>
           {loadError && <p role="alert" className="text-sm text-destructive">{t("collections.loadError")}</p>}
-          {loading ? (
-            <p role="status" className="text-muted-foreground">{t("collections.loading")}</p>
-          ) : collections.length > 0 ? (
+          {!loading && collections.length > 0 ? (
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {collections.map((collection) => (
                 <li key={collection.id} className="overflow-hidden rounded-xl border bg-card shadow-sm">
@@ -117,7 +113,7 @@ export default function CollectionsPage() {
                 </li>
               ))}
             </ul>
-          ) : !loadError ? (
+          ) : !loading && !loadError ? (
             <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
               {t("collections.publicEmpty")}
             </p>

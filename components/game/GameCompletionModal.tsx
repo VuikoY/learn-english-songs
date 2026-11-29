@@ -11,7 +11,6 @@ type Props = {
   isCompleted: boolean;
   progressStatus: "idle" | "saving" | "saved" | "error" | "sign-in";
   onPlayAgain: () => void;
-  onExit: () => void;
 };
 
 export default function GameCompletionModal({
@@ -22,7 +21,6 @@ export default function GameCompletionModal({
   isCompleted,
   progressStatus,
   onPlayAgain,
-  onExit,
 }: Props) {
   const { t } = useLanguage();
 
@@ -70,7 +68,6 @@ export default function GameCompletionModal({
         )}
         <div className="flex flex-wrap gap-2">
           <Button type="button" onClick={onPlayAgain}>{t("game.playAgain")}</Button>
-          <Button type="button" variant="outline" onClick={onExit}>{t("game.quit")}</Button>
         </div>
       </section>
     </div>
