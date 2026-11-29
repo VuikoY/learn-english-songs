@@ -1,11 +1,11 @@
 ﻿---
 name: reuse-existing-ui
-description: Reuse existing UI components and interaction patterns when implementing interface changes, especially when the user asks for an identical existing interface.
+description: Required before any UI, layout, component, style, interaction, or feature change; inspect and reuse existing UI components and patterns before introducing new ones.
 ---
 
 # Reuse existing UI
 
-When a user asks to make one interface identical to another, inspect the existing implementation and use that implementation directly wherever practical. Prefer extending or relocating an existing component over creating a parallel component with duplicated markup or behavior.
+Use this skill before any interface or feature implementation. When a user asks to make one interface identical to another, inspect the existing implementation and use it directly wherever practical. Prefer extending or relocating an existing component over creating a parallel component with duplicated markup or behavior.
 
 Before changing code:
 

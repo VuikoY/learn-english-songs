@@ -469,7 +469,10 @@ export default function PhraseMixGame() {
 
   return (
     <section className="space-y-4" aria-busy={loadingPhrase}>
-      <h1 className="text-center text-xl font-bold sm:text-2xl">{uiLanguage === "uk" ? "Мікс фраз — тренування аудіювання за відео та колекціями" : uiLanguage === "ru" ? "Микс фраз — тренировка аудирования по видео и коллекциям" : uiLanguage === "pl" ? "Miks fraz — ćwiczenie słuchania z filmów i kolekcji" : uiLanguage === "es" ? "Mezcla de frases — practica la comprensión auditiva con vídeos y colecciones" : "Phrase Mix — listening practice with videos and collections"}</h1>
+      <header className="space-y-1">
+        <h1 className="text-left text-xl font-bold sm:text-2xl">{t("game.phraseMix.title")}</h1>
+        <p className="text-left text-sm leading-relaxed text-muted-foreground">{t("game.phraseMix.description")}</p>
+      </header>
       <div className="flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100" aria-live="polite">
         {phrase ? <>
           <div className="flex min-w-0 items-center gap-2">

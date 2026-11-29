@@ -44,6 +44,7 @@ function SongPageContent() {
   const [gameStartRequest, setGameStartRequest] = useState(0);
   const [songDbId, setSongDbId] = useState<string | null>(null);
   const [songOwnerId, setSongOwnerId] = useState<string | null>(null);
+  const [mediaTitle, setMediaTitle] = useState(lyricsTitle);
   const [view, setView] = usePersistentState<View>(
     "lingo-clips:active-view",
     "read",
@@ -113,9 +114,10 @@ function SongPageContent() {
     playerRef.current?.playRange(seconds, seconds + duration);
   }, []);
 
-  function showVideo(newLines: LyricLine[]) {
+  function showVideo(newLines: LyricLine[], title: string) {
     setSongDbId(null);
     setSongOwnerId(null);
+    setMediaTitle(title);
     setLines(newLines);
     setCurrentTime(0);
     setHasPlaybackStarted(false);
@@ -139,7 +141,7 @@ function SongPageContent() {
           if (!transcript || !Array.isArray(transcript.lines_json)) {
             throw new Error(t("home.loadError"));
           }
-          showVideo(transcript.lines_json as unknown as LyricLine[]);
+          showVideo(transcript.lines_json as unknown as LyricLine[], song.title || title);
           setSongDbId(song.id);
           setSongOwnerId(song.created_by);
           return;
@@ -165,7 +167,7 @@ function SongPageContent() {
       }
 
       const newLines = json as LyricLine[];
-      showVideo(newLines);
+      showVideo(newLines, title);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("home.unknownError"));
     }
@@ -184,10 +186,14 @@ function SongPageContent() {
   const canEditSong = Boolean(songDbId && userId && songOwnerId === userId);
 
   return (
-    <main className="mx-auto w-full max-w-6xl py-8">
+    <main className="mx-auto w-full max-w-6xl py-3 sm:py-5">
+      <header className="mx-auto mb-3 w-full lg:w-[65%]">
+        <h1 title={mediaTitle || t("media.trainingTitle")} className="block w-full truncate text-xl font-bold sm:text-2xl">{mediaTitle || t("media.trainingTitle")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t("media.trainingSubtitle")}</p>
+      </header>
       {error && <p role="alert" className="mx-auto mb-3 w-full text-sm text-destructive lg:w-[65%]">{error}</p>}
 
-      <div className="mx-auto mt-3 flex w-full flex-col gap-3 lg:w-[65%]">
+      <div className="mx-auto mt-1 flex w-full flex-col gap-3 lg:w-[65%]">
         <LearningModeControls
           view={view}
           gameMode={gameSettings.mode}

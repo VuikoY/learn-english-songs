@@ -1,6 +1,6 @@
 ﻿---
 name: multilingual-feature-ui
-description: Add or change user-facing pages and features in this repository while keeping every visible string localized for each supported interface language.
+description: Required before any UI, user-visible text, heading, interaction, or feature-behavior change in this repository; localize every visible string for all supported interface languages.
 ---
 
 # Multilingual feature UI

@@ -77,10 +77,10 @@ export default function CollectionsPage() {
 
   return (
     <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
-      <h1 className="text-3xl font-bold">{t("collections.title")}</h1>
-      <p className="-mt-4 text-muted-foreground">
-        {t("collections.subtitle")}
-      </p>
+      <header className="space-y-1">
+        <h1 className="text-3xl font-bold">{t("collections.title")}</h1>
+        <p className="text-muted-foreground">{t("collections.subtitle")}</p>
+      </header>
       {authLoading ? (
         <p role="status" className="text-muted-foreground">{t("collections.loading")}</p>
       ) : (

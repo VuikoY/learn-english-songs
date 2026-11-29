@@ -1,11 +1,11 @@
 ﻿---
 name: readme-impact-review
-description: Review code or configuration changes in this repository and decide whether README.md needs an update; revise the README when documented setup, behavior, APIs, dependencies, or deployment instructions have changed.
+description: Required when reviewing any code, UI, user-visible text, heading, feature, or configuration change; check README.md impact and update documented setup, behavior, APIs, dependencies, or deployment instructions when needed.
 ---
 
 # README impact review
 
-Use this skill when reviewing or finishing code changes in this repository, especially before presenting a change as complete.
+Use this skill whenever reviewing or finishing code, UI, text, heading, feature, or configuration changes in this repository, especially before presenting a change as complete.
 
 ## Workflow
 
