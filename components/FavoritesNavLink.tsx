@@ -87,10 +87,10 @@ export default function FavoritesNavLink() {
     };
   }, [refresh]);
 
-  return <Link href="/favorites" className={buttonVariants({ variant: "ghost", size: "sm", className: "gap-1.5" })}>
+  return <Link href="/favorites" className={buttonVariants({ variant: "ghost", size: "sm", className: "shrink-0 gap-1 sm:gap-1.5" })}>
     <span className="inline-flex items-center" style={{ columnGap: 3 }}>
-      <Heart className="size-4" aria-hidden="true" /><span>{t("nav.favorites")}</span>
+      <Heart className="size-4" aria-hidden="true" /><span className="hidden sm:inline">{t("nav.favorites")}</span>
     </span>
-    {count > 0 && <span className="rounded bg-primary px-1.5 text-xs text-primary-foreground">{count}</span>}
+    {count > 0 && <span className="rounded bg-primary px-1 text-[10px] text-primary-foreground sm:px-1.5 sm:text-xs">{count}</span>}
   </Link>;
 }

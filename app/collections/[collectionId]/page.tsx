@@ -120,7 +120,7 @@ function WordCollectionContent() {
         <>
           <div className="mx-auto w-full lg:w-[65%]">
             <h1 title={collection.title} className="block w-full truncate text-xl font-bold sm:text-2xl">{collection.title}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">{t("collections.instruction")}</p>
+            <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("collections.instruction")}</p>
           </div>
 
           {items.length === 0 ? (

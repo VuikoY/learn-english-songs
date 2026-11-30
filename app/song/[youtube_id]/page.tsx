@@ -183,7 +183,7 @@ function SongPageContent() {
     <main className="mx-auto w-full max-w-6xl py-3 sm:py-5">
       <header className="mx-auto mb-3 w-full lg:w-[65%]">
         <h1 title={mediaTitle || t("media.trainingTitle")} className="block w-full truncate text-xl font-bold sm:text-2xl">{mediaTitle || t("media.trainingTitle")}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{t("media.trainingSubtitle")}</p>
+        <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("media.trainingSubtitle")}</p>
       </header>
       {error && <p role="alert" className="mx-auto mb-3 w-full text-sm text-destructive lg:w-[65%]">{error}</p>}
 

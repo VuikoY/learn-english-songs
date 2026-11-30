@@ -475,14 +475,14 @@ export default function PhraseMixGame() {
     <section className="space-y-4" aria-busy={loadingPhrase}>
       <header className="space-y-1">
         <h1 className="text-left text-xl font-bold sm:text-2xl">{t("game.phraseMix.title")}</h1>
-        <p className="text-left text-sm leading-relaxed text-muted-foreground">{t("game.phraseMix.description")}</p>
+        <p className="hidden text-left text-sm leading-relaxed text-muted-foreground sm:block">{t("game.phraseMix.description")}</p>
       </header>
       <div className="flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100" aria-live="polite">
         {phrase ? <>
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-xs font-medium text-zinc-200">{phrase.sourceType === "collection" ? (uiLanguage === "uk" ? "Колекція" : uiLanguage === "ru" ? "Коллекция" : uiLanguage === "pl" ? "Kolekcja" : uiLanguage === "es" ? "Colección" : "Collection") : (uiLanguage === "uk" ? "Медіа" : uiLanguage === "ru" ? "Медиа" : uiLanguage === "pl" ? "Media" : uiLanguage === "es" ? "Medio" : "Media")}</span>
             {phrase.isPublic === true && phrase.sourceSlug
-              ? <a className="min-w-0 truncate text-zinc-100 underline-offset-4 hover:underline" href={phrase.sourceType === "collection" ? `/collections/${encodeURIComponent(phrase.sourceSlug)}` : `/song/${encodeURIComponent(phrase.sourceSlug)}`} target="_blank" rel="noopener">{phrase.sourceTitle}</a>
+              ? <a className="min-w-0 truncate text-zinc-100 underline-offset-4 hover:underline" href={phrase.sourceType === "collection" ? `/collections/${encodeURIComponent(phrase.sourceSlug)}` : `/song/${encodeURIComponent(phrase.sourceSlug)}`}>{phrase.sourceTitle}</a>
               : <span className="min-w-0 truncate text-zinc-100">{phrase.sourceTitle}</span>}
           </div>
           <PhraseMixFavoriteButton key={`${phrase.sourceType}:${phrase.sourceType === "media" ? phrase.songId : phrase.sourceSlug}:${phrase.isFavorite}`} sourceType={phrase.sourceType} sourceId={phrase.sourceType === "media" ? phrase.songId : phrase.sourceSlug} initialFavorite={phrase.isFavorite} />
@@ -500,14 +500,19 @@ export default function PhraseMixGame() {
 
       <TrainingStatsBar />
 
-      <div className="flex w-full flex-wrap items-center gap-1.5">
+      <div className="flex w-full flex-col gap-1.5 sm:flex-row sm:items-center">
+        <div className="flex w-full items-center justify-between gap-1.5 sm:w-auto sm:justify-start">
         <Button className="w-auto shrink-0 whitespace-nowrap px-2" type="button" variant="outline" size="sm" disabled={loadingPhrase} onClick={skipPhrase}>
           {phrase ? <SkipForward className="size-4 shrink-0" /> : <Shuffle className="size-4 shrink-0" />}{t(phrase ? "game.phraseMix.skip" : "game.phraseMix.start")}
         </Button>
         {phrase && (!phrase.activeRecall || rewardReady) && <Button className="w-auto shrink-0 whitespace-nowrap px-2" type="button" variant="outline" size="sm" disabled={!playerReady || loadingPhrase} onClick={replayPhrase}>
           <ArrowUpDown className="size-4 shrink-0" />{t("game.replay")}
         </Button>}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-1.5">
+        {!phrase?.activeRecall && <Button className="ml-auto size-8 min-w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground sm:hidden" type="button" size="sm" variant="ghost" title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={translationExpanded} disabled={!phrase} onClick={() => void toggleTranslation()}>
+          {lineTranslationStatus === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
+        </Button>}
+        </div>
+        <div className="flex w-full min-w-0 items-center justify-between gap-1 sm:flex-1 sm:justify-center sm:gap-1.5">
           <label className="flex items-center gap-1 whitespace-nowrap text-xs" title={t("game.phraseMix.firstLettersDescription")}>
             <input type="checkbox" checked={firstLetters} onChange={(event) => {
               const enabled = event.target.checked;
@@ -529,7 +534,7 @@ export default function PhraseMixGame() {
             <span className="flex items-center gap-0.5" title={t("game.phraseMix.favoriteCollectionsDescription")}><span className="text-base leading-none text-rose-500" aria-hidden="true">♥</span>{t("game.phraseMix.favoriteCollections")}</span>
           </label>
         </div>
-        {!phrase?.activeRecall && <Button className="ml-auto size-8 min-w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground" type="button" size="sm" variant="ghost" title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={translationExpanded} disabled={!phrase} onClick={() => void toggleTranslation()}>
+        {!phrase?.activeRecall && <Button className="hidden size-8 min-w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground sm:inline-flex" type="button" size="sm" variant="ghost" title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={translationExpanded} disabled={!phrase} onClick={() => void toggleTranslation()}>
           {lineTranslationStatus === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
         </Button>}
       </div>

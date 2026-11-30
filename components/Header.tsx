@@ -10,19 +10,21 @@ import AuthLink from "@/components/AuthLink";
 import GlobalSearch from "@/components/GlobalSearch";
 import { buttonVariants } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
-import { BookMarked, Clapperboard, Shuffle } from "lucide-react";
+import { BookMarked, Clapperboard, Search, Shuffle } from "lucide-react";
+import { useState } from "react";
 
 export default function Header() {
   const { t } = useLanguage();
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   return (
     <header className="relative z-50 border-b border-border bg-card/85 shadow-sm backdrop-blur-sm">
-      <div className="mx-auto grid max-w-7xl grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 py-3 sm:flex sm:h-14 sm:py-0">
-        <Link href="/" className="inline-flex items-center gap-1.5 font-semibold tracking-tight">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-2 gap-y-2 px-2 py-2 sm:h-14 sm:flex-nowrap sm:px-4 sm:py-0">
+        <Link href="/" className="inline-flex shrink-0 items-center gap-1 font-semibold tracking-tight text-sm sm:gap-1.5 sm:text-base">
           <Shuffle className="size-4" aria-hidden="true" />
           LingoMix
         </Link>
 
-        <nav className="order-2 col-start-2 row-start-1 flex shrink-0 items-center justify-end gap-2 sm:order-2 sm:ml-auto sm:gap-4">
+        <nav className="flex shrink-0 items-center justify-between gap-0.5 sm:order-2 sm:ml-auto sm:gap-4">
           <LanguageSwitcher />
           <Link href="/media" aria-label={t("nav.media")} title={t("nav.media")} className={buttonVariants({ variant: "ghost", size: "sm", className: "gap-1.5" })}>
             <Clapperboard className="size-4" aria-hidden="true" />
@@ -33,9 +35,12 @@ export default function Header() {
             <span className="hidden sm:inline">{t("nav.collections")}</span>
           </Link>
           <FavoritesNavLink />
+          <button type="button" aria-label={t("globalSearch.placeholder")} aria-expanded={mobileSearchOpen} onClick={() => setMobileSearchOpen((open) => !open)} className="inline-flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-muted sm:hidden">
+            <Search className="size-4" aria-hidden="true" />
+          </button>
           <AuthLink />
         </nav>
-        <div className="col-span-2 row-start-2 min-w-0 sm:order-1 sm:flex sm:min-w-0 sm:flex-1 sm:justify-center sm:px-4">
+        <div className={`${mobileSearchOpen ? "flex" : "hidden"} order-3 w-full min-w-0 sm:order-1 sm:mx-4 sm:flex sm:w-auto sm:flex-1 sm:justify-center`}>
           <GlobalSearch />
         </div>
       </div>

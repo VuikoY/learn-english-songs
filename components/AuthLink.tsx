@@ -31,8 +31,8 @@ export default function AuthLink() {
     };
   }, []);
 
-  if (loading) return <span className="size-9" aria-hidden="true" />;
-  if (!userId) return <Link href="/auth" className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted">{text.registerLogin}</Link>;
+  if (loading) return <span className="size-8 shrink-0 sm:size-9" aria-hidden="true" />;
+  if (!userId) return <Link href="/auth" aria-label={text.registerLogin} title={text.registerLogin} className="flex size-8 shrink-0 items-center justify-center rounded-md border text-sm font-medium hover:bg-muted sm:h-9 sm:w-auto sm:px-3 sm:py-2"><UserRound className="size-4 sm:hidden" aria-hidden="true" /><span className="hidden sm:inline">{text.registerLogin}</span></Link>;
 
   async function signOut() {
     await getSupabaseBrowserClient()?.auth.signOut();
@@ -41,7 +41,7 @@ export default function AuthLink() {
     router.refresh();
   }
 
-  return <details ref={menuRef} className="relative">
+  return <details ref={menuRef} className="relative shrink-0">
     <summary aria-label={text.userMenu} className="flex size-9 cursor-pointer list-none items-center justify-center rounded-full border hover:bg-muted [&::-webkit-details-marker]:hidden">
       <UserRound className="size-4" aria-hidden="true" />
     </summary>

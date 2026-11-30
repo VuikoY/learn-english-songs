@@ -104,7 +104,7 @@ export default function LanguageSwitcher() {
         <span className="sr-only">{t("lang.settings")}: {LANGUAGES[targetLanguage].nativeName} → {LANGUAGES[sourceLanguage].nativeName}</span>
       </summary>
 
-      <div className="absolute right-0 z-50 mt-2 w-64 space-y-3 rounded-xl border bg-background p-3 shadow-lg">
+      <div className="fixed left-3 right-3 top-12 z-50 mx-auto w-auto max-w-xs space-y-3 rounded-xl border bg-background p-3 shadow-lg sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64">
         <LanguageField
           id="lang-target"
           label={t("lang.target")}
