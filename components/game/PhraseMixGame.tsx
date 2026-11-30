@@ -213,7 +213,7 @@ export default function PhraseMixGame() {
       }
       const selectedSource = result.phrase.sourceType;
       if (alternatingSources) nextSourceTypeRef.current = selectedSource === "media" ? "collection" : "media";
-      const useActiveRecall = false;
+      const useActiveRecall = selectedSource === "collection" && Math.random() < 0.5;
       const gameMode: NonNullable<Phrase["gameMode"]> = firstLetters ? "first-letter" : "fill-blanks";
       const nextPhrase = { ...result.phrase, activeRecall: useActiveRecall, gameMode };
       setPhraseInstanceId(requestId);
