@@ -1,7 +1,7 @@
 "use client";
 
 import { useLanguage } from "@/context/LanguageContext";
-import { Button } from "@/components/ui/button";
+import { X } from "lucide-react";
 
 type Props = {
   accuracy: number;
@@ -10,7 +10,7 @@ type Props = {
   mistakesCount: number;
   isCompleted: boolean;
   progressStatus: "idle" | "saving" | "saved" | "error" | "sign-in";
-  onPlayAgain: () => void;
+  onClose: () => void;
 };
 
 export default function GameCompletionModal({
@@ -20,19 +20,33 @@ export default function GameCompletionModal({
   mistakesCount,
   isCompleted,
   progressStatus,
-  onPlayAgain,
+  onClose,
 }: Props) {
   const { t } = useLanguage();
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4">
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="game-completion-title"
-        className="w-full max-w-md space-y-5 rounded-xl border bg-card p-6 shadow-xl"
+        className="relative w-full max-w-md space-y-5 rounded-xl border bg-card p-6 shadow-xl"
       >
-        <div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t("game.closeResults")}
+          title={t("game.closeResults")}
+          className="absolute right-3 top-3 flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-4" aria-hidden="true" />
+        </button>
+        <div className="pr-8">
           <h2 id="game-completion-title" className="text-2xl font-semibold">
             {t("game.completed")}
           </h2>
@@ -66,9 +80,6 @@ export default function GameCompletionModal({
         {progressStatus === "sign-in" && (
           <p role="status" className="text-sm text-muted-foreground">{t("game.progressSignInRequired")}</p>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={onPlayAgain}>{t("game.playAgain")}</Button>
-        </div>
       </section>
     </div>
   );

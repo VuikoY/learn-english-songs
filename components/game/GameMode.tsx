@@ -650,7 +650,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
         mistakesCount={game.mistakes}
         isCompleted={accuracy >= 80}
         progressStatus={progressStatus}
-        onPlayAgain={startGame}
+        onClose={() => setPhase("setup")}
       />
     );
   }

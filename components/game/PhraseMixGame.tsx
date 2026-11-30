@@ -33,7 +33,6 @@ type Phrase = {
   sourceSlug: string;
   isPublic: boolean | null;
   isFavorite: boolean;
-  isCollectionCompleted?: boolean;
   activeRecall?: boolean;
   gameMode?: "fill-blanks" | "first-letter";
   previousLine?: { text: string; start: number; duration: number };
@@ -43,6 +42,7 @@ type Phrase = {
 
 const ONLY_FAVORITES_KEY = "lingo-clips:phrase-mix-only-favorites:v1";
 const FAVORITE_SOURCES_KEY = "lingo-clips:phrase-mix-favorite-sources:v1";
+const FIRST_LETTERS_KEY = "lingo-clips:phrase-mix-first-letters:v1";
 
 function maskWord(word: string): string {
   return Array.from(word, (character) => /['’]/u.test(character) ? character : "\u2022").join("");
@@ -71,6 +71,7 @@ export default function PhraseMixGame() {
   const { userId, loading: authLoading } = useAuthState();
   const [favoriteMedia, setFavoriteMedia] = useState(false);
   const [favoriteCollections, setFavoriteCollections] = useState(false);
+  const [firstLetters, setFirstLetters] = useState(false);
   const [favoritesPreferenceLoaded, setFavoritesPreferenceLoaded] = useState(false);
   const [phrase, setPhrase] = useState<Phrase | null>(null);
   const [round, setRound] = useState<Round | null>(null);
@@ -95,7 +96,6 @@ export default function PhraseMixGame() {
   const autoStartRef = useRef(false);
   const favoriteFilterKeyRef = useRef<string | null>(null);
   const nextSourceTypeRef = useRef<"media" | "collection">("media");
-  const nextCollectionRecallRef = useRef(false);
   const activitySessionIdRef = useRef<string | null>(null);
   const activityWordsCoveredRef = useRef(0);
   const activitySavedRef = useRef(false);
@@ -104,7 +104,6 @@ export default function PhraseMixGame() {
 
   useEffect(() => {
     nextSourceTypeRef.current = "media";
-    nextCollectionRecallRef.current = false;
   }, [favoriteMedia, favoriteCollections, sourceLanguage]);
 
   useEffect(() => {
@@ -112,6 +111,8 @@ export default function PhraseMixGame() {
     queueMicrotask(() => {
       try {
         const savedSources: unknown = JSON.parse(localStorage.getItem(FAVORITE_SOURCES_KEY) ?? "null");
+        const savedFirstLetters = localStorage.getItem(FIRST_LETTERS_KEY);
+        if (active) setFirstLetters(savedFirstLetters === "true");
         if (active && typeof savedSources === "object" && savedSources !== null) {
           const value = savedSources as { favoriteMedia?: unknown; favoriteCollections?: unknown };
           setFavoriteMedia(value.favoriteMedia === true);
@@ -135,10 +136,11 @@ export default function PhraseMixGame() {
     if (!favoritesPreferenceLoaded) return;
     try {
       localStorage.setItem(FAVORITE_SOURCES_KEY, JSON.stringify({ favoriteMedia, favoriteCollections }));
+      localStorage.setItem(FIRST_LETTERS_KEY, String(firstLetters));
     } catch {
       // Skip persistence when browser storage is unavailable.
     }
-  }, [favoritesPreferenceLoaded, favoriteMedia, favoriteCollections]);
+  }, [favoritesPreferenceLoaded, favoriteMedia, favoriteCollections, firstLetters]);
 
   useEffect(() => {
     const saveBeforeExit = () => {
@@ -211,13 +213,8 @@ export default function PhraseMixGame() {
       }
       const selectedSource = result.phrase.sourceType;
       if (alternatingSources) nextSourceTypeRef.current = selectedSource === "media" ? "collection" : "media";
-      const activeRecall = selectedSource === "collection" && nextCollectionRecallRef.current;
-      if (selectedSource === "collection") nextCollectionRecallRef.current = !nextCollectionRecallRef.current;
-      const wordCount = result.phrase.text.trim().split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
-      const useActiveRecall = activeRecall && wordCount <= 10;
-      const gameMode: NonNullable<Phrase["gameMode"]> = useActiveRecall
-        ? result.phrase.isCollectionCompleted ? "first-letter" : "fill-blanks"
-        : "first-letter";
+      const useActiveRecall = false;
+      const gameMode: NonNullable<Phrase["gameMode"]> = firstLetters ? "first-letter" : "fill-blanks";
       const nextPhrase = { ...result.phrase, activeRecall: useActiveRecall, gameMode };
       setPhraseInstanceId(requestId);
       setPlayerReady(false);
@@ -231,7 +228,7 @@ export default function PhraseMixGame() {
     } finally {
       if (requestId === phraseRequestIdRef.current) setLoadingPhrase(false);
     }
-  }, [favoriteMedia, favoriteCollections, sourceLanguage, userId]);
+  }, [favoriteMedia, favoriteCollections, firstLetters, sourceLanguage, userId]);
 
   useEffect(() => {
     if (authLoading || statsLoading || !favoritesPreferenceLoaded || autoStartRef.current) return;
@@ -503,26 +500,38 @@ export default function PhraseMixGame() {
 
       <TrainingStatsBar />
 
-      <div className="flex w-full flex-nowrap items-center gap-1.5">
+      <div className="flex w-full flex-wrap items-center gap-1.5">
         <Button className="w-auto shrink-0 whitespace-nowrap px-2" type="button" variant="outline" size="sm" disabled={loadingPhrase} onClick={skipPhrase}>
           {phrase ? <SkipForward className="size-4 shrink-0" /> : <Shuffle className="size-4 shrink-0" />}{t(phrase ? "game.phraseMix.skip" : "game.phraseMix.start")}
         </Button>
         {phrase && (!phrase.activeRecall || rewardReady) && <Button className="w-auto shrink-0 whitespace-nowrap px-2" type="button" variant="outline" size="sm" disabled={!playerReady || loadingPhrase} onClick={replayPhrase}>
           <ArrowUpDown className="size-4 shrink-0" />{t("game.replay")}
         </Button>}
-        <div className="flex min-w-0 flex-1 flex-nowrap items-center justify-center gap-1.5">
-          {!phrase?.activeRecall && <Button className="size-8 min-w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground" type="button" size="sm" variant="ghost" title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={translationExpanded} disabled={!phrase} onClick={() => void toggleTranslation()}>
-            {lineTranslationStatus === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
-          </Button>}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-1.5">
+          <label className="flex items-center gap-1 whitespace-nowrap text-xs" title={t("game.phraseMix.firstLettersDescription")}>
+            <input type="checkbox" checked={firstLetters} onChange={(event) => {
+              const enabled = event.target.checked;
+              const gameMode = enabled ? "first-letter" : "fill-blanks";
+              setFirstLetters(enabled);
+              if (phrase) {
+                setPhrase({ ...phrase, gameMode });
+                setRound(buildRound(0, phrase.text, { mode: gameMode, difficulty: "hard" }, buildWordPool([phrase.text])));
+              }
+            }} disabled={!favoritesPreferenceLoaded} className="size-4 accent-primary" />
+            {t("game.phraseMix.firstLetters")}
+          </label>
           <label className="flex items-center gap-1 whitespace-nowrap text-xs">
             <input type="checkbox" checked={favoriteMedia && Boolean(userId)} onChange={(event) => setFavoriteMedia(event.target.checked)} disabled={authLoading || !userId || !favoritesPreferenceLoaded || loadingPhrase} className="size-4 accent-primary" />
-            {t("game.phraseMix.favoriteMedia")}
+            <span className="flex items-center gap-0.5" title={t("game.phraseMix.favoriteMediaDescription")}><span className="text-base leading-none text-rose-500" aria-hidden="true">♥</span>{t("game.phraseMix.favoriteMedia")}</span>
           </label>
           <label className="flex items-center gap-1 whitespace-nowrap text-xs">
             <input type="checkbox" checked={favoriteCollections && Boolean(userId)} onChange={(event) => setFavoriteCollections(event.target.checked)} disabled={authLoading || !userId || !favoritesPreferenceLoaded || loadingPhrase} className="size-4 accent-primary" />
-            {t("game.phraseMix.favoriteCollections")}
+            <span className="flex items-center gap-0.5" title={t("game.phraseMix.favoriteCollectionsDescription")}><span className="text-base leading-none text-rose-500" aria-hidden="true">♥</span>{t("game.phraseMix.favoriteCollections")}</span>
           </label>
         </div>
+        {!phrase?.activeRecall && <Button className="ml-auto size-8 min-w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground" type="button" size="sm" variant="ghost" title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={translationExpanded} disabled={!phrase} onClick={() => void toggleTranslation()}>
+          {lineTranslationStatus === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
+        </Button>}
       </div>
       {!authLoading && !userId && <p className="text-center text-sm font-medium text-slate-500 dark:text-slate-500">{t("game.phraseMix.signInFavorites")}</p>}
 
