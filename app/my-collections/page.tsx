@@ -30,6 +30,7 @@ type CollectionSnippet = {
   lineText: string;
   start: number;
   duration: number;
+  allowDuplicate?: boolean;
 };
 type DraftSnippet = {
   id: string;
@@ -451,6 +452,22 @@ export default function MyCollectionsPage() {
     }));
   }
 
+  function duplicateSnippet(snippet: CollectionSnippet) {
+    if (savingCollectionId || addingSnippetsCollectionId) return;
+    setRemoveMinimumId(null);
+    setCollectionSaveErrorId(null);
+    const copy = { ...snippet, id: `new:${crypto.randomUUID()}`, allowDuplicate: true };
+    setSnippets((previous) => {
+      const current = previous[snippet.collectionId] ?? [];
+      const index = current.findIndex((item) => item.id === snippet.id);
+      if (index < 0) return previous;
+      return {
+        ...previous,
+        [snippet.collectionId]: [...current.slice(0, index + 1), copy, ...current.slice(index + 1)],
+      };
+    });
+  }
+
   function collectionHasUnsavedChanges(collectionId: string): boolean {
     const collection = collections.find((item) => item.id === collectionId);
     if (collection && (collectionTitles[collectionId] ?? collection.title).trim() !== collection.title) return true;
@@ -537,6 +554,7 @@ export default function MyCollectionsPage() {
               lineText: item.lineText,
               startTime: item.start,
               endTime: item.start + item.duration,
+              allowDuplicate: item.allowDuplicate === true,
             }),
           });
           const result: unknown = await response.json().catch(() => null);
@@ -548,7 +566,10 @@ export default function MyCollectionsPage() {
       ];
       const results = await Promise.allSettled(requests);
       if (results.some((result) => result.status === "rejected")) throw new Error("COLLECTION_ITEMS_SAVE_FAILED");
-      const savedCollectionItems = current.map((item) => ({ ...item, id: savedIds.get(item.id) ?? item.id }));
+      const savedCollectionItems = current.map(({ allowDuplicate: _allowDuplicate, ...item }) => ({
+        ...item,
+        id: savedIds.get(item.id) ?? item.id,
+      }));
       setSnippets((previous) => ({ ...previous, [collectionId]: savedCollectionItems }));
       setPersistedSnippets((previous) => ({ ...previous, [collectionId]: savedCollectionItems }));
       setCollections((previous) => previous.map((item) => item.id === collectionId ? { ...item, title: updatedTitle, itemCount: current.length } : item));
@@ -884,6 +905,7 @@ export default function MyCollectionsPage() {
                                   setPlayerError(false);
                                 }}
                                 onRemove={() => void removeSnippet(snippet)}
+                                onDuplicate={() => duplicateSnippet(snippet)}
                                 disabled={savingCollectionId === collection.id || addingSnippetsCollectionId === collection.id}
                               />
                               {removeMinimumId === snippet.id && (

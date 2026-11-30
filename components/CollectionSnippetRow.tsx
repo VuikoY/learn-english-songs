@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { Globe, Loader2, Play, Trash2 } from "lucide-react";
+import { Copy, Globe, Loader2, Play, Trash2 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
 export type EditableCollectionSnippet = {
@@ -19,6 +19,7 @@ type Props = {
   onChange: (snippet: EditableCollectionSnippet) => void;
   onPlay: (snippet: EditableCollectionSnippet) => void;
   onRemove?: () => void;
+  onDuplicate?: () => void;
   onCommit?: (snippet: EditableCollectionSnippet) => Promise<void> | void;
   removeBusy?: boolean;
   disabled?: boolean;
@@ -37,6 +38,7 @@ export default function CollectionSnippetRow({
   onChange,
   onPlay,
   onRemove,
+  onDuplicate,
   onCommit,
   removeBusy = false,
   disabled = false,
@@ -120,7 +122,7 @@ export default function CollectionSnippetRow({
 
   return (
     <div className="min-w-[392px] rounded-md border bg-background p-1" onMouseEnter={() => { hoveredRef.current = true; }} onMouseLeave={() => { hoveredRef.current = false; }}>
-      <div className="grid grid-cols-[32px_64px_60px_minmax(80px,1fr)_60px_32px_32px] items-center gap-1.5">
+      <div className="grid grid-cols-[32px_64px_60px_minmax(80px,1fr)_60px_32px_32px_32px] items-center gap-1.5">
         <button
           type="button"
           onClick={() => onPlay(snippet)}
@@ -177,6 +179,18 @@ export default function CollectionSnippetRow({
           disabled={saving || disabled}
           className="h-8 w-full min-w-0 rounded border bg-background px-1.5 text-sm"
         />
+        {onDuplicate ? (
+          <button
+            type="button"
+            onClick={onDuplicate}
+            disabled={saving || disabled}
+            aria-label={t("collections.snippetDuplicate")}
+            title={t("collections.snippetDuplicate")}
+            className="flex size-8 items-center justify-center rounded-md border hover:bg-muted disabled:opacity-50"
+          >
+            <Copy className="size-4" aria-hidden="true" />
+          </button>
+        ) : <span />}
         {onRemove ? (
           <button
             type="button"

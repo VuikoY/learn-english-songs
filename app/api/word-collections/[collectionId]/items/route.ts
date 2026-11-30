@@ -120,18 +120,20 @@ export async function POST(request: Request, { params }: Context) {
     return NextResponse.json({ code: "INVALID_ITEM" }, { status: 400 });
   }
 
-  const { data: existingItem, error: existingError } = await auth.db
-    .from("collection_items")
-    .select("id")
-    .eq("collection_id", collectionId)
-    .eq("video_id", resolvedVideoId)
-    .limit(1)
-    .maybeSingle();
-  if (existingError) {
-    console.error("[api/word-collections] Could not check for duplicate collection snippet", { code: existingError.code });
-    return NextResponse.json({ code: "ITEM_SAVE_FAILED" }, { status: 500 });
+  if (record.allowDuplicate !== true) {
+    const { data: existingItem, error: existingError } = await auth.db
+      .from("collection_items")
+      .select("id")
+      .eq("collection_id", collectionId)
+      .eq("video_id", resolvedVideoId)
+      .limit(1)
+      .maybeSingle();
+    if (existingError) {
+      console.error("[api/word-collections] Could not check for duplicate collection snippet", { code: existingError.code });
+      return NextResponse.json({ code: "ITEM_SAVE_FAILED" }, { status: 500 });
+    }
+    if (existingItem) return NextResponse.json({ id: existingItem.id }, { status: 200 });
   }
-  if (existingItem) return NextResponse.json({ id: existingItem.id }, { status: 200 });
 
   const { data, error } = await auth.db
     .from("collection_items")
