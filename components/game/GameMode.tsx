@@ -793,30 +793,31 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
               );
             })}
           </p>
-          <input
-            type="text"
-            aria-label={t("game.mode.firstLetter")}
-            tabIndex={-1}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            inputMode="text"
-            value=""
-            onChange={(event) => {
-              const input = event.currentTarget;
-              const typed = input.value;
-              input.value = "";
-              if (settings.mode !== "first-letter") return;
-              for (const letter of Array.from(typed)) letterHandlerRef.current(letter);
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== "Backspace" && event.key !== "Enter" && event.key !== "Tab") return;
-              if (event.key !== "Tab") event.preventDefault();
-              event.currentTarget.value = "";
-            }}
-            className="absolute inset-0 w-full h-full opacity-0 cursor-text z-10"
-          />
+          {settings.mode === "first-letter" && (
+            <input
+              type="text"
+              aria-label={t("game.mode.firstLetter")}
+              tabIndex={-1}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              inputMode="text"
+              value=""
+              onChange={(event) => {
+                const input = event.currentTarget;
+                const typed = input.value;
+                input.value = "";
+                for (const letter of Array.from(typed)) letterHandlerRef.current(letter);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Backspace" && event.key !== "Enter" && event.key !== "Tab") return;
+                if (event.key !== "Tab") event.preventDefault();
+                event.currentTarget.value = "";
+              }}
+              className="absolute inset-0 z-10 hidden h-full w-full cursor-text opacity-0 [@media(pointer:coarse)]:block"
+            />
+          )}
         </div>
         </div>
         {!activeRecall && expandedTranslationKey === currentTranslationKey && (

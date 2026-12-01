@@ -58,7 +58,7 @@ export default function TranslatableWord({ word, children }: Props) {
         aria-expanded={Boolean(translation || error)}
         disabled={loading}
         onClick={() => void toggleTranslation()}
-        className="rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        className="relative z-20 rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         {children}
       </button>
