@@ -9,7 +9,6 @@ import SnippetPlayer, { type SnippetPlayerHandle } from "@/components/SnippetPla
 import { Headphones, LockKeyhole, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
-import { countHideableWords } from "@/lib/game/buildRound";
 import { usePersistentState } from "@/lib/storage/usePersistentState";
 import { AUDIO_END_BUFFER_SECONDS } from "@/lib/lyricTiming";
 import { DIFFICULTIES, type Difficulty, type GameSettings } from "@/types/game";
@@ -96,7 +95,7 @@ export default function CollectionLearningSession({ items }: Props) {
   const lines = useMemo(() => timeline.map(({ line }) => line), [timeline]);
   const currentEntry = timeline[position] ?? timeline[0] ?? null;
   const playableLines = useMemo(
-    () => lines.map((line, index) => ({ line, index })).filter(({ line }) => countHideableWords(line.text) >= 3),
+    () => lines.map((line, index) => ({ line, index })),
     [lines],
   );
   const readLinePosition = useMemo(() => {

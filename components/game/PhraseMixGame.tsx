@@ -11,7 +11,7 @@ import PhraseMixFavoriteButton from "@/components/game/PhraseMixFavoriteButton";
 import TrainingStatsBar from "@/components/game/TrainingStatsBar";
 import TranslatableWord from "@/components/game/TranslatableWord";
 import WordBank from "@/components/game/WordBank";
-import { buildRound, buildWordPool, countHideableWords, firstLetterOf, normalizeLetter, sameWord } from "@/lib/game/buildRound";
+import { buildRound, buildWordPool, firstLetterOf, normalizeLetter, sameWord } from "@/lib/game/buildRound";
 import { AUDIO_END_BUFFER_SECONDS, AUDIO_START_BUFFER_SECONDS } from "@/lib/lyricTiming";
 import { queueLearningActivitySave } from "@/lib/learningActivity";
 import { requestTranslation } from "@/lib/translation";
@@ -205,10 +205,6 @@ export default function PhraseMixGame() {
       if (requestId !== phraseRequestIdRef.current) return null;
       if (!response?.ok || !result.phrase) {
         setError(result.error === "NO_PHRASES" ? "empty" : "load");
-        return null;
-      }
-      if (countHideableWords(result.phrase.text) < 3) {
-        setError("load");
         return null;
       }
       const selectedSource = result.phrase.sourceType;

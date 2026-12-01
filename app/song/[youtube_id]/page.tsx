@@ -9,7 +9,6 @@ import TrainingStatsBar from "@/components/game/TrainingStatsBar";
 import LearningModeControls from "@/components/LearningModeControls";
 import { useLanguage } from "@/context/LanguageContext";
 import { DEMO_VIDEO_ID } from "@/lib/mock-lyrics";
-import { countHideableWords } from "@/lib/game/buildRound";
 import type { LyricLine } from "@/lib/types";
 import { usePersistentState } from "@/lib/storage/usePersistentState";
 import { DIFFICULTIES, type GameSettings } from "@/types/game";
@@ -59,7 +58,7 @@ function SongPageContent() {
       DIFFICULTIES.includes((value as GameSettings).difficulty),
   );
   const playableLines = useMemo(
-    () => lines.map((line, index) => ({ line, index })).filter(({ line }) => countHideableWords(line.text) >= 3),
+    () => lines.map((line, index) => ({ line, index })),
     [lines],
   );
   const readLinePosition = useMemo(() => {
