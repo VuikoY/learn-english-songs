@@ -95,8 +95,8 @@ export default function LanguageSwitcher() {
   return (
     // The native details element provides disclosure behavior without JavaScript.
     <details ref={menuRef} className="relative shrink-0">
-      <summary className="flex h-8 cursor-pointer list-none items-center rounded-md px-1.5 text-sm hover:bg-muted [&::-webkit-details-marker]:hidden">
-        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+      <summary className="flex h-8 cursor-pointer list-none items-center rounded-md px-1 text-sm hover:bg-muted [&::-webkit-details-marker]:hidden">
+        <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
           <LanguageFlag code={targetLanguage} />
           <span aria-hidden="true">→</span>
           <LanguageFlag code={sourceLanguage} />

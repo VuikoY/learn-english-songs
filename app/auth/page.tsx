@@ -117,8 +117,8 @@ function AuthPageContent() {
     }
   }
 
-  return <main className="mx-auto w-full max-w-md flex-1 p-6">
-    <h1 className="mb-5 text-2xl font-semibold">{t(mode === "signin" ? "auth.title.signin" : "auth.title.signup")}</h1>
+  return <main className="mx-auto w-full max-w-md flex-1 px-4 pb-8 pt-3 sm:px-6 sm:pb-10 sm:pt-6">
+    <h1 className="mb-5 text-xl font-bold tracking-tight sm:text-2xl">{t(mode === "signin" ? "auth.title.signin" : "auth.title.signup")}</h1>
     <button type="button" className="mb-4 w-full rounded border px-4 py-2" disabled={busy} onClick={() => void signInWithGoogle()}>{t("auth.google")}</button>
     <form onSubmit={(event) => void (mode === "signin" ? signIn(event) : signUp(event))}>
       <label className="mb-2 block text-sm" htmlFor="email">{t("auth.email")}</label>
@@ -141,7 +141,7 @@ function AuthPageContent() {
 }
 
 export default function AuthPage() {
-  return <Suspense fallback={<main className="mx-auto w-full max-w-md flex-1 p-6" aria-busy="true" />}>
+  return <Suspense fallback={<main className="mx-auto w-full max-w-md flex-1 px-4 pb-8 pt-3 sm:px-6 sm:pb-10 sm:pt-6" aria-busy="true" />}>
     <AuthPageContent />
   </Suspense>;
 }

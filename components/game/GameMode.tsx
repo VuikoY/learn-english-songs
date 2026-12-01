@@ -753,45 +753,71 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
           onOpenChange={setTranscriptEditOpen}
           onSaved={onLineSaved}
         />
-        <p className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2 gap-y-3 text-xl leading-snug">
-          {round.tokens.map((token) => {
-            // 1) This word is not hidden; show it as-is.
-            if (!token.hidden) {
-              return <span key={token.id}>{token.raw}</span>;
-            }
+        <div className="relative min-w-0 flex-1">
+          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-3 text-xl leading-snug">
+            {round.tokens.map((token) => {
+              // 1) This word is not hidden; show it as-is.
+              if (!token.hidden) {
+                return <span key={token.id}>{token.raw}</span>;
+              }
 
-            // 2) This word was guessed; show it with its punctuation.
-            if (round.filledIds.includes(token.id)) {
-              const revealed = round.revealedIds.includes(token.id);
+              // 2) This word was guessed; show it with its punctuation.
+              if (round.filledIds.includes(token.id)) {
+                const revealed = round.revealedIds.includes(token.id);
+                return (
+                  <span
+                    key={token.id}
+                    className={`font-semibold duration-200 animate-in zoom-in-90 ${revealed ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300"}`}
+                  >
+                    <TranslatableWord key={`${round.lineIndex}:${token.id}:${token.core}:${targetLanguage}`} word={token.core}>
+                      {token.raw}
+                    </TranslatableWord>
+                  </span>
+                );
+              }
+
+              // 3) This word is hidden; size the blank based on its length.
               return (
-                <span
-                  key={token.id}
-                  className={`font-semibold duration-200 animate-in zoom-in-90 ${revealed ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300"}`}
-                >
-                  <TranslatableWord key={`${round.lineIndex}:${token.id}:${token.core}:${targetLanguage}`} word={token.core}>
-                    {token.raw}
-                  </TranslatableWord>
+                <span key={token.id}>
+                  {token.leading}
+                  <span
+                    role="img"
+                    aria-label={t("game.hiddenWord")}
+                    style={{ width: `${Math.min(Math.max(token.core.length, 2), 14)}ch` }}
+                    className="inline-flex min-w-8 items-center justify-center px-1 text-center leading-none text-foreground"
+                  >
+                    {settings.mode === "first-letter" ? maskWordPreservingApostrophes(token.core) : "___"}
+                  </span>
+                  {token.trailing}
                 </span>
               );
-            }
-
-            // 3) This word is hidden; size the blank based on its length.
-            return (
-              <span key={token.id}>
-                {token.leading}
-                <span
-                  role="img"
-                  aria-label={t("game.hiddenWord")}
-                  style={{ width: `${Math.min(Math.max(token.core.length, 2), 14)}ch` }}
-                  className="inline-flex min-w-8 items-center justify-center px-1 text-center leading-none text-foreground"
-                >
-                  {settings.mode === "first-letter" ? maskWordPreservingApostrophes(token.core) : "___"}
-                </span>
-                {token.trailing}
-              </span>
-            );
-          })}
-        </p>
+            })}
+          </p>
+          <input
+            type="text"
+            aria-label={t("game.mode.firstLetter")}
+            tabIndex={-1}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            inputMode="text"
+            value=""
+            onChange={(event) => {
+              const input = event.currentTarget;
+              const typed = input.value;
+              input.value = "";
+              if (settings.mode !== "first-letter") return;
+              for (const letter of Array.from(typed)) letterHandlerRef.current(letter);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Backspace" && event.key !== "Enter" && event.key !== "Tab") return;
+              if (event.key !== "Tab") event.preventDefault();
+              event.currentTarget.value = "";
+            }}
+            className="absolute inset-0 w-full h-full opacity-0 cursor-text z-10"
+          />
+        </div>
         </div>
         {!activeRecall && expandedTranslationKey === currentTranslationKey && (
           <div className="mt-3 rounded bg-muted/50 px-3 py-2 text-sm text-muted-foreground" aria-live="polite">

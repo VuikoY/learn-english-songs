@@ -474,7 +474,7 @@ export default function PhraseMixGame() {
   return (
     <section className="space-y-4" aria-busy={loadingPhrase}>
       <header className="space-y-1">
-        <h1 className="text-left text-xl font-bold sm:text-2xl">{t("game.phraseMix.title")}</h1>
+        <h1 className="text-left text-xl font-bold tracking-tight sm:text-2xl">{t("game.phraseMix.title")}</h1>
         <p className="hidden text-left text-sm leading-relaxed text-muted-foreground sm:block">{t("game.phraseMix.description")}</p>
       </header>
       <div className="flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100" aria-live="polite">
@@ -591,14 +591,40 @@ export default function PhraseMixGame() {
                 }
               }}
             />
-            <p className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2 gap-y-3 text-xl leading-snug">
-              {round && round.tokens.map((token) => {
-                if (!token.hidden) return <span key={token.id}>{token.raw}</span>;
-                if (round.revealedIds.includes(token.id)) return <span key={token.id} className="font-semibold text-amber-700 dark:text-amber-300"><TranslatableWord key={`${phrase.lineIndex}:${token.id}:${token.core}:${targetLanguage}`} word={token.core}>{token.raw}</TranslatableWord></span>;
-                if (round.filledIds.includes(token.id)) return <span key={token.id} className="font-semibold text-emerald-700 dark:text-emerald-300"><TranslatableWord key={`${phrase.lineIndex}:${token.id}:${token.core}:${targetLanguage}`} word={token.core}>{token.raw}</TranslatableWord></span>;
-                return <span key={token.id}>{token.leading}<span role="img" aria-label={t("game.hiddenWord")} className="inline-flex min-w-8 items-center justify-center px-1 text-center leading-none text-foreground" style={{ width: `${Math.min(Math.max(token.core.length, 2), 14)}ch` }}>{phrase.gameMode === "first-letter" ? maskWord(token.core) : "___"}</span>{token.trailing}</span>;
-              })}
-            </p>
+            <div className="relative min-w-0 flex-1">
+              <p className="flex flex-wrap items-baseline gap-x-2 gap-y-3 text-xl leading-snug">
+                {round && round.tokens.map((token) => {
+                  if (!token.hidden) return <span key={token.id}>{token.raw}</span>;
+                  if (round.revealedIds.includes(token.id)) return <span key={token.id} className="font-semibold text-amber-700 dark:text-amber-300"><TranslatableWord key={`${phrase.lineIndex}:${token.id}:${token.core}:${targetLanguage}`} word={token.core}>{token.raw}</TranslatableWord></span>;
+                  if (round.filledIds.includes(token.id)) return <span key={token.id} className="font-semibold text-emerald-700 dark:text-emerald-300"><TranslatableWord key={`${phrase.lineIndex}:${token.id}:${token.core}:${targetLanguage}`} word={token.core}>{token.raw}</TranslatableWord></span>;
+                  return <span key={token.id}>{token.leading}<span role="img" aria-label={t("game.hiddenWord")} className="inline-flex min-w-8 items-center justify-center px-1 text-center leading-none text-foreground" style={{ width: `${Math.min(Math.max(token.core.length, 2), 14)}ch` }}>{phrase.gameMode === "first-letter" ? maskWord(token.core) : "___"}</span>{token.trailing}</span>;
+                })}
+              </p>
+              <input
+                type="text"
+                aria-label={t("game.mode.firstLetter")}
+                tabIndex={-1}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                inputMode="text"
+                value=""
+                onChange={(event) => {
+                  const input = event.currentTarget;
+                  const typed = input.value;
+                  input.value = "";
+                  if (phrase.gameMode !== "first-letter") return;
+                  for (const letter of Array.from(typed)) letterHandlerRef.current(letter);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "Backspace" && event.key !== "Enter" && event.key !== "Tab") return;
+                  if (event.key !== "Tab") event.preventDefault();
+                  event.currentTarget.value = "";
+                }}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-text z-10"
+              />
+            </div>
           </div>
           {translationExpanded && !phrase.activeRecall && (
             <div className="mt-3 rounded bg-muted/50 px-3 py-2 text-sm text-muted-foreground" aria-live="polite">

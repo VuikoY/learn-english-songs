@@ -22,7 +22,7 @@ type View = "read" | "play";
 
 export default function HomePage() {
   return (
-    <Suspense fallback={<main className="mx-auto w-full max-w-6xl py-8" aria-busy="true" />}>
+    <Suspense fallback={<main className="mx-auto w-full max-w-6xl pb-8 pt-3 sm:pb-8 sm:pt-6" aria-busy="true" />}>
       <SongPageContent />
     </Suspense>
   );
@@ -180,9 +180,9 @@ function SongPageContent() {
   const canEditSong = Boolean(songDbId && userId && songOwnerId === userId);
 
   return (
-    <main className="mx-auto w-full max-w-6xl py-3 sm:py-5">
+    <main className="mx-auto w-full max-w-6xl pb-3 pt-3 sm:pb-5 sm:pt-6">
       <header className="mx-auto mb-3 w-full lg:w-[65%]">
-        <h1 title={mediaTitle || t("media.trainingTitle")} className="block w-full truncate text-xl font-bold sm:text-2xl">{mediaTitle || t("media.trainingTitle")}</h1>
+        <h1 title={mediaTitle || t("media.trainingTitle")} className="truncate text-xl font-bold tracking-tight sm:text-2xl">{mediaTitle || t("media.trainingTitle")}</h1>
         <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("media.trainingSubtitle")}</p>
       </header>
       {error && <p role="alert" className="mx-auto mb-3 w-full text-sm text-destructive lg:w-[65%]">{error}</p>}
@@ -191,8 +191,6 @@ function SongPageContent() {
         <LearningModeControls
           view={view}
           gameMode={gameSettings.mode}
-          progress={gameProgress}
-          readProgress={readLinePosition}
           onRead={() => {
             pausePlayer();
             setView("read");
@@ -200,7 +198,12 @@ function SongPageContent() {
           onGameMode={chooseGameMode}
         />
 
-        <YouTubePlayer key={videoId} ref={playerRef} videoId={videoId} onTimeUpdate={setCurrentTime} onPlayingChange={handlePlayingChange} />
+        <div className="flex flex-col gap-1">
+          <p className="text-right text-xs text-muted-foreground" aria-live="polite">
+            {t("game.line", { ...gameProgress, current: view === "read" ? readLinePosition : gameProgress.current })}
+          </p>
+          <YouTubePlayer key={videoId} ref={playerRef} videoId={videoId} onTimeUpdate={setCurrentTime} onPlayingChange={handlePlayingChange} />
+        </div>
         <TrainingStatsBar />
 
         <div className={view === "read" ? "mx-auto w-full lg:w-[85%]" : "hidden"}>

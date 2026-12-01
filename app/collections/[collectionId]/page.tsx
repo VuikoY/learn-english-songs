@@ -24,7 +24,7 @@ function isCollectionList(value: unknown): value is { collections: Collection[] 
 
 export default function WordCollectionPage() {
   return (
-    <Suspense fallback={<main className="mx-auto w-full max-w-6xl px-4 py-8" aria-busy="true" />}>
+    <Suspense fallback={<main className="mx-auto w-full max-w-6xl px-4 pb-8 pt-3 sm:pb-8 sm:pt-6" aria-busy="true" />}>
       <WordCollectionContent />
     </Suspense>
   );
@@ -113,13 +113,13 @@ function WordCollectionContent() {
   }, [authLoading, loadCollection]);
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-3 sm:py-5">
+    <main className="mx-auto w-full max-w-6xl space-y-6 px-4 pb-3 pt-3 sm:pb-5 sm:pt-6">
       {authLoading || loading ? null : error ? (
         <p role="alert" className="text-destructive">{t("collections.loadError")}</p>
       ) : collection ? (
         <>
           <div className="mx-auto w-full lg:w-[65%]">
-            <h1 title={collection.title} className="block w-full truncate text-xl font-bold sm:text-2xl">{collection.title}</h1>
+            <h1 title={collection.title} className="truncate text-xl font-bold tracking-tight sm:text-2xl">{collection.title}</h1>
             <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("collections.instruction")}</p>
           </div>
 

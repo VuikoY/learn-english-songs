@@ -36,8 +36,8 @@ export default function ResetPasswordPage() {
     }
   }
 
-  return <main className="mx-auto w-full max-w-md flex-1 p-6">
-    <h1 className="mb-5 text-2xl font-semibold">{t("auth.reset.title")}</h1>
+  return <main className="mx-auto w-full max-w-md flex-1 px-4 pb-8 pt-3 sm:px-6 sm:pb-10 sm:pt-6">
+    <h1 className="mb-5 text-xl font-bold tracking-tight sm:text-2xl">{t("auth.reset.title")}</h1>
     <form onSubmit={(event) => void updatePassword(event)}>
       <label className="mb-2 block text-sm" htmlFor="password">{t("auth.reset.newPassword")}</label>
       <div className="mb-3 flex gap-2">

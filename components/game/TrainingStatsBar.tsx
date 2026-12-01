@@ -21,7 +21,7 @@ export default function TrainingStatsBar() {
   const formattedWordsToday = wordsToday === null ? "—" : new Intl.NumberFormat(uiLanguage).format(wordsToday);
 
   return (
-    <div className="grid w-full grid-cols-4 gap-0.5 rounded-xl border border-neutral-800 bg-neutral-900/80 px-1.5 py-1.5 text-center text-[9px] leading-tight text-neutral-100 sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm">
+    <div className="grid w-full grid-cols-4 gap-0.5 rounded-xl border border-neutral-800 bg-neutral-900/80 px-1.5 py-1.5 text-center text-[10px] leading-tight text-neutral-100 sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm">
       <Link
         href={userId ? "/learning-stats" : "/auth"}
         title={detailsTitle}
@@ -33,6 +33,7 @@ export default function TrainingStatsBar() {
           {todayLabel}
           <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
         </p>
+        <p className="truncate text-neutral-300 sm:hidden">{todayLabel}</p>
         <p className="flex items-center justify-center gap-1 sm:hidden" aria-label={`${todayLabel}: ${formattedWordsToday}`} title={`${todayLabel}: ${formattedWordsToday}`} aria-live="polite">
           <Flame key={increaseId} aria-hidden="true" className={`size-3 shrink-0 fill-yellow-400 text-yellow-500${increaseId ? " daily-counter-flash" : ""}`} />
           <span className="font-semibold tabular-nums">{formattedWordsToday}</span>
@@ -49,7 +50,7 @@ export default function TrainingStatsBar() {
 function Stat({ label, value, icon, highlight = false }: { label: string; value: number; icon: React.ReactNode; highlight?: boolean }) {
   return (
     <div className={`flex min-w-0 flex-col items-center justify-center sm:block ${highlight ? "animate-pulse text-amber-300" : ""}`} title={label} aria-label={`${label}: ${value}`}>
-      <p className="hidden truncate text-neutral-300 sm:block">{label}</p>
+      <p className="truncate text-neutral-300 sm:text-sm">{label}</p>
       <p className="flex items-center justify-center gap-1 font-semibold tabular-nums">{icon}<span>{value}</span></p>
     </div>
   );

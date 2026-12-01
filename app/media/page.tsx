@@ -6,7 +6,7 @@ import { fetchSongTranscriptStats } from "@/lib/songTranscriptStats";
 
 export default function CatalogPage() {
   return (
-    <Suspense fallback={<main className="mx-auto w-full max-w-6xl py-8" aria-busy="true" />}>
+    <Suspense fallback={<main className="mx-auto w-full max-w-6xl pb-8 pt-3 sm:pb-8 sm:pt-6" aria-busy="true" />}>
       <CatalogPageContent />
     </Suspense>
   );

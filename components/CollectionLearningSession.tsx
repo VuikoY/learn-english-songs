@@ -108,6 +108,7 @@ export default function CollectionLearningSession({ items }: Props) {
     }
     return linePosition;
   }, [currentTime, hasPlaybackStarted, playableLines]);
+  const displayedProgress = view === "read" ? readLinePosition : gameProgress.current;
 
   const pausePlayer = useCallback(() => playerRef.current?.pause(), []);
   const playEditedLine = useCallback((seconds: number, _sourceLineIndex: number, duration: number) => {
@@ -280,23 +281,21 @@ export default function CollectionLearningSession({ items }: Props) {
 
   return (
     <div className="mx-auto mt-3 flex w-full flex-col gap-3 lg:w-[65%]">
-      <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
-        <div className="inline-flex w-fit flex-nowrap items-center gap-1 rounded-lg border bg-muted/40 p-1" role="radiogroup" aria-label={t("collections.trainingMode")}>
-          <Button type="button" size="sm" className="gap-2" variant={trainingMode === "listening" ? "default" : "outline"} role="radio" aria-checked={trainingMode === "listening"} onClick={() => handleTrainingMode("listening")}>
-            <Headphones className="size-4" aria-hidden="true" />{t("collections.listeningMode")}
+      <div className="flex w-full max-w-full flex-col gap-2 overflow-x-hidden sm:flex-row sm:items-center sm:justify-between">
+        <div className="grid w-full grid-cols-2 gap-1.5 rounded-lg border bg-muted/40 p-1 sm:w-auto" role="radiogroup" aria-label={t("collections.trainingMode")}>
+          <Button type="button" size="sm" className="flex h-auto min-h-[36px] min-w-0 items-center justify-center gap-1 whitespace-normal px-2 py-1.5 text-center text-xs leading-tight sm:gap-2 sm:text-sm" variant={trainingMode === "listening" ? "default" : "outline"} role="radio" aria-checked={trainingMode === "listening"} onClick={() => handleTrainingMode("listening")}>
+            <Headphones className="size-4 shrink-0" aria-hidden="true" />{t("collections.listeningMode")}
           </Button>
-          <Button type="button" size="sm" className="gap-2" variant={trainingMode === "active-recall" ? "default" : "outline"} role="radio" aria-checked={trainingMode === "active-recall"} onClick={() => handleTrainingMode("active-recall")}>
-            <Sparkles className="size-4" aria-hidden="true" />{t("collections.activeRecallMode")}
+          <Button type="button" size="sm" className="flex h-auto min-h-[36px] min-w-0 items-center justify-center gap-1 whitespace-normal px-2 py-1.5 text-center text-xs leading-tight sm:gap-2 sm:text-sm" variant={trainingMode === "active-recall" ? "default" : "outline"} role="radio" aria-checked={trainingMode === "active-recall"} onClick={() => handleTrainingMode("active-recall")}>
+            <Sparkles className="size-4 shrink-0" aria-hidden="true" />{t("collections.activeRecallMode")}
           </Button>
         </div>
 
         <LearningModeControls
           hideRead
-          className="min-w-0 flex-1"
+          className="w-full min-w-0 sm:w-auto"
           view={view}
           gameMode={gameSettings.mode}
-          progress={gameProgress}
-          readProgress={readLinePosition}
           onRead={() => {
             pausePlayer();
             setView("read");
@@ -305,25 +304,30 @@ export default function CollectionLearningSession({ items }: Props) {
         />
       </div>
 
-      <div className="relative">
-        <SnippetPlayer
-          ref={playerRef}
-          itemId={currentEntry.item.id}
-          videoId={currentEntry.item.youtubeId}
-          startTime={currentEntry.item.startTime}
-          endTime={currentEntry.item.endTime}
-          autoPlay={trainingMode === "listening" && autoPlay}
-          onTimeUpdate={(seconds) => handleTimeUpdate(position, seconds)}
-          onPlayingChange={onPlayingChange}
-          onEnded={() => handleClipEnded(position)}
-          onError={() => setPlayerError(true)}
-        />
-        {trainingMode === "active-recall" && (
-          <div className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-xl bg-zinc-950/75 px-6 text-center text-white backdrop-blur-sm transition-opacity duration-500 ${rewardRevealedLineIndex === position ? "pointer-events-none opacity-0" : "opacity-100"}`} role="status" aria-hidden={rewardRevealedLineIndex === position}>
-            <LockKeyhole className="size-9 text-primary" aria-hidden="true" />
-            <p className="max-w-md text-lg font-semibold sm:text-xl">{t("collections.activeRecallOverlay")}</p>
-          </div>
-        )}
+      <div className="flex flex-col gap-1">
+        <p className="text-right text-xs text-muted-foreground" aria-live="polite">
+          {t("game.line", { current: displayedProgress, total: gameProgress.total })}
+        </p>
+        <div className="relative">
+          <SnippetPlayer
+            ref={playerRef}
+            itemId={currentEntry.item.id}
+            videoId={currentEntry.item.youtubeId}
+            startTime={currentEntry.item.startTime}
+            endTime={currentEntry.item.endTime}
+            autoPlay={trainingMode === "listening" && autoPlay}
+            onTimeUpdate={(seconds) => handleTimeUpdate(position, seconds)}
+            onPlayingChange={onPlayingChange}
+            onEnded={() => handleClipEnded(position)}
+            onError={() => setPlayerError(true)}
+          />
+          {trainingMode === "active-recall" && (
+            <div className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-xl bg-zinc-950/75 px-6 text-center text-white backdrop-blur-sm transition-opacity duration-500 ${rewardRevealedLineIndex === position ? "pointer-events-none opacity-0" : "opacity-100"}`} role="status" aria-hidden={rewardRevealedLineIndex === position}>
+              <LockKeyhole className="size-9 text-primary" aria-hidden="true" />
+              <p className="max-w-md text-lg font-semibold sm:text-xl">{t("collections.activeRecallOverlay")}</p>
+            </div>
+          )}
+        </div>
       </div>
       <TrainingStatsBar />
       {playerError && <p role="alert" className="text-sm text-destructive">{t("collections.playerError")}</p>}

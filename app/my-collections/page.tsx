@@ -665,9 +665,9 @@ export default function MyCollectionsPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
+    <main className="mx-auto w-full max-w-6xl space-y-6 px-4 pb-8 pt-3 sm:pb-8 sm:pt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold">{t("collections.myCollections")}</h1>
+        <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{t("collections.myCollections")}</h1>
         {!authLoading && userId && (
           <Button type="button" size="sm" variant="outline" className="gap-2" disabled={markingAllCompleted || loading || collections.length === 0} onClick={() => void markAllOwnedCollectionsCompleted()}>
             {markingAllCompleted ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Check className="size-4" aria-hidden="true" />}
@@ -719,7 +719,7 @@ export default function MyCollectionsPage() {
                     className="h-10 w-full rounded-md border bg-background px-3"
                   />
                 </div>
-                <ul className="space-y-2 overflow-x-auto">
+                <ul className="space-y-2">
                   {draft.map((snippet) => (
                     <li key={snippet.id}>
                       <CollectionSnippetRow
@@ -879,7 +879,7 @@ export default function MyCollectionsPage() {
                       {collectionAddNoResultsId === collection.id && <p role="status" className="mt-2 text-sm text-muted-foreground">{t("collections.noSnippetsFound")}</p>}
                       {collectionAddWarningId === collection.id && <p role="status" className="mt-2 text-sm text-muted-foreground">{t("collections.youtubeWarning")}</p>}
                       {(snippets[collection.id] ?? []).length > 0 ? (
-                        <ul className="mt-3 space-y-2 overflow-x-auto">
+                        <ul className="mt-3 space-y-2">
                           {(snippets[collection.id] ?? []).map((snippet) => (
                             <li key={snippet.id}>
                               <CollectionSnippetRow

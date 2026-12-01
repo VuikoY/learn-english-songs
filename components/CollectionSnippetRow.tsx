@@ -121,15 +121,15 @@ export default function CollectionSnippetRow({
   }, []);
 
   return (
-    <div className="min-w-[392px] rounded-md border bg-background p-1" onMouseEnter={() => { hoveredRef.current = true; }} onMouseLeave={() => { hoveredRef.current = false; }}>
-      <div className="grid grid-cols-[32px_64px_60px_minmax(80px,1fr)_60px_32px_32px_32px] items-center gap-1.5">
+    <div className="min-w-0 rounded-md border bg-background p-1" onMouseEnter={() => { hoveredRef.current = true; }} onMouseLeave={() => { hoveredRef.current = false; }}>
+      <div className="grid grid-cols-[32px_64px_minmax(0,1fr)_32px_32px_32px] items-center gap-1.5 sm:grid-cols-[32px_64px_60px_minmax(80px,1fr)_60px_32px_32px_32px]">
         <button
           type="button"
           onClick={() => onPlay(snippet)}
           aria-label={t("collections.snippetPlay")}
           title={t("collections.snippetPlay")}
           disabled={disabled}
-          className="flex size-8 items-center justify-center rounded-md border hover:bg-muted"
+          className="order-1 flex size-8 items-center justify-center rounded-md border hover:bg-muted"
         >
           <Play className="size-4" aria-hidden="true" />
         </button>
@@ -139,7 +139,7 @@ export default function CollectionSnippetRow({
           width={64}
           height={36}
           unoptimized
-          className="h-9 w-16 rounded object-cover"
+          className="order-2 h-9 w-16 rounded object-cover"
         />
         <label className="sr-only" htmlFor={`snippet-start-${snippet.id}`}>{t("collections.snippetStart")}</label>
         <input
@@ -151,7 +151,7 @@ export default function CollectionSnippetRow({
           onChange={(event) => onChange({ ...snippet, start: event.target.value ? Number(event.target.value) : Number.NaN })}
           onBlur={() => void commit(snippet)}
           disabled={saving || disabled}
-          className="h-8 w-full min-w-0 rounded border bg-background px-1.5 text-sm"
+          className="order-7 col-span-2 h-8 w-full min-w-0 rounded border bg-background px-1.5 text-sm sm:order-3 sm:col-span-1"
         />
         <label className="sr-only" htmlFor={`snippet-text-${snippet.id}`}>{t("collections.snippetText")}</label>
         <input
@@ -165,7 +165,7 @@ export default function CollectionSnippetRow({
           }}
           onBlur={() => void commit(snippet)}
           disabled={saving || disabled}
-          className="h-8 w-full min-w-0 rounded border bg-background px-2 text-sm"
+          className="order-3 h-8 w-full min-w-0 rounded border bg-background px-2 text-sm"
         />
         <label className="sr-only" htmlFor={`snippet-duration-${snippet.id}`}>{t("collections.snippetDuration")}</label>
         <input
@@ -177,7 +177,7 @@ export default function CollectionSnippetRow({
           onChange={(event) => onChange({ ...snippet, duration: event.target.value ? Number(event.target.value) : Number.NaN })}
           onBlur={() => void commit(snippet)}
           disabled={saving || disabled}
-          className="h-8 w-full min-w-0 rounded border bg-background px-1.5 text-sm"
+          className="order-8 col-span-4 h-8 w-full min-w-0 rounded border bg-background px-1.5 text-sm sm:order-5 sm:col-span-1"
         />
         {onDuplicate ? (
           <button
@@ -186,11 +186,11 @@ export default function CollectionSnippetRow({
             disabled={saving || disabled}
             aria-label={t("collections.snippetDuplicate")}
             title={t("collections.snippetDuplicate")}
-            className="flex size-8 items-center justify-center rounded-md border hover:bg-muted disabled:opacity-50"
+            className="order-4 flex size-8 items-center justify-center rounded-md border hover:bg-muted disabled:opacity-50 sm:order-6"
           >
             <Copy className="size-4" aria-hidden="true" />
           </button>
-        ) : <span />}
+        ) : <span className="order-4 sm:order-6" />}
         {onRemove ? (
           <button
             type="button"
@@ -198,11 +198,11 @@ export default function CollectionSnippetRow({
             disabled={removeBusy || saving || disabled}
             aria-label={t("collections.snippetRemove")}
             title={t("collections.snippetRemove")}
-            className="flex size-8 items-center justify-center rounded-md border text-muted-foreground hover:text-destructive disabled:opacity-50"
+            className="order-5 flex size-8 items-center justify-center rounded-md border text-muted-foreground hover:text-destructive disabled:opacity-50 sm:order-7"
           >
             {removeBusy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Trash2 className="size-4" aria-hidden="true" />}
           </button>
-        ) : <span />}
+        ) : <span className="order-5 sm:order-7" />}
         <button
           type="button"
           onClick={() => void toggleTranslation()}
@@ -210,7 +210,7 @@ export default function CollectionSnippetRow({
           title={translation.loading ? t("lyrics.translationLoading") : translation.expanded ? t("lyrics.translationHide") : t("lyrics.translateLine")}
           aria-expanded={translation.expanded}
           disabled={translation.loading || disabled}
-          className="flex size-8 items-center justify-center rounded-md border hover:bg-muted disabled:opacity-50"
+          className="order-6 flex size-8 items-center justify-center rounded-md border hover:bg-muted disabled:opacity-50 sm:order-8"
         >
           {translation.loading ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
         </button>

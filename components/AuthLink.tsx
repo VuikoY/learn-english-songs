@@ -8,8 +8,9 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { PAGE_TEXT } from "@/lib/i18n/pages";
+import FavoritesNavLink from "@/components/FavoritesNavLink";
 
-export default function AuthLink() {
+export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
   const router = useRouter();
   const { userId, loading } = useAuthState();
   const { uiLanguage, t } = useLanguage();
@@ -32,7 +33,6 @@ export default function AuthLink() {
   }, []);
 
   if (loading) return <span className="size-8 shrink-0 sm:size-9" aria-hidden="true" />;
-  if (!userId) return <Link href="/auth" aria-label={text.registerLogin} title={text.registerLogin} className="flex size-8 shrink-0 items-center justify-center rounded-md border text-sm font-medium hover:bg-muted sm:h-9 sm:w-auto sm:px-3 sm:py-2"><UserRound className="size-4 sm:hidden" aria-hidden="true" /><span className="hidden sm:inline">{text.registerLogin}</span></Link>;
 
   async function signOut() {
     await getSupabaseBrowserClient()?.auth.signOut();
@@ -41,11 +41,25 @@ export default function AuthLink() {
     router.refresh();
   }
 
+  if (!userId) return <>
+    <Link href="/auth" aria-label={text.registerLogin} title={text.registerLogin} className="hidden h-9 shrink-0 items-center justify-center rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted sm:flex">{text.registerLogin}</Link>
+    <details ref={menuRef} className="relative shrink-0 sm:hidden">
+      <summary aria-label={text.userMenu} className="flex size-8 cursor-pointer list-none items-center justify-center rounded-full border hover:bg-muted [&::-webkit-details-marker]:hidden">
+        <UserRound className="size-4" aria-hidden="true" />
+      </summary>
+      <div className="absolute right-0 z-50 mt-2 w-52 rounded-xl border bg-background p-1.5 shadow-lg">
+        <FavoritesNavLink count={favoriteCount} menuItem />
+        <Link href="/auth" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{text.registerLogin}</Link>
+      </div>
+    </details>
+  </>;
+
   return <details ref={menuRef} className="relative shrink-0">
-    <summary aria-label={text.userMenu} className="flex size-9 cursor-pointer list-none items-center justify-center rounded-full border hover:bg-muted [&::-webkit-details-marker]:hidden">
+    <summary aria-label={text.userMenu} className="flex size-8 cursor-pointer list-none items-center justify-center rounded-full border hover:bg-muted sm:size-9 [&::-webkit-details-marker]:hidden">
       <UserRound className="size-4" aria-hidden="true" />
     </summary>
     <div className="absolute right-0 z-50 mt-2 w-52 rounded-xl border bg-background p-1.5 shadow-lg">
+      <div className="sm:hidden"><FavoritesNavLink count={favoriteCount} menuItem /></div>
       <Link href="/auth/reset-password" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{text.changePassword}</Link>
       <Link href="/dashboard" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{text.mySongs}</Link>
       <Link href="/my-collections" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("collections.myCollections")}</Link>
