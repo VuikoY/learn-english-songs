@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import PhraseMixGame, {
   type CourseMixConfig,
@@ -20,6 +20,7 @@ type CourseReview = {
   requiredReviewRounds: number;
   completedReviewRounds: number;
   isCompleted: boolean;
+  allCollectionsCompleted: boolean;
 };
 
 type PhraseMemory = { accuracy: number; skipped: boolean };
@@ -96,6 +97,7 @@ function saveRoundState(key: string, value: SavedRound) {
 
 export default function CourseReviewPage() {
   const { slug } = useParams<{ slug: string }>();
+  const router = useRouter();
   const { t, uiLanguage } = useLanguage();
   const { loading: authLoading, userId } = useAuthState();
   const [course, setCourse] = useState<CourseReview | null>(null);
@@ -130,6 +132,10 @@ export default function CourseReviewPage() {
         } | null;
         if (!response.ok || !payload?.course || !Array.isArray(payload.items)) throw new Error("COURSE_REVIEW_FAILED");
         if (!active) return;
+        if (!payload.course.allCollectionsCompleted) {
+          router.replace(`/courses/${encodeURIComponent(payload.course.slug)}`);
+          return;
+        }
 
         const saved = readSavedRound(storageKey);
         const restoredMemory = saved?.phraseMemory ?? {};
@@ -182,7 +188,7 @@ export default function CourseReviewPage() {
       }
     })();
     return () => { active = false; };
-  }, [authLoading, slug, storageKey]);
+  }, [authLoading, slug, storageKey, router]);
 
   const persistState = useCallback((nextPosition: number, nextResults = roundResultsRef.current, nextMemory = phraseMemory) => {
     if (!course) return;
@@ -331,21 +337,21 @@ export default function CourseReviewPage() {
       {items.length === 0 ? (
         <section>
           <h1 className="text-xl font-bold sm:text-2xl">{course.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t("courses.mixDescription")}</p>
+          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("courses.mixDescription")}</p>
           <p className="mt-4 rounded-xl border p-6 text-sm text-muted-foreground">{t("courses.mixNoPhrases")}</p>
           <Link href={`/courses/${encodeURIComponent(course.slug)}`} className="mt-4 inline-flex min-h-10 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">{t("courses.backToCourse")}</Link>
         </section>
       ) : course.isCompleted && !summary ? (
         <section>
           <h1 className="text-xl font-bold sm:text-2xl">{course.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t("courses.mixDescription")}</p>
+          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("courses.mixDescription")}</p>
           <p className="mt-4 rounded-xl border p-6 text-sm font-medium">{t("courses.completedBadge")}</p>
           <Link href={`/courses/${encodeURIComponent(course.slug)}`} className="mt-4 inline-flex min-h-10 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">{t("courses.backToCourse")}</Link>
         </section>
       ) : isReviewComplete && !summary ? (
         <section>
           <h1 className="text-xl font-bold sm:text-2xl">{course.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t("courses.mixDescription")}</p>
+          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("courses.mixDescription")}</p>
           <p className="mt-4 rounded-xl border p-6 text-sm text-muted-foreground">{t("courses.mixRoundsComplete")}</p>
           <Link href={`/courses/${encodeURIComponent(course.slug)}`} className="mt-4 inline-flex min-h-10 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">{t("courses.backToCourse")}</Link>
         </section>
@@ -353,7 +359,7 @@ export default function CourseReviewPage() {
         <section className="space-y-4">
           <header className="space-y-1">
             <h1 className="text-xl font-bold sm:text-2xl">{course.title}</h1>
-            <p className="text-sm text-muted-foreground">{t("courses.mixSummary")}</p>
+            <p className="hidden text-sm text-muted-foreground sm:block">{t("courses.mixSummary")}</p>
           </header>
           <div className="rounded-xl border p-5">
             <dl className="grid gap-3 sm:grid-cols-3">

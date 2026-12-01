@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import CollectionLearningSession, { type CollectionLearningItem } from "@/components/CollectionLearningSession";
 import { useAuthState } from "@/context/AuthContext";
@@ -33,12 +32,7 @@ export default function WordCollectionPage() {
 
 function WordCollectionContent() {
   const params = useParams<{ collectionId: string }>();
-  const searchParams = useSearchParams();
   const collectionId = params.collectionId;
-  const requestedReturnTo = searchParams.get("returnTo");
-  const returnTo = requestedReturnTo?.startsWith("/courses/") && !requestedReturnTo.startsWith("//")
-    ? requestedReturnTo
-    : null;
   const { loading: authLoading } = useAuthState();
   const { t } = useLanguage();
   const [collection, setCollection] = useState<Collection | null>(null);
@@ -124,11 +118,6 @@ function WordCollectionContent() {
         <p role="alert" className="text-destructive">{t("collections.loadError")}</p>
       ) : collection ? (
         <>
-          {returnTo && (
-            <Link href={returnTo} className="inline-flex min-h-8 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">
-              {t("courses.backToCourse")}
-            </Link>
-          )}
           <div className="mx-auto w-full lg:w-[65%]">
             <h1 title={collection.title} className="truncate text-xl font-bold tracking-tight sm:text-2xl">{collection.title}</h1>
             <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("collections.instruction")}</p>

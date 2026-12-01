@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowRight, ChevronDown, Loader2 } from "lucide-react";
+import { ArrowRight, ChevronDown, Loader2, Lock } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
 type Lesson = {
@@ -15,6 +16,7 @@ type Lesson = {
   wordCount: number;
   isCompleted: boolean;
   averageAccuracy: number | null;
+  thumbnailUrl: string | null;
 };
 
 type Unit = { id: string; title: string; lessons: Lesson[] };
@@ -31,7 +33,9 @@ type Course = {
   phraseCount: number;
   progressPercent: number;
   isCompleted: boolean;
+  allCollectionsCompleted: boolean;
   averageAccuracy: number | null;
+  wordCount: number;
   units: Unit[];
 };
 
@@ -87,9 +91,12 @@ export default function CoursePage() {
   const units = course.units;
   const lessons = units.flatMap((unit) => unit.lessons);
   const activeLessonIndex = lessons.findIndex((lesson) => !lesson.isCompleted);
-  const currentLessonIndex = activeLessonIndex < 0 ? 0 : activeLessonIndex;
-  const activeUnitIndex = Math.max(0, units.findIndex((unit) => unit.lessons.some((lesson) => lesson.id === lessons[currentLessonIndex]?.id)));
+  const currentLessonIndex = activeLessonIndex;
+  const activeUnitIndex = activeLessonIndex >= 0
+    ? Math.max(0, units.findIndex((unit) => unit.lessons.some((lesson) => lesson.id === lessons[currentLessonIndex]?.id)))
+    : Math.max(0, units.length - 1);
   const completedRounds = Math.min(course.completedReviewRounds, course.requiredReviewRounds);
+  const mixUnlocked = course.allCollectionsCompleted;
   const returnTo = `/courses/${encodeURIComponent(course.slug)}`;
 
   function renderLessons(unit: Unit) {
@@ -99,34 +106,64 @@ export default function CoursePage() {
         {unit.lessons.map((lesson, index) => {
           const globalIndex = unitLessonIndex + index;
           const isCurrent = globalIndex === currentLessonIndex && !lesson.isCompleted;
+          const isDisabled = globalIndex > currentLessonIndex && currentLessonIndex >= 0;
           const title = lesson.customTitle?.trim() || lesson.collectionTitle || t("courses.lessonFallback", { number: globalIndex + 1 });
-          const href = `/collections/${encodeURIComponent(lesson.collectionId)}?returnTo=${encodeURIComponent(returnTo)}`;
+          const href = `/collections/${encodeURIComponent(lesson.collectionId)}`;
           return (
-            <li key={lesson.id} className="relative flex min-h-16 gap-3 pb-2 last:pb-0">
+            <li key={lesson.id} className={`relative flex min-h-16 gap-2 pb-2 last:pb-0 sm:gap-3 ${isDisabled ? "pointer-events-none opacity-50" : ""}`}>
               <span className="relative flex w-8 shrink-0 justify-center">
                 <span className={`z-10 flex size-7 items-center justify-center rounded-full border-2 text-xs font-semibold ${lesson.isCompleted ? "border-emerald-600 bg-emerald-600 text-white" : isCurrent ? "border-primary bg-background text-primary" : "border-muted-foreground/40 bg-background text-muted-foreground"}`}>
                   {lesson.isCompleted ? "✓" : globalIndex + 1}
                 </span>
                 {index < unit.lessons.length - 1 && <span aria-hidden="true" className="absolute bottom-0 left-1/2 top-7 -translate-x-1/2 border-l-2 border-dotted border-muted-foreground/30" />}
               </span>
-              <Link
-                href={href}
-                aria-label={`${title} · ${t("courses.lessonStats", { phrases: lesson.phraseCount, words: lesson.wordCount })}`}
-                className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{title}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {t("courses.lessonStats", { phrases: lesson.phraseCount, words: lesson.wordCount })}
-                    {lesson.averageAccuracy !== null && ` · ${t("courses.lessonAccuracy", { percent: lesson.averageAccuracy })}`}
+              {lesson.thumbnailUrl ? (
+                <Image
+                  src={lesson.thumbnailUrl}
+                  alt=""
+                  width={64}
+                  height={36}
+                  unoptimized
+                  className="mt-1 h-8 w-14 shrink-0 self-start rounded object-cover sm:h-9 sm:w-16"
+                />
+              ) : (
+                <span aria-hidden="true" className="mt-1 h-8 w-14 shrink-0 self-start rounded bg-muted sm:h-9 sm:w-16" />
+              )}
+              {isDisabled ? (
+                <div
+                  aria-disabled="true"
+                  aria-label={`${title} · ${t("courses.lessonLocked")}`}
+                  className="flex min-w-0 flex-1 items-center justify-between gap-1 rounded-lg px-1 py-1.5 sm:gap-2 sm:px-2"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">{title}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {t("courses.lessonStats", { phrases: lesson.phraseCount, words: lesson.wordCount })}
+                      {lesson.averageAccuracy !== null && ` · ${t("courses.lessonAccuracy", { percent: lesson.averageAccuracy })}`}
+                    </span>
                   </span>
-                </span>
-                {isCurrent ? (
-                  <span className="shrink-0 rounded-md bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground">{t("courses.startLesson")}</span>
-                ) : (
-                  <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                )}
-              </Link>
+                  <Lock className="size-4 shrink-0 text-muted-foreground" aria-label={t("courses.lessonLocked")} />
+                </div>
+              ) : (
+                <Link
+                  href={href}
+                  aria-label={`${title} · ${t("courses.lessonStats", { phrases: lesson.phraseCount, words: lesson.wordCount })}`}
+                  className="flex min-w-0 flex-1 items-center justify-between gap-1 rounded-lg px-1 py-1.5 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-2 sm:px-2"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">{title}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {t("courses.lessonStats", { phrases: lesson.phraseCount, words: lesson.wordCount })}
+                      {lesson.averageAccuracy !== null && ` · ${t("courses.lessonAccuracy", { percent: lesson.averageAccuracy })}`}
+                    </span>
+                  </span>
+                  {isCurrent ? (
+                    <span className="shrink-0 rounded-md bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground">{t("courses.startLesson")}</span>
+                  ) : (
+                    <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  )}
+                </Link>
+              )}
             </li>
           );
         })}
@@ -138,13 +175,13 @@ export default function CoursePage() {
     <main className="mx-auto w-full max-w-3xl overflow-x-hidden px-3 pb-8 pt-4 sm:px-4 sm:pt-6">
       <header className="space-y-2">
         <h1 title={course.title} className="truncate text-xl font-bold sm:text-2xl">{course.title}</h1>
-        <p className="break-words text-sm text-muted-foreground">{course.description || t("courses.subtitle")}</p>
+        <p className="hidden break-words text-sm text-muted-foreground sm:block">{course.description || t("courses.subtitle")}</p>
         {course.isCompleted && <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">{t("courses.completedBadge")}</p>}
         <p className="overflow-hidden text-ellipsis whitespace-nowrap text-[11px] text-muted-foreground sm:text-xs">
           {t("courses.courseStats", {
             collections: course.collectionCount,
             phrases: course.phraseCount,
-            accuracy: course.averageAccuracy === null ? "—" : `${course.averageAccuracy}%`,
+            words: course.wordCount,
           })}
         </p>
         <div className="flex items-center gap-2">
@@ -155,17 +192,28 @@ export default function CoursePage() {
         </div>
       </header>
 
-      <section className="mt-4 rounded-xl border p-3 sm:p-4">
+      <section className={`mt-4 rounded-xl border p-3 sm:p-4 ${mixUnlocked ? "" : "opacity-50"}`}>
         <h2 className="font-semibold">{t("courses.mixTitle")}</h2>
-        <p className="mt-1 text-xs text-muted-foreground">{t("courses.mixRounds", { completed: completedRounds, total: course.requiredReviewRounds })}</p>
-        <div className="mt-2 flex items-center gap-1.5" role="img" aria-label={t("courses.mixRounds", { completed: completedRounds, total: course.requiredReviewRounds })}>
-          {Array.from({ length: course.requiredReviewRounds }, (_, index) => (
-            <span key={index} aria-hidden="true" className={`text-sm leading-none ${index < completedRounds ? "text-primary" : "text-muted-foreground/40"}`}>{index < completedRounds ? "●" : "○"}</span>
-          ))}
-        </div>
-        <Link href={`${returnTo}/review`} className="mt-3 inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {t("courses.mixStart")}
-        </Link>
+        {mixUnlocked ? (
+          <>
+            <p className="mt-1 text-xs text-muted-foreground">{t("courses.mixRounds", { completed: completedRounds, total: course.requiredReviewRounds })}</p>
+            <div className="mt-2 flex items-center gap-1.5" role="img" aria-label={t("courses.mixRounds", { completed: completedRounds, total: course.requiredReviewRounds })}>
+              {Array.from({ length: course.requiredReviewRounds }, (_, index) => (
+                <span key={index} aria-hidden="true" className={`text-sm leading-none ${index < completedRounds ? "text-primary" : "text-muted-foreground/40"}`}>{index < completedRounds ? "●" : "○"}</span>
+              ))}
+            </div>
+            <Link href={`${returnTo}/review`} className="mt-3 inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {t("courses.mixStart")}
+            </Link>
+          </>
+        ) : (
+          <>
+            <button type="button" disabled aria-disabled="true" className="mt-3 inline-flex min-h-10 cursor-not-allowed items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground opacity-60">
+              {t("courses.mixStart")}
+            </button>
+            <p className="mt-2 text-xs text-muted-foreground">{t("courses.mixLocked")}</p>
+          </>
+        )}
       </section>
 
       <section className="mt-5 space-y-3">

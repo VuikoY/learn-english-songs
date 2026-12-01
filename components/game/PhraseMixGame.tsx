@@ -601,7 +601,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     <section className="space-y-4" aria-busy={loadingPhrase}>
       <header className="space-y-1">
         <h1 className="text-left text-xl font-bold tracking-tight sm:text-2xl">{courseMix?.title ?? t("game.phraseMix.title")}</h1>
-        <p className="text-left text-sm leading-relaxed text-muted-foreground">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
+        <p className="hidden text-left text-sm leading-relaxed text-muted-foreground sm:block">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
       </header>
       {courseMix && (
         <div className="flex h-10 items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100">

@@ -9,6 +9,7 @@ Use this skill whenever adding or changing a page, component, interaction, or us
 
 ## Required behavior
 
+- The `<h1>` tag on pages contains exclusively the main page heading. Any subtitle or page description must be rendered in a separate `<p>` tag immediately after `</h1>` (never inside `<h1>`). Hide that `<p>` on mobile with `hidden sm:block`, so mobile screens display only the clean `<h1>` heading.
 - Localize all user-visible text for every language in `LANGUAGE_CODES`: labels, buttons, headings, helper text, placeholders, validation and error messages, empty/loading/success states, confirmations, and accessibility names.
 - Keep translations in `lib/i18n/dictionary.ts`. Add each new key to every language dictionary. The Russian dictionary defines `TranslationKey`; preserve the shared key set and do not leave English or Russian fallback text in another locale.
 - Read interface copy through `useLanguage().t(...)` in client components. For server-rendered UI, use a client component or pass the active locale and resolve the matching dictionary; do not hardcode one language into the page.

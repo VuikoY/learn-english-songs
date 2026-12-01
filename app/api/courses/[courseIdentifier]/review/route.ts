@@ -106,9 +106,9 @@ export async function GET(_request: Request, { params }: Context) {
     ...(collectionProgressResult.data ?? []).filter((row) => row.is_completed).map((row) => row.collection_id),
   ]);
   const completedReviewRounds = progressResult.data?.completed_review_rounds ?? 0;
-  const isCompleted = collectionIds.length > 0 &&
-    collectionIds.every((collectionId) => completedCollections.has(collectionId)) &&
-    completedReviewRounds >= course.required_review_rounds;
+  const allCollectionsCompleted = collectionIds.length > 0 &&
+    collectionIds.every((collectionId) => completedCollections.has(collectionId));
+  const isCompleted = allCollectionsCompleted && completedReviewRounds >= course.required_review_rounds;
 
   return NextResponse.json({
     course: {
@@ -119,6 +119,7 @@ export async function GET(_request: Request, { params }: Context) {
       languagePair: course.language_pair,
       requiredReviewRounds: course.required_review_rounds,
       completedReviewRounds,
+      allCollectionsCompleted,
       isCompleted,
     },
     items: [...unique.values()],

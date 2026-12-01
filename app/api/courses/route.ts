@@ -59,7 +59,7 @@ export async function GET(request: Request) {
   }
   const collectionTitles = new Map((collections ?? []).map((collection) => [collection.id, collection.title]));
   const { data: collectionItems, error: itemError } = collectionIds.length
-    ? await db.from("collection_items").select("collection_id,line_text").in("collection_id", collectionIds)
+    ? await db.from("collection_items").select("collection_id,line_text,video_id,song_id,created_at").in("collection_id", collectionIds).order("created_at", { ascending: true })
     : { data: [], error: null };
   if (itemError) {
     console.error("[api/courses] Could not load course collection counts", { code: itemError.code });
@@ -67,12 +67,44 @@ export async function GET(request: Request) {
   }
   const phraseCounts = new Map<string, number>();
   const wordCounts = new Map<string, number>();
+  const thumbnailVideoIds = new Map<string, string>();
+  const songIds = new Set<string>();
   for (const item of collectionItems ?? []) {
     phraseCounts.set(item.collection_id, (phraseCounts.get(item.collection_id) ?? 0) + 1);
     wordCounts.set(
       item.collection_id,
       (wordCounts.get(item.collection_id) ?? 0) + (item.line_text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0),
     );
+    if (!thumbnailVideoIds.has(item.collection_id)) {
+      if (typeof item.video_id === "string" && item.video_id) {
+        thumbnailVideoIds.set(item.collection_id, item.video_id);
+      } else if (typeof item.song_id === "string" && item.song_id) {
+        songIds.add(item.song_id);
+      }
+    }
+  }
+  const { data: songs, error: songsError } = songIds.size
+    ? await db.from("songs").select("id,youtube_id,thumbnail_url").in("id", [...songIds])
+    : { data: [], error: null };
+  if (songsError) {
+    console.error("[api/courses] Could not load course collection thumbnails", { code: songsError.code });
+    return NextResponse.json({ code: "COURSES_FAILED" }, { status: 500 });
+  }
+  const songsById = new Map((songs ?? []).map((song) => [song.id, song]));
+  for (const item of collectionItems ?? []) {
+    if (thumbnailVideoIds.has(item.collection_id) || typeof item.song_id !== "string") continue;
+    const song = songsById.get(item.song_id);
+    if (song?.youtube_id) thumbnailVideoIds.set(item.collection_id, song.youtube_id);
+  }
+  const thumbnailUrls = new Map<string, string>();
+  for (const item of collectionItems ?? []) {
+    if (thumbnailUrls.has(item.collection_id)) continue;
+    const directVideoId = typeof item.video_id === "string" ? item.video_id : null;
+    const song = typeof item.song_id === "string" ? songsById.get(item.song_id) : null;
+    const videoId = directVideoId ?? song?.youtube_id ?? thumbnailVideoIds.get(item.collection_id);
+    if (videoId) {
+      thumbnailUrls.set(item.collection_id, song?.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`);
+    }
   }
 
   const [completionResult, accuracyResult, courseProgressResult] = await Promise.all([
@@ -116,6 +148,7 @@ export async function GET(request: Request) {
           customTitle: lesson.custom_title,
           phraseCount: phraseCounts.get(lesson.collection_id) ?? 0,
           wordCount: wordCounts.get(lesson.collection_id) ?? 0,
+          thumbnailUrl: thumbnailUrls.get(lesson.collection_id) ?? null,
           isCompleted: completionByCollection.get(lesson.collection_id) === true ||
             accuracyByCollection.get(lesson.collection_id)?.hasCompletedRun === true,
           averageAccuracy: accuracyByCollection.has(lesson.collection_id)
@@ -124,12 +157,7 @@ export async function GET(request: Request) {
         })),
       }));
       const courseLessons = courseUnits.flatMap((unit) => unit.lessons);
-      const completedLessons = courseLessons.filter((lesson) => lesson.isCompleted).length;
       const courseProgress = courseProgressById.get(course.id);
-      const collectionsCompleted = courseLessons.length > 0 && courseLessons.every((lesson) =>
-        completionByCollection.get(lesson.collectionId) === true ||
-        accuracyByCollection.get(lesson.collectionId)?.hasCompletedRun === true,
-      );
       const accuracyRows = courseLessons.flatMap((lesson) => {
         const accuracy = accuracyByCollection.get(lesson.collectionId);
         return accuracy ? [accuracy] : [];
@@ -138,8 +166,16 @@ export async function GET(request: Request) {
       const averageAccuracy = accuracyCount
         ? Math.round(accuracyRows.reduce((sum, row) => sum + row.sum, 0) / accuracyCount)
         : null;
-      const lessonCount = courseLessons.length;
-      const collectionCount = lessonCount;
+      const courseCollectionIds = [...new Set(courseLessons.map((lesson) => lesson.collectionId))];
+      const collectionCount = courseCollectionIds.length;
+      const completedCollections = courseCollectionIds.filter((collectionId) =>
+        completionByCollection.get(collectionId) === true ||
+        accuracyByCollection.get(collectionId)?.hasCompletedRun === true,
+      ).length;
+      const allCollectionsCompleted = collectionCount > 0 && completedCollections === collectionCount;
+      const completedReviewRounds = Math.min(courseProgress?.completed_review_rounds ?? 0, course.required_review_rounds);
+      const totalSteps = collectionCount + course.required_review_rounds;
+      const completedSteps = completedCollections + completedReviewRounds;
       const unitCount = courseUnits.filter((unit) => unit.title.trim()).length;
       return {
         id: course.id,
@@ -152,9 +188,15 @@ export async function GET(request: Request) {
         unitCount,
         collectionCount,
         phraseCount: courseLessons.reduce((count, lesson) => count + lesson.phraseCount, 0),
-        progressPercent: lessonCount ? Math.round(completedLessons / lessonCount * 100) : 0,
-        isCompleted: collectionsCompleted &&
+        wordCount: courseLessons.reduce((count, lesson) => count + lesson.wordCount, 0),
+        thumbnailUrl: courseLessons.length
+          ? thumbnailUrls.get(courseLessons[0].collectionId) ?? null
+          : null,
+        progressPercent: totalSteps ? Math.round(completedSteps / totalSteps * 100) : 0,
+        isCompleted: collectionCount > 0 &&
+          allCollectionsCompleted &&
           (courseProgress?.completed_review_rounds ?? 0) >= course.required_review_rounds,
+        allCollectionsCompleted,
         completedReviewRounds: courseProgress?.completed_review_rounds ?? 0,
         averageAccuracy,
         units: courseUnits,

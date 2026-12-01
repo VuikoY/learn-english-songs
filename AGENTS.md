@@ -23,6 +23,7 @@ Read the relevant `SKILL.md` files before starting implementation, then follow t
 Follow `rules-ui-seo.mdc` for the full project UI, layout, and SEO standards. In particular:
 
 - Each page has one concise `<h1>` naming its main section or entity. Put page context in a `<p>` immediately after the `<h1>`; do not use `<h2>` as a decorative subtitle.
+- The `<h1>` tag on pages contains only the main heading. Any subtitle/description must be rendered in a separate `<p>` after `</h1>` and hidden on mobile using `hidden sm:block` unless otherwise specified.
 - Localize all interface text and headings for every supported language (`en`, `uk`, `pl`, and others configured by the app) through `lib/i18n/dictionary.ts`.
 - Reuse existing UI components and patterns before creating components or styles.
 - Keep training screens vertically compact so the video, shared statistics bar, and answer input fit on the first screen where practical.

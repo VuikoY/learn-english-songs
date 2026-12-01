@@ -12,12 +12,32 @@ import GlobalSearch from "@/components/GlobalSearch";
 import { buttonVariants } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
 import { BookMarked, ChevronDown, Clapperboard, Search, Shuffle } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function Header() {
   const { t } = useLanguage();
   const favoriteCount = useFavoritesCount();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const studyMenuRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !studyMenuRef.current?.contains(event.target)) {
+        studyMenuRef.current?.removeAttribute("open");
+      }
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") studyMenuRef.current?.removeAttribute("open");
+    }
+
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, []);
+
   return (
     <header className="relative z-50 w-full overflow-x-clip border-b border-border bg-card/85 shadow-sm backdrop-blur-sm">
       <div className="mx-auto flex w-full max-w-7xl flex-nowrap items-center justify-between gap-x-1 px-2 py-2 sm:h-14 sm:gap-x-2 sm:px-4 sm:py-0">
@@ -32,15 +52,15 @@ export default function Header() {
             <Clapperboard className="size-4" aria-hidden="true" />
             <span className="hidden sm:inline">{t("nav.media")}</span>
           </Link>
-          <details className="relative shrink-0">
+          <details ref={studyMenuRef} className="relative shrink-0">
             <summary aria-label={t("nav.study")} title={t("nav.study")} className={buttonVariants({ variant: "ghost", size: "sm", className: "list-none gap-1.5 p-1 sm:px-3 sm:py-0 [&::-webkit-details-marker]:hidden" })}>
               <BookMarked className="size-4" aria-hidden="true" />
               <span className="hidden sm:inline">{t("nav.study")}</span>
               <ChevronDown className="hidden size-3 sm:block" aria-hidden="true" />
             </summary>
             <div className="absolute right-0 z-[70] mt-2 w-48 max-w-[calc(100vw-1rem)] rounded-xl border bg-background p-1.5 shadow-lg sm:right-auto sm:left-0">
-              <Link href="/collections" className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("nav.collections")}</Link>
               <Link href="/courses" className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("nav.courses")}</Link>
+              <Link href="/collections" className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("nav.collections")}</Link>
             </div>
           </details>
           <FavoritesNavLink count={favoriteCount} />

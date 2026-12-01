@@ -79,7 +79,7 @@ export default function CollectionsPage() {
     <main className="mx-auto w-full max-w-6xl space-y-6 px-4 pb-8 pt-3 sm:pb-8 sm:pt-6">
       <header className="space-y-1">
         <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{t("collections.title")}</h1>
-        <p className="hidden text-muted-foreground sm:block">{t("collections.subtitle")}</p>
+        <p className="hidden text-sm text-muted-foreground sm:block">{t("collections.subtitle")}</p>
       </header>
       {!authLoading && (
         <>
