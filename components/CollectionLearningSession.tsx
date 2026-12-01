@@ -31,7 +31,12 @@ export type CollectionLearningItem = {
   collectionOwner?: boolean;
 };
 
-type Props = { items: CollectionLearningItem[] };
+type Props = {
+  items: CollectionLearningItem[];
+  initialPosition?: number;
+  onPositionChange?: (position: number, total: number) => void;
+  onItemComplete?: (position: number, total: number) => void;
+};
 type View = "read" | "play";
 type TrainingMode = "listening" | "active-recall";
 type TimelineEntry = {
@@ -53,7 +58,7 @@ function createTimeline(items: CollectionLearningItem[]): TimelineEntry[] {
   });
 }
 
-export default function CollectionLearningSession({ items }: Props) {
+export default function CollectionLearningSession({ items, initialPosition = 0, onPositionChange, onItemComplete }: Props) {
   const { t } = useLanguage();
   const { userId } = useAuthState();
   const [sessionItems, setSessionItems] = useState(items);
@@ -70,7 +75,7 @@ export default function CollectionLearningSession({ items }: Props) {
       ["fill-blanks", "first-letter"].includes((value as GameSettings).mode) &&
       DIFFICULTIES.includes((value as GameSettings).difficulty),
   );
-  const [position, setPosition] = useState(0);
+  const [position, setPosition] = useState(() => Math.min(Math.max(0, initialPosition), Math.max(0, items.length - 1)));
   const [trainingMode, setTrainingMode] = usePersistentState<TrainingMode>(
     "lingo-clips:collection-training-mode",
     "listening",
@@ -193,8 +198,9 @@ export default function CollectionLearningSession({ items }: Props) {
       playerRef.current?.replay();
     } else {
       setPosition(nextPosition);
+      onPositionChange?.(nextPosition, timeline.length);
     }
-  }, [lines, position, timeline]);
+  }, [lines, onPositionChange, position, timeline]);
 
   const handleGameMode = useCallback((mode: GameSettings["mode"]) => {
     setGameSettings((previous) => ({ ...previous, mode }));
@@ -252,7 +258,8 @@ export default function CollectionLearningSession({ items }: Props) {
     if (!entry) return;
     setClipEnded(true);
     setCurrentTime(entry.line.start + entry.line.duration + AUDIO_END_BUFFER_SECONDS);
-  }, [timeline]);
+    onItemComplete?.(itemPosition, timeline.length);
+  }, [onItemComplete, timeline]);
 
   useEffect(() => {
     if (view !== "read" || !clipEnded || position >= timeline.length - 1) return;
@@ -274,7 +281,8 @@ export default function CollectionLearningSession({ items }: Props) {
     setGameProgress((previous) =>
       previous.current === current && previous.total === total ? previous : { current, total },
     );
-  }, []);
+    if (total > 0 && current >= total) onItemComplete?.(position, timeline.length);
+  }, [onItemComplete, position, timeline.length]);
 
   if (!currentEntry) return null;
 

@@ -11,7 +11,7 @@ import AuthLink from "@/components/AuthLink";
 import GlobalSearch from "@/components/GlobalSearch";
 import { buttonVariants } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
-import { BookMarked, Clapperboard, Search, Shuffle } from "lucide-react";
+import { BookMarked, ChevronDown, Clapperboard, Search, Shuffle } from "lucide-react";
 import { useState } from "react";
 
 export default function Header() {
@@ -32,10 +32,17 @@ export default function Header() {
             <Clapperboard className="size-4" aria-hidden="true" />
             <span className="hidden sm:inline">{t("nav.media")}</span>
           </Link>
-          <Link href="/collections" aria-label={t("nav.collections")} title={t("nav.collections")} className={buttonVariants({ variant: "ghost", size: "sm", className: "gap-1.5 p-1 sm:px-3 sm:py-0" })}>
-            <BookMarked className="size-4" aria-hidden="true" />
-            <span className="hidden sm:inline">{t("nav.collections")}</span>
-          </Link>
+          <details className="relative shrink-0">
+            <summary aria-label={t("nav.study")} title={t("nav.study")} className={buttonVariants({ variant: "ghost", size: "sm", className: "list-none gap-1.5 p-1 sm:px-3 sm:py-0 [&::-webkit-details-marker]:hidden" })}>
+              <BookMarked className="size-4" aria-hidden="true" />
+              <span className="hidden sm:inline">{t("nav.study")}</span>
+              <ChevronDown className="hidden size-3 sm:block" aria-hidden="true" />
+            </summary>
+            <div className="absolute right-0 z-[70] mt-2 w-48 max-w-[calc(100vw-1rem)] rounded-xl border bg-background p-1.5 shadow-lg sm:right-auto sm:left-0">
+              <Link href="/collections" className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("nav.collections")}</Link>
+              <Link href="/courses" className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("nav.courses")}</Link>
+            </div>
+          </details>
           <FavoritesNavLink count={favoriteCount} />
           <button type="button" aria-label={t("globalSearch.placeholder")} aria-expanded={mobileSearchOpen} onClick={() => setMobileSearchOpen((open) => !open)} className="inline-flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-muted sm:hidden">
             <Search className="size-4" aria-hidden="true" />

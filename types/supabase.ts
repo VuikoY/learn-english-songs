@@ -5,6 +5,33 @@ export type Database = {
   
   "public": {
           Tables: {
+            "courses": {
+              Row: { id: string; slug: string; title: string; description: string; language_pair: string; author_id: string; is_published: boolean; required_review_rounds: number; created_at: string; updated_at: string }
+              Insert: { id?: string; slug: string; title: string; description?: string; language_pair: string; author_id: string; is_published?: boolean; required_review_rounds?: number; created_at?: string; updated_at?: string }
+              Update: { id?: string; slug?: string; title?: string; description?: string; language_pair?: string; author_id?: string; is_published?: boolean; required_review_rounds?: number; created_at?: string; updated_at?: string }
+              Relationships: []
+            }
+            "course_units": {
+              Row: { id: string; course_id: string; title: string; order: number; created_at: string }
+              Insert: { id?: string; course_id: string; title?: string; order: number; created_at?: string }
+              Update: { id?: string; course_id?: string; title?: string; order?: number; created_at?: string }
+              Relationships: [{ foreignKeyName: "course_units_course_id_fkey"; columns: ["course_id"]; isOneToOne: false; referencedRelation: "courses"; referencedColumns: ["id"] }]
+            }
+            "course_lessons": {
+              Row: { id: string; unit_id: string; collection_id: string; order: number; custom_title: string | null; created_at: string }
+              Insert: { id?: string; unit_id: string; collection_id: string; order: number; custom_title?: string | null; created_at?: string }
+              Update: { id?: string; unit_id?: string; collection_id?: string; order?: number; custom_title?: string | null; created_at?: string }
+              Relationships: [
+                { foreignKeyName: "course_lessons_unit_id_fkey"; columns: ["unit_id"]; isOneToOne: false; referencedRelation: "course_units"; referencedColumns: ["id"] },
+                { foreignKeyName: "course_lessons_collection_id_fkey"; columns: ["collection_id"]; isOneToOne: false; referencedRelation: "word_collections"; referencedColumns: ["id"] }
+              ]
+            }
+            "user_course_progress": {
+              Row: { user_id: string; course_id: string; completed_review_rounds: number; is_completed: boolean; updated_at: string }
+              Insert: { user_id: string; course_id: string; completed_review_rounds?: number; is_completed?: boolean; updated_at?: string }
+              Update: { user_id?: string; course_id?: string; completed_review_rounds?: number; is_completed?: boolean; updated_at?: string }
+              Relationships: [{ foreignKeyName: "user_course_progress_course_id_fkey"; columns: ["course_id"]; isOneToOne: false; referencedRelation: "courses"; referencedColumns: ["id"] }]
+            }
             "collection_items": {
               Row: { id: string; collection_id: string; user_id: string; song_id: string | null; video_id: string | null; video_title: string | null; source_language: string; line_text: string; start_time: number; end_time: number; created_at: string }
               Insert: { id?: string; collection_id: string; user_id: string; song_id?: string | null; video_id?: string | null; video_title?: string | null; source_language?: string; line_text: string; start_time: number; end_time: number; created_at?: string }

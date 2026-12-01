@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { syncCompletedUserCourses } from "@/lib/courses/syncCompletedUserCourses";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -75,6 +76,12 @@ export async function POST(request: Request) {
       console.error("[api/word-collections/completion] Could not mark owned collections complete", { code: saveError.code });
       return NextResponse.json({ error: "COMPLETION_SAVE_FAILED" }, { status: 500 });
     }
+    try {
+      await syncCompletedUserCourses(auth.db, auth.user.id);
+    } catch (syncError) {
+      console.error("[api/word-collections/completion] Could not sync completed courses", syncError);
+      return NextResponse.json({ error: "COMPLETION_SAVE_FAILED" }, { status: 500 });
+    }
     return NextResponse.json({ completed: true, collectionIds });
   }
 
@@ -91,6 +98,14 @@ export async function POST(request: Request) {
   if (saveError) {
     console.error("[api/word-collections/completion] Could not save collection status", { code: saveError.code });
     return NextResponse.json({ error: "COMPLETION_SAVE_FAILED" }, { status: 500 });
+  }
+  if (body.completed) {
+    try {
+      await syncCompletedUserCourses(auth.db, auth.user.id);
+    } catch (syncError) {
+      console.error("[api/word-collections/completion] Could not sync completed courses", syncError);
+      return NextResponse.json({ error: "COMPLETION_SAVE_FAILED" }, { status: 500 });
+    }
   }
   return NextResponse.json({ completed: body.completed, collectionId });
 }

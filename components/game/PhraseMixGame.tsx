@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ArrowUpDown, Globe, Loader2, LockKeyhole, Shuffle, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
@@ -40,6 +41,42 @@ type Phrase = {
   lines?: { text: string; start: number; duration: number }[];
 };
 
+export type CourseMixPhrase = {
+  id: string;
+  youtubeId: string;
+  songTitle: string;
+  lineText: string;
+  startTime: number;
+  endTime: number;
+  songId: string;
+};
+
+export type CourseMixPhraseResult = {
+  phraseId: string;
+  accuracy: number;
+  skipped: boolean;
+  correct: number;
+  attempts: number;
+  durationMs: number;
+};
+
+export type CourseMixConfig = {
+  slug: string;
+  title: string;
+  round: number;
+  rounds: number;
+  phrases: CourseMixPhrase[];
+  position: number;
+  initialResults: CourseMixPhraseResult[];
+  onPositionChange: (position: number) => void;
+  onPhraseComplete: (result: CourseMixPhraseResult, position: number) => void;
+  onRoundComplete: (results: CourseMixPhraseResult[]) => void;
+};
+
+type PhraseMixGameProps = {
+  courseMix?: CourseMixConfig;
+};
+
 const ONLY_FAVORITES_KEY = "lingo-clips:phrase-mix-only-favorites:v1";
 const FAVORITE_SOURCES_KEY = "lingo-clips:phrase-mix-favorite-sources:v1";
 const FIRST_LETTERS_KEY = "lingo-clips:phrase-mix-first-letters:v1";
@@ -64,7 +101,7 @@ function createSessionId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export default function PhraseMixGame() {
+export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const { t, sourceLanguage, targetLanguage, uiLanguage } = useLanguage();
   const { incrementWordsToday } = useDailyWordCounter();
   const { loading: statsLoading, error: statsError, recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
@@ -100,6 +137,14 @@ export default function PhraseMixGame() {
   const activityWordsCoveredRef = useRef(0);
   const activitySavedRef = useRef(false);
   const autoPlayedPhraseRef = useRef<string | null>(null);
+  const courseRoundKeyRef = useRef<string | null>(null);
+  const courseIndexRef = useRef(0);
+  const courseResultsRef = useRef<CourseMixPhraseResult[]>([]);
+  const courseRoundDoneRef = useRef(false);
+  const courseLastRecordedIndexRef = useRef<number | null>(null);
+  const phraseCorrectCountRef = useRef(0);
+  const phraseMistakeCountRef = useRef(0);
+  const phraseStartedAtRef = useRef(0);
   const nextBlank = round?.tokens.find((token) => token.hidden && !round.filledIds.includes(token.id));
 
   useEffect(() => {
@@ -173,6 +218,47 @@ export default function PhraseMixGame() {
     setRewardReady(false);
     setError("none");
     try {
+      if (courseMix) {
+        const index = courseIndexRef.current;
+        if (index >= courseMix.phrases.length) {
+          setPhrase(null);
+          setRound(null);
+          courseMix.onPositionChange(index);
+          if (!courseRoundDoneRef.current) {
+            courseRoundDoneRef.current = true;
+            courseMix.onRoundComplete([...courseResultsRef.current]);
+          }
+          return null;
+        }
+        const item = courseMix.phrases[index];
+        const nextPhrase: Phrase = {
+          songId: item.songId,
+          canEdit: false,
+          collectionItemId: item.id,
+          youtubeId: item.youtubeId,
+          text: item.lineText,
+          lineIndex: 0,
+          start: item.startTime,
+          duration: Math.max(0, item.endTime - item.startTime),
+          sourceType: "collection",
+          sourceTitle: item.songTitle,
+          sourceSlug: "",
+          isPublic: null,
+          isFavorite: false,
+          gameMode: firstLetters ? "first-letter" : "fill-blanks",
+        };
+        phraseCorrectCountRef.current = 0;
+        phraseMistakeCountRef.current = 0;
+        phraseStartedAtRef.current = Date.now();
+        courseLastRecordedIndexRef.current = null;
+        courseMix.onPositionChange(index);
+        setPhraseInstanceId(requestId);
+        setPlayerReady(false);
+        setPhrase(nextPhrase);
+        setTranslationExpanded(false);
+        setRound(buildRound(0, nextPhrase.text, { mode: nextPhrase.gameMode ?? "fill-blanks", difficulty: "hard" }, buildWordPool([nextPhrase.text])));
+        return nextPhrase;
+      }
       const useFavoriteMedia = favoriteMedia && Boolean(userId);
       const useFavoriteCollections = favoriteCollections && Boolean(userId);
       const alternatingSources = useFavoriteMedia === useFavoriteCollections;
@@ -224,16 +310,27 @@ export default function PhraseMixGame() {
     } finally {
       if (requestId === phraseRequestIdRef.current) setLoadingPhrase(false);
     }
-  }, [favoriteMedia, favoriteCollections, firstLetters, sourceLanguage, userId]);
+  }, [courseMix, favoriteMedia, favoriteCollections, firstLetters, sourceLanguage, userId]);
 
   useEffect(() => {
+    if (courseMix) {
+      const roundKey = `${courseMix.slug}:${courseMix.round}`;
+      if (courseRoundKeyRef.current === roundKey) return;
+      courseRoundKeyRef.current = roundKey;
+      courseIndexRef.current = courseMix.position;
+      courseResultsRef.current = [...courseMix.initialResults];
+      courseRoundDoneRef.current = false;
+      courseLastRecordedIndexRef.current = null;
+      void loadNextPhrase();
+      return;
+    }
     if (authLoading || statsLoading || !favoritesPreferenceLoaded || autoStartRef.current) return;
     autoStartRef.current = true;
     activitySessionIdRef.current = createSessionId();
     activityWordsCoveredRef.current = 0;
     activitySavedRef.current = false;
     void loadNextPhrase();
-  }, [authLoading, favoritesPreferenceLoaded, loadNextPhrase, statsLoading]);
+  }, [authLoading, courseMix, favoritesPreferenceLoaded, loadNextPhrase, statsLoading]);
 
   useEffect(() => {
     if (authLoading || !favoritesPreferenceLoaded) return;
@@ -250,8 +347,36 @@ export default function PhraseMixGame() {
 
   function skipPhrase() {
     resetCurrentStreak();
+    if (courseMix && phrase) {
+      recordCoursePhrase(true);
+      advanceCoursePhrase();
+      return;
+    }
     void loadNextPhrase(phrase?.youtubeId);
   }
+
+  const recordCoursePhrase = useCallback((skipped: boolean) => {
+    if (!courseMix || !phrase || courseLastRecordedIndexRef.current === courseIndexRef.current) return;
+    const correct = phraseCorrectCountRef.current;
+    const attempts = correct + phraseMistakeCountRef.current;
+    const result: CourseMixPhraseResult = {
+      phraseId: phrase.collectionItemId ?? phrase.songId,
+      accuracy: skipped || attempts === 0 ? 0 : Math.round(correct / attempts * 100),
+      skipped,
+      correct,
+      attempts,
+      durationMs: Date.now() - phraseStartedAtRef.current,
+    };
+    courseLastRecordedIndexRef.current = courseIndexRef.current;
+    courseResultsRef.current.push(result);
+    courseMix.onPhraseComplete(result, courseIndexRef.current);
+  }, [courseMix, phrase]);
+
+  const advanceCoursePhrase = useCallback(() => {
+    if (!courseMix) return;
+    courseIndexRef.current += 1;
+    void loadNextPhrase();
+  }, [courseMix, loadNextPhrase]);
 
   function registerWrongAnswer() {
     setShakeKey((value) => value + 1);
@@ -260,6 +385,7 @@ export default function PhraseMixGame() {
 
     const mistakeCount = consecutiveMistakes + 1;
     setConsecutiveMistakes(mistakeCount);
+    phraseMistakeCountRef.current += 1;
     if (mistakeCount === 1) {
       void showLineTranslation();
     } else if (mistakeCount === 2 && !phrase?.activeRecall) {
@@ -301,16 +427,19 @@ export default function PhraseMixGame() {
 
   const finishPhrase = useCallback((answeredCorrectly: boolean) => {
     if (!phrase) return;
+    if (courseMix) recordCoursePhrase(false);
     if (phrase.activeRecall && answeredCorrectly) {
       setRewardRevealed(true);
       playerRef.current?.playTimedRange(phrase.start, phrase.start + phrase.duration, () => {
         setRewardReady(true);
-        void loadNextPhrase(phrase.youtubeId);
+        if (courseMix) advanceCoursePhrase();
+        else void loadNextPhrase(phrase.youtubeId);
       });
       return;
     }
-    void loadNextPhrase(phrase.youtubeId);
-  }, [loadNextPhrase, phrase]);
+    if (courseMix) advanceCoursePhrase();
+    else void loadNextPhrase(phrase.youtubeId);
+  }, [advanceCoursePhrase, courseMix, loadNextPhrase, phrase, recordCoursePhrase]);
 
   const handleTimeUpdate = useCallback((seconds: number) => {
     if (
@@ -371,6 +500,7 @@ export default function PhraseMixGame() {
   function registerCorrectAnswer(bankItemId?: string) {
     if (!nextBlank || !round || loadingPhrase) return;
     setConsecutiveMistakes(0);
+    phraseCorrectCountRef.current += 1;
     activityWordsCoveredRef.current += 1;
     incrementWordsToday();
     void recordCorrectAnswer().then((saved) => { if (!saved) setError("save"); });
@@ -470,9 +600,27 @@ export default function PhraseMixGame() {
   return (
     <section className="space-y-4" aria-busy={loadingPhrase}>
       <header className="space-y-1">
-        <h1 className="text-left text-xl font-bold tracking-tight sm:text-2xl">{t("game.phraseMix.title")}</h1>
-        <p className="hidden text-left text-sm leading-relaxed text-muted-foreground sm:block">{t("game.phraseMix.description")}</p>
+        <h1 className="text-left text-xl font-bold tracking-tight sm:text-2xl">{courseMix?.title ?? t("game.phraseMix.title")}</h1>
+        <p className="text-left text-sm leading-relaxed text-muted-foreground">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
       </header>
+      {courseMix && (
+        <div className="flex h-10 items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100">
+          <span className="truncate font-medium">{courseMix.title}</span>
+          <Link href={`/courses/${encodeURIComponent(courseMix.slug)}`} className="shrink-0 rounded px-2 py-1 text-xs underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {t("courses.backToCourse")}
+          </Link>
+        </div>
+      )}
+      {courseMix && (
+        <p className="text-sm tabular-nums text-muted-foreground" aria-live="polite">
+          {t("courses.mixPhraseProgress", {
+            current: courseMix.position + 1,
+            total: courseMix.phrases.length,
+            round: courseMix.round,
+            rounds: courseMix.rounds,
+          })}
+        </p>
+      )}
       <div className="flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100" aria-live="polite">
         {phrase ? <>
           <div className="flex min-w-0 items-center gap-2">
@@ -521,20 +669,20 @@ export default function PhraseMixGame() {
             }} disabled={!favoritesPreferenceLoaded} className="size-4 accent-primary" />
             {t("game.phraseMix.firstLetters")}
           </label>
-          <label className="flex items-center gap-1 whitespace-nowrap text-xs">
+          {!courseMix && <label className="flex items-center gap-1 whitespace-nowrap text-xs">
             <input type="checkbox" checked={favoriteMedia && Boolean(userId)} onChange={(event) => setFavoriteMedia(event.target.checked)} disabled={authLoading || !userId || !favoritesPreferenceLoaded || loadingPhrase} className="size-4 accent-primary" />
             <span className="flex items-center gap-0.5" title={t("game.phraseMix.favoriteMediaDescription")}><span className="text-base leading-none text-rose-500" aria-hidden="true">♥</span>{t("game.phraseMix.favoriteMedia")}</span>
-          </label>
-          <label className="flex items-center gap-1 whitespace-nowrap text-xs">
+          </label>}
+          {!courseMix && <label className="flex items-center gap-1 whitespace-nowrap text-xs">
             <input type="checkbox" checked={favoriteCollections && Boolean(userId)} onChange={(event) => setFavoriteCollections(event.target.checked)} disabled={authLoading || !userId || !favoritesPreferenceLoaded || loadingPhrase} className="size-4 accent-primary" />
             <span className="flex items-center gap-0.5" title={t("game.phraseMix.favoriteCollectionsDescription")}><span className="text-base leading-none text-rose-500" aria-hidden="true">♥</span>{t("game.phraseMix.favoriteCollections")}</span>
-          </label>
+          </label>}
         </div>
         {!phrase?.activeRecall && <Button className="hidden size-8 min-w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground sm:inline-flex" type="button" size="sm" variant="ghost" title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={translationExpanded} disabled={!phrase} onClick={() => void toggleTranslation()}>
           {lineTranslationStatus === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
         </Button>}
       </div>
-      {!authLoading && !userId && <p className="text-center text-sm font-medium text-slate-500 dark:text-slate-500">{t("game.phraseMix.signInFavorites")}</p>}
+      {!courseMix && !authLoading && !userId && <p className="text-center text-sm font-medium text-slate-500 dark:text-slate-500">{t("game.phraseMix.signInFavorites")}</p>}
 
       {phrase?.activeRecall && (
         <div className="rounded-xl border border-primary/40 bg-primary/10 px-5 py-4 text-center" aria-live="polite">

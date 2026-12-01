@@ -1,0 +1,279 @@
+import { NextResponse } from "next/server";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isLanguage, isLearningLanguage } from "@/types/game";
+
+function slugify(value: string): string {
+  const slug = value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/[^a-z0-9]+/gu, "-").replace(/^-|-$/gu, "");
+  return slug || "course";
+}
+
+async function getAccount(db: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>) {
+  const { data: { user }, error } = await db.auth.getUser();
+  if (error || !user || user.is_anonymous) return null;
+  return user;
+}
+
+export async function GET(request: Request) {
+  const db = await createSupabaseServerClient();
+  if (!db) return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
+  const account = await getAccount(db);
+  const scope = new URL(request.url).searchParams.get("scope") ?? "public";
+  if (scope !== "mine" && scope !== "public") {
+    return NextResponse.json({ code: "INVALID_SCOPE" }, { status: 400 });
+  }
+  if (scope === "mine" && !account) {
+    return NextResponse.json({ code: "AUTH_REQUIRED" }, { status: 401 });
+  }
+
+  let query = db.from("courses").select("id,slug,title,description,language_pair,is_published,required_review_rounds,created_at");
+  query = scope === "mine" ? query.eq("author_id", account!.id) : query.eq("is_published", true);
+  const { data: courses, error } = await query.order("created_at", { ascending: false });
+  if (error) {
+    console.error("[api/courses] Could not list courses", { code: error.code });
+    return NextResponse.json({ code: "COURSES_FAILED" }, { status: 500 });
+  }
+  const courseIds = (courses ?? []).map((course) => course.id);
+  const { data: units, error: unitsError } = courseIds.length
+    ? await db.from("course_units").select("id,course_id,title,order").in("course_id", courseIds).order("order", { ascending: true })
+    : { data: [], error: null };
+  if (unitsError) {
+    console.error("[api/courses] Could not load course units", { code: unitsError.code });
+    return NextResponse.json({ code: "COURSES_FAILED" }, { status: 500 });
+  }
+  const unitIds = (units ?? []).map((unit) => unit.id);
+  const { data: lessons, error: lessonsError } = unitIds.length
+    ? await db.from("course_lessons").select("id,unit_id,collection_id,order,custom_title").in("unit_id", unitIds).order("order", { ascending: true })
+    : { data: [], error: null };
+  if (lessonsError) {
+    console.error("[api/courses] Could not load course lessons", { code: lessonsError.code });
+    return NextResponse.json({ code: "COURSES_FAILED" }, { status: 500 });
+  }
+  const collectionIds = [...new Set((lessons ?? []).map((lesson) => lesson.collection_id))];
+  const { data: collections, error: collectionsError } = collectionIds.length
+    ? await db.from("word_collections").select("id,title").in("id", collectionIds)
+    : { data: [], error: null };
+  if (collectionsError) {
+    console.error("[api/courses] Could not load course collection titles", { code: collectionsError.code });
+    return NextResponse.json({ code: "COURSES_FAILED" }, { status: 500 });
+  }
+  const collectionTitles = new Map((collections ?? []).map((collection) => [collection.id, collection.title]));
+  const { data: collectionItems, error: itemError } = collectionIds.length
+    ? await db.from("collection_items").select("collection_id,line_text").in("collection_id", collectionIds)
+    : { data: [], error: null };
+  if (itemError) {
+    console.error("[api/courses] Could not load course collection counts", { code: itemError.code });
+    return NextResponse.json({ code: "COURSES_FAILED" }, { status: 500 });
+  }
+  const phraseCounts = new Map<string, number>();
+  const wordCounts = new Map<string, number>();
+  for (const item of collectionItems ?? []) {
+    phraseCounts.set(item.collection_id, (phraseCounts.get(item.collection_id) ?? 0) + 1);
+    wordCounts.set(
+      item.collection_id,
+      (wordCounts.get(item.collection_id) ?? 0) + (item.line_text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0),
+    );
+  }
+
+  const [completionResult, accuracyResult, courseProgressResult] = await Promise.all([
+    account && collectionIds.length
+      ? db.from("user_collection_completion").select("collection_id,is_completed").eq("user_id", account.id).in("collection_id", collectionIds)
+      : Promise.resolve({ data: [] as { collection_id: string; is_completed: boolean }[], error: null }),
+    account && collectionIds.length
+      ? db.from("user_collection_progress").select("collection_id,accuracy,is_completed").eq("user_id", account.id).in("collection_id", collectionIds)
+      : Promise.resolve({ data: [] as { collection_id: string; accuracy: number; is_completed: boolean }[], error: null }),
+    account && courseIds.length
+      ? db.from("user_course_progress").select("course_id,completed_review_rounds,is_completed").eq("user_id", account.id).in("course_id", courseIds)
+      : Promise.resolve({ data: [] as { course_id: string; completed_review_rounds: number; is_completed: boolean }[], error: null }),
+  ]);
+  const progressError = completionResult.error ?? accuracyResult.error ?? courseProgressResult.error;
+  if (progressError) {
+    console.error("[api/courses] Could not load course progress", { code: progressError.code });
+    return NextResponse.json({ code: "COURSES_FAILED" }, { status: 500 });
+  }
+  const completionByCollection = new Map((completionResult.data ?? []).map((row) => [row.collection_id, row.is_completed]));
+  const accuracyByCollection = new Map<string, { sum: number; count: number; hasCompletedRun: boolean }>();
+  for (const row of accuracyResult.data ?? []) {
+    const current = accuracyByCollection.get(row.collection_id) ?? { sum: 0, count: 0, hasCompletedRun: false };
+    current.sum += Number(row.accuracy);
+    current.count += 1;
+    current.hasCompletedRun ||= row.is_completed;
+    accuracyByCollection.set(row.collection_id, current);
+  }
+  const courseProgressById = new Map((courseProgressResult.data ?? []).map((row) => [row.course_id, row]));
+
+  return NextResponse.json({
+    courses: (courses ?? []).map((course) => {
+      const courseUnits = (units ?? []).filter((unit) => unit.course_id === course.id).map((unit) => ({
+        id: unit.id,
+        title: unit.title,
+        order: unit.order,
+        lessons: (lessons ?? []).filter((lesson) => lesson.unit_id === unit.id).map((lesson) => ({
+          id: lesson.id,
+          collectionId: lesson.collection_id,
+          collectionTitle: collectionTitles.get(lesson.collection_id) ?? "",
+          order: lesson.order,
+          customTitle: lesson.custom_title,
+          phraseCount: phraseCounts.get(lesson.collection_id) ?? 0,
+          wordCount: wordCounts.get(lesson.collection_id) ?? 0,
+          isCompleted: completionByCollection.get(lesson.collection_id) === true ||
+            accuracyByCollection.get(lesson.collection_id)?.hasCompletedRun === true,
+          averageAccuracy: accuracyByCollection.has(lesson.collection_id)
+            ? Math.round(accuracyByCollection.get(lesson.collection_id)!.sum / accuracyByCollection.get(lesson.collection_id)!.count)
+            : null,
+        })),
+      }));
+      const courseLessons = courseUnits.flatMap((unit) => unit.lessons);
+      const completedLessons = courseLessons.filter((lesson) => lesson.isCompleted).length;
+      const courseProgress = courseProgressById.get(course.id);
+      const collectionsCompleted = courseLessons.length > 0 && courseLessons.every((lesson) =>
+        completionByCollection.get(lesson.collectionId) === true ||
+        accuracyByCollection.get(lesson.collectionId)?.hasCompletedRun === true,
+      );
+      const accuracyRows = courseLessons.flatMap((lesson) => {
+        const accuracy = accuracyByCollection.get(lesson.collectionId);
+        return accuracy ? [accuracy] : [];
+      });
+      const accuracyCount = accuracyRows.reduce((count, row) => count + row.count, 0);
+      const averageAccuracy = accuracyCount
+        ? Math.round(accuracyRows.reduce((sum, row) => sum + row.sum, 0) / accuracyCount)
+        : null;
+      const lessonCount = courseLessons.length;
+      const collectionCount = lessonCount;
+      const unitCount = courseUnits.filter((unit) => unit.title.trim()).length;
+      return {
+        id: course.id,
+        slug: course.slug,
+        title: course.title,
+        description: course.description,
+        languagePair: course.language_pair,
+        isPublished: course.is_published,
+        requiredReviewRounds: course.required_review_rounds,
+        unitCount,
+        collectionCount,
+        phraseCount: courseLessons.reduce((count, lesson) => count + lesson.phraseCount, 0),
+        progressPercent: lessonCount ? Math.round(completedLessons / lessonCount * 100) : 0,
+        isCompleted: collectionsCompleted &&
+          (courseProgress?.completed_review_rounds ?? 0) >= course.required_review_rounds,
+        completedReviewRounds: courseProgress?.completed_review_rounds ?? 0,
+        averageAccuracy,
+        units: courseUnits,
+      };
+    }),
+  }, { headers: { "Cache-Control": "private, no-store" } });
+}
+
+export async function POST(request: Request) {
+  const db = await createSupabaseServerClient();
+  if (!db) return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
+  const account = await getAccount(db);
+  if (!account) return NextResponse.json({ code: "AUTH_REQUIRED" }, { status: 401 });
+
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  const title = typeof body?.title === "string" ? body.title.trim() : "";
+  const description = typeof body?.description === "string" ? body.description.trim() : "";
+  const languagePair = typeof body?.languagePair === "string" ? body.languagePair.trim() : "";
+  const isPublished = body?.isPublished === true;
+  const requiredReviewRounds = Number(body?.requiredReviewRounds);
+  const structure = body?.structure === "units" ? "units" : "flat";
+  const units = Array.isArray(body?.units) ? body.units : [];
+  if (!title || title.length > 80 || description.length > 2000 || !languagePair || languagePair.length > 40 ||
+    !Number.isInteger(requiredReviewRounds) || requiredReviewRounds < 1 || requiredReviewRounds > 10) {
+    return NextResponse.json({ code: "INVALID_COURSE" }, { status: 400 });
+  }
+  if (structure === "flat" && units.length > 1) {
+    return NextResponse.json({ code: "INVALID_COURSE_STRUCTURE" }, { status: 400 });
+  }
+  if (structure === "units" && units.length < 1) {
+    return NextResponse.json({ code: "INVALID_COURSE_STRUCTURE" }, { status: 400 });
+  }
+
+  const pair = languagePair.split(":");
+  if (pair.length !== 2 || !isLearningLanguage(pair[0]) || !isLanguage(pair[1])) {
+    return NextResponse.json({ code: "INVALID_LANGUAGE_PAIR" }, { status: 400 });
+  }
+
+  const normalizedUnits = units.length ? units : [{ title: "", lessons: [] }];
+  const normalizedLessons = normalizedUnits.flatMap((unit) =>
+    typeof unit === "object" && unit !== null && Array.isArray((unit as Record<string, unknown>).lessons)
+      ? (unit as { lessons: unknown[] }).lessons
+      : [],
+  );
+  const collectionIds = normalizedLessons.flatMap((lesson) =>
+    typeof lesson === "object" && lesson !== null && typeof (lesson as Record<string, unknown>).collectionId === "string"
+      ? [(lesson as { collectionId: string }).collectionId]
+      : [],
+  );
+  if (collectionIds.some((id) => !/^[0-9a-f-]{36}$/iu.test(id))) {
+    return NextResponse.json({ code: "INVALID_LESSON" }, { status: 400 });
+  }
+  if (collectionIds.length) {
+    const { data: accessibleCollections, error } = await db
+      .from("word_collections")
+      .select("id,user_id,is_public")
+      .in("id", [...new Set(collectionIds)]);
+    if (error) return NextResponse.json({ code: "COURSE_LESSONS_FAILED" }, { status: 500 });
+    if (!accessibleCollections?.every((collection) => collection.is_public || collection.user_id === account.id)) {
+      return NextResponse.json({ code: "INVALID_LESSON" }, { status: 400 });
+    }
+  }
+
+  const baseSlug = slugify(title);
+  let slug = baseSlug;
+  for (let suffix = 2; suffix < 1000; suffix += 1) {
+    const { data: existing } = await db.from("courses").select("id").eq("slug", slug).maybeSingle();
+    if (!existing) break;
+    slug = `${baseSlug}-${suffix}`;
+  }
+
+  const { data: course, error: courseError } = await db.from("courses").insert({
+    slug,
+    title,
+    description,
+    language_pair: languagePair,
+    author_id: account.id,
+    is_published: isPublished,
+    required_review_rounds: requiredReviewRounds,
+  }).select("id,slug,title").single();
+  if (courseError || !course) {
+    console.error("[api/courses] Could not create course", { code: courseError?.code });
+    return NextResponse.json({ code: "COURSE_CREATE_FAILED" }, { status: 500 });
+  }
+
+  for (let unitIndex = 0; unitIndex < normalizedUnits.length; unitIndex += 1) {
+    const unitInput = normalizedUnits[unitIndex] as Record<string, unknown>;
+    const unitTitle = structure === "units" && typeof unitInput.title === "string" ? unitInput.title.trim() : "";
+    if (structure === "units" && (!unitTitle || unitTitle.length > 80)) {
+      await db.from("courses").delete().eq("id", course.id);
+      return NextResponse.json({ code: "INVALID_COURSE_STRUCTURE" }, { status: 400 });
+    }
+    const { data: unit, error: unitError } = await db.from("course_units").insert({
+      course_id: course.id,
+      title: unitTitle,
+      order: unitIndex,
+    }).select("id").single();
+    if (unitError || !unit) {
+      await db.from("courses").delete().eq("id", course.id);
+      return NextResponse.json({ code: "COURSE_CREATE_FAILED" }, { status: 500 });
+    }
+    const lessonInputs = Array.isArray(unitInput.lessons) ? unitInput.lessons : [];
+    for (let lessonIndex = 0; lessonIndex < lessonInputs.length; lessonIndex += 1) {
+      const lesson = lessonInputs[lessonIndex] as Record<string, unknown>;
+      const collectionId = typeof lesson.collectionId === "string" ? lesson.collectionId : "";
+      const customTitle = typeof lesson.customTitle === "string" ? lesson.customTitle.trim() : "";
+      if (!collectionId) continue;
+      const { error: lessonError } = await db.from("course_lessons").insert({
+        unit_id: unit.id,
+        collection_id: collectionId,
+        order: lessonIndex,
+        custom_title: customTitle || null,
+      });
+      if (lessonError) {
+        await db.from("courses").delete().eq("id", course.id);
+        return NextResponse.json({ code: "COURSE_CREATE_FAILED" }, { status: 500 });
+      }
+    }
+  }
+
+  return NextResponse.json({ course: { id: course.id, slug: course.slug, title: course.title } }, { status: 201 });
+}

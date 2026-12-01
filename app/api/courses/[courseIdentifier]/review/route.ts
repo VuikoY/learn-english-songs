@@ -1,0 +1,222 @@
+import { NextResponse } from "next/server";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+type Context = { params: Promise<{ courseIdentifier: string }> };
+
+function normalizePhrase(value: string): string {
+  return value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/gu, " ");
+}
+
+export async function GET(_request: Request, { params }: Context) {
+  const db = await createSupabaseServerClient();
+  if (!db) return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
+
+  const { courseIdentifier: slug } = await params;
+  const { data: course, error: courseError } = await db
+    .from("courses")
+    .select("id,slug,title,description,language_pair,required_review_rounds")
+    .eq("slug", slug)
+    .eq("is_published", true)
+    .maybeSingle();
+  if (courseError) {
+    console.error("[api/course-review] Could not load course", { code: courseError.code });
+    return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
+  }
+  if (!course) return NextResponse.json({ code: "COURSE_NOT_FOUND" }, { status: 404 });
+
+  const { data: units, error: unitsError } = await db
+    .from("course_units")
+    .select("id")
+    .eq("course_id", course.id)
+    .order("order", { ascending: true });
+  if (unitsError) {
+    console.error("[api/course-review] Could not load course units", { code: unitsError.code });
+    return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
+  }
+  const unitIds = (units ?? []).map((unit) => unit.id);
+  const { data: lessons, error: lessonsError } = unitIds.length
+    ? await db.from("course_lessons").select("collection_id").in("unit_id", unitIds).order("order", { ascending: true })
+    : { data: [], error: null };
+  if (lessonsError) {
+    console.error("[api/course-review] Could not load course lessons", { code: lessonsError.code });
+    return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
+  }
+  const collectionIds = [...new Set((lessons ?? []).map((lesson) => lesson.collection_id))];
+  const { data: itemRows, error: itemsError } = collectionIds.length
+    ? await db.from("collection_items")
+      .select("id,song_id,video_id,video_title,line_text,start_time,end_time")
+      .in("collection_id", collectionIds)
+      .order("created_at", { ascending: true })
+    : { data: [], error: null };
+  if (itemsError) {
+    console.error("[api/course-review] Could not load course phrases", { code: itemsError.code });
+    return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
+  }
+
+  const songIds = [...new Set((itemRows ?? []).flatMap((item) => item.song_id ? [item.song_id] : []))];
+  const { data: songs, error: songsError } = songIds.length
+    ? await db.from("songs").select("id,youtube_id,title").in("id", songIds)
+    : { data: [], error: null };
+  if (songsError) {
+    console.error("[api/course-review] Could not load course songs", { code: songsError.code });
+    return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
+  }
+  const songsById = new Map((songs ?? []).map((song) => [song.id, song]));
+  const unique = new Map<string, CollectionPhrase>();
+  for (const item of itemRows ?? []) {
+    const normalized = normalizePhrase(item.line_text);
+    if (!normalized || unique.has(normalized)) continue;
+    const song = item.song_id ? songsById.get(item.song_id) : undefined;
+    const youtubeId = song?.youtube_id ?? item.video_id;
+    if (!youtubeId) continue;
+    unique.set(normalized, {
+      id: item.id,
+      youtubeId,
+      songTitle: song?.title ?? item.video_title ?? course.title,
+      lineText: item.line_text.trim(),
+      startTime: Number(item.start_time),
+      endTime: Number(item.end_time),
+      songId: item.song_id ?? "",
+      authorId: null,
+      sourceLineIndex: null,
+      sourceLines: [],
+    });
+  }
+
+  const { data: { user } } = await db.auth.getUser();
+  const account = user && !user.is_anonymous ? user : null;
+  const [progressResult, completionResult, collectionProgressResult] = account && collectionIds.length
+    ? await Promise.all([
+      db.from("user_course_progress").select("completed_review_rounds").eq("user_id", account.id).eq("course_id", course.id).maybeSingle(),
+      db.from("user_collection_completion").select("collection_id,is_completed").eq("user_id", account.id).in("collection_id", collectionIds),
+      db.from("user_collection_progress").select("collection_id,is_completed").eq("user_id", account.id).in("collection_id", collectionIds),
+    ])
+    : [
+      { data: null, error: null },
+      { data: [], error: null },
+      { data: [], error: null },
+    ];
+  const progressError = progressResult.error ?? completionResult.error ?? collectionProgressResult.error;
+  if (progressError) {
+    console.error("[api/course-review] Could not load learner progress", { code: progressError.code });
+    return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
+  }
+  const completedCollections = new Set([
+    ...(completionResult.data ?? []).filter((row) => row.is_completed).map((row) => row.collection_id),
+    ...(collectionProgressResult.data ?? []).filter((row) => row.is_completed).map((row) => row.collection_id),
+  ]);
+  const completedReviewRounds = progressResult.data?.completed_review_rounds ?? 0;
+  const isCompleted = collectionIds.length > 0 &&
+    collectionIds.every((collectionId) => completedCollections.has(collectionId)) &&
+    completedReviewRounds >= course.required_review_rounds;
+
+  return NextResponse.json({
+    course: {
+      id: course.id,
+      slug: course.slug,
+      title: course.title,
+      description: course.description,
+      languagePair: course.language_pair,
+      requiredReviewRounds: course.required_review_rounds,
+      completedReviewRounds,
+      isCompleted,
+    },
+    items: [...unique.values()],
+  }, { headers: { "Cache-Control": "private, no-store" } });
+}
+
+type CollectionPhrase = {
+  id: string;
+  youtubeId: string;
+  songTitle: string;
+  lineText: string;
+  startTime: number;
+  endTime: number;
+  songId: string;
+  authorId: string | null;
+  sourceLineIndex: null;
+  sourceLines: [];
+};
+
+export async function PATCH(request: Request, { params }: Context) {
+  const db = await createSupabaseServerClient();
+  if (!db) return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
+  const { data: { user }, error: authError } = await db.auth.getUser();
+  if (authError || !user || user.is_anonymous) return NextResponse.json({ code: "AUTH_REQUIRED" }, { status: 401 });
+
+  const { courseIdentifier: slug } = await params;
+  const { data: course, error: courseError } = await db
+    .from("courses")
+    .select("id,required_review_rounds")
+    .eq("slug", slug)
+    .eq("is_published", true)
+    .maybeSingle();
+  if (courseError) {
+    console.error("[api/course-review] Could not load course for progress", { code: courseError.code });
+    return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
+  }
+  if (!course) return NextResponse.json({ code: "COURSE_NOT_FOUND" }, { status: 404 });
+
+  const body = await request.json().catch(() => null) as { completedReviewRounds?: unknown } | null;
+  const completedReviewRounds = Number(body?.completedReviewRounds);
+  if (!Number.isInteger(completedReviewRounds) || completedReviewRounds < 0 || completedReviewRounds > course.required_review_rounds) {
+    return NextResponse.json({ code: "INVALID_COURSE_PROGRESS" }, { status: 400 });
+  }
+  const { data: previousProgress, error: previousProgressError } = await db.from("user_course_progress")
+    .select("completed_review_rounds")
+    .eq("user_id", user.id)
+    .eq("course_id", course.id)
+    .maybeSingle();
+  if (previousProgressError) {
+    console.error("[api/course-review] Could not load saved course progress", { code: previousProgressError.code });
+    return NextResponse.json({ code: "COURSE_PROGRESS_SAVE_FAILED" }, { status: 500 });
+  }
+  const previousRounds = previousProgress?.completed_review_rounds ?? 0;
+  if (completedReviewRounds < previousRounds || completedReviewRounds > previousRounds + 1) {
+    return NextResponse.json({ code: "INVALID_COURSE_PROGRESS" }, { status: 400 });
+  }
+
+  const { data: units, error: unitsError } = await db.from("course_units").select("id").eq("course_id", course.id);
+  if (unitsError) {
+    console.error("[api/course-review] Could not verify course collections", { code: unitsError.code });
+    return NextResponse.json({ code: "COURSE_PROGRESS_SAVE_FAILED" }, { status: 500 });
+  }
+  const unitIds = (units ?? []).map((unit) => unit.id);
+  const { data: lessons, error: lessonsError } = unitIds.length
+    ? await db.from("course_lessons").select("collection_id").in("unit_id", unitIds)
+    : { data: [], error: null };
+  if (lessonsError) {
+    console.error("[api/course-review] Could not verify course lessons", { code: lessonsError.code });
+    return NextResponse.json({ code: "COURSE_PROGRESS_SAVE_FAILED" }, { status: 500 });
+  }
+  const courseCollectionIds = [...new Set((lessons ?? []).map((lesson) => lesson.collection_id))];
+  const [completionResult, collectionProgressResult] = courseCollectionIds.length
+    ? await Promise.all([
+      db.from("user_collection_completion").select("collection_id,is_completed").eq("user_id", user.id).in("collection_id", courseCollectionIds),
+      db.from("user_collection_progress").select("collection_id,is_completed").eq("user_id", user.id).in("collection_id", courseCollectionIds),
+    ])
+    : [{ data: [], error: null }, { data: [], error: null }];
+  const completionError = completionResult.error ?? collectionProgressResult.error;
+  if (completionError) {
+    console.error("[api/course-review] Could not verify collection completion", { code: completionError.code });
+    return NextResponse.json({ code: "COURSE_PROGRESS_SAVE_FAILED" }, { status: 500 });
+  }
+  const completedCollectionIds = new Set([
+    ...(completionResult.data ?? []).filter((row) => row.is_completed).map((row) => row.collection_id),
+    ...(collectionProgressResult.data ?? []).filter((row) => row.is_completed).map((row) => row.collection_id),
+  ]);
+  const allCollectionsCompleted = courseCollectionIds.length > 0 &&
+    courseCollectionIds.every((collectionId) => completedCollectionIds.has(collectionId));
+  const isCompleted = allCollectionsCompleted && completedReviewRounds >= course.required_review_rounds;
+  const { error: progressError } = await db.from("user_course_progress").upsert({
+    user_id: user.id,
+    course_id: course.id,
+    completed_review_rounds: completedReviewRounds,
+    is_completed: isCompleted,
+  }, { onConflict: "user_id,course_id" });
+  if (progressError) {
+    console.error("[api/course-review] Could not save course progress", { code: progressError.code });
+    return NextResponse.json({ code: "COURSE_PROGRESS_SAVE_FAILED" }, { status: 500 });
+  }
+  return NextResponse.json({ completedReviewRounds, isCompleted });
+}

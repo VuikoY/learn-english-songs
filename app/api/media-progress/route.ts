@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { syncCompletedUserCourses } from "@/lib/courses/syncCompletedUserCourses";
 
 const DIFFICULTIES = ["Easy", "Medium", "Hard"] as const;
 
@@ -88,6 +89,12 @@ export async function POST(request: Request) {
       .eq("collection_id", collectionId);
     if (completionOverrideError) {
       console.error("[api/media-progress] Could not clear manual collection completion override", { code: completionOverrideError.code });
+      return NextResponse.json({ error: "PROGRESS_SAVE_FAILED" }, { status: 500 });
+    }
+    try {
+      await syncCompletedUserCourses(db, user.id);
+    } catch (syncError) {
+      console.error("[api/media-progress] Could not sync completed courses", syncError);
       return NextResponse.json({ error: "PROGRESS_SAVE_FAILED" }, { status: 500 });
     }
   }
