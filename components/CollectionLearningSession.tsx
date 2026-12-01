@@ -120,7 +120,22 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
   }, []);
   const getLineEditContext = useCallback((lineIndex: number): TranscriptEditContext | undefined => {
     const item = timeline[lineIndex]?.item;
-    if (!item || item.sourceLineIndex === null) return undefined;
+    if (!item) return undefined;
+    if (item.sourceLineIndex === null) {
+      if (!userId || !item.collectionOwner || !item.collectionId) return undefined;
+      return {
+        songId: item.songId,
+        lineIndex: 0,
+        line: {
+          text: item.lineText,
+          start: item.startTime,
+          duration: item.endTime - item.startTime,
+        },
+        canEdit: true,
+        collectionId: item.collectionId,
+        collectionItemId: item.id,
+      };
+    }
     const sourceLine = item.sourceLines[item.sourceLineIndex];
     if (!sourceLine) return undefined;
     return {
@@ -318,6 +333,7 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
         <div className="relative">
           <SnippetPlayer
             ref={playerRef}
+            key={currentEntry.item.id}
             itemId={currentEntry.item.id}
             videoId={currentEntry.item.youtubeId}
             startTime={currentEntry.item.startTime}
