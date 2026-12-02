@@ -190,8 +190,8 @@ export async function GET(request: Request) {
         ? getCollectionsCompletedAt(courseCollectionIds, completionRecords)
         : null;
       const completedReviewRounds = Math.min(courseProgress?.completed_review_rounds ?? 0, course.required_review_rounds);
-      const totalSteps = collectionCount + course.required_review_rounds;
-      const completedSteps = completedCollections + completedReviewRounds;
+      const totalCollectionPasses = collectionCount * (course.required_review_rounds + 1);
+      const completedCollectionPasses = completedCollections + completedReviewRounds * collectionCount;
       const unitCount = courseUnits.filter((unit) => unit.title.trim()).length;
       return {
         id: course.id,
@@ -208,7 +208,9 @@ export async function GET(request: Request) {
         thumbnailUrl: courseLessons.length
           ? thumbnailUrls.get(courseLessons[0].collectionId) ?? null
           : null,
-        progressPercent: totalSteps ? Math.round(completedSteps / totalSteps * 100) : 0,
+        progressPercent: totalCollectionPasses
+          ? Math.round(completedCollectionPasses / totalCollectionPasses * 100)
+          : 0,
         isCompleted: collectionCount > 0 &&
           allCollectionsCompleted &&
           (courseProgress?.completed_review_rounds ?? 0) >= course.required_review_rounds,
