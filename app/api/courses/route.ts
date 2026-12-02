@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isLanguage, isLearningLanguage } from "@/types/game";
+import { getCollectionsCompletedAt, getNextReviewAt, REVIEW_INTERVALS_DAYS } from "@/lib/courses/reviewSchedule";
 
 function slugify(value: string): string {
   const slug = value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
@@ -109,14 +110,14 @@ export async function GET(request: Request) {
 
   const [completionResult, accuracyResult, courseProgressResult] = await Promise.all([
     account && collectionIds.length
-      ? db.from("user_collection_completion").select("collection_id,is_completed").eq("user_id", account.id).in("collection_id", collectionIds)
-      : Promise.resolve({ data: [] as { collection_id: string; is_completed: boolean }[], error: null }),
+      ? db.from("user_collection_completion").select("collection_id,is_completed,updated_at").eq("user_id", account.id).in("collection_id", collectionIds)
+      : Promise.resolve({ data: [] as { collection_id: string; is_completed: boolean; updated_at: string }[], error: null }),
     account && collectionIds.length
-      ? db.from("user_collection_progress").select("collection_id,accuracy,is_completed").eq("user_id", account.id).in("collection_id", collectionIds)
-      : Promise.resolve({ data: [] as { collection_id: string; accuracy: number; is_completed: boolean }[], error: null }),
+      ? db.from("user_collection_progress").select("collection_id,accuracy,is_completed,completed_at").eq("user_id", account.id).in("collection_id", collectionIds)
+      : Promise.resolve({ data: [] as { collection_id: string; accuracy: number; is_completed: boolean; completed_at: string | null }[], error: null }),
     account && courseIds.length
-      ? db.from("user_course_progress").select("course_id,completed_review_rounds,is_completed").eq("user_id", account.id).in("course_id", courseIds)
-      : Promise.resolve({ data: [] as { course_id: string; completed_review_rounds: number; is_completed: boolean }[], error: null }),
+      ? db.from("user_course_progress").select("course_id,completed_review_rounds,is_completed,last_mix_completed_at").eq("user_id", account.id).in("course_id", courseIds)
+      : Promise.resolve({ data: [] as { course_id: string; completed_review_rounds: number; is_completed: boolean; last_mix_completed_at: string | null }[], error: null }),
   ]);
   const progressError = completionResult.error ?? accuracyResult.error ?? courseProgressResult.error;
   if (progressError) {
@@ -124,6 +125,18 @@ export async function GET(request: Request) {
     return NextResponse.json({ code: "COURSES_FAILED" }, { status: 500 });
   }
   const completionByCollection = new Map((completionResult.data ?? []).map((row) => [row.collection_id, row.is_completed]));
+  const completionRecords = [
+    ...(completionResult.data ?? []).map((row) => ({
+      collectionId: row.collection_id,
+      isCompleted: row.is_completed,
+      completedAt: row.updated_at,
+    })),
+    ...(accuracyResult.data ?? []).map((row) => ({
+      collectionId: row.collection_id,
+      isCompleted: row.is_completed,
+      completedAt: row.completed_at,
+    })),
+  ];
   const accuracyByCollection = new Map<string, { sum: number; count: number; hasCompletedRun: boolean }>();
   for (const row of accuracyResult.data ?? []) {
     const current = accuracyByCollection.get(row.collection_id) ?? { sum: 0, count: 0, hasCompletedRun: false };
@@ -173,6 +186,9 @@ export async function GET(request: Request) {
         accuracyByCollection.get(collectionId)?.hasCompletedRun === true,
       ).length;
       const allCollectionsCompleted = collectionCount > 0 && completedCollections === collectionCount;
+      const collectionsCompletedAt = allCollectionsCompleted
+        ? getCollectionsCompletedAt(courseCollectionIds, completionRecords)
+        : null;
       const completedReviewRounds = Math.min(courseProgress?.completed_review_rounds ?? 0, course.required_review_rounds);
       const totalSteps = collectionCount + course.required_review_rounds;
       const completedSteps = completedCollections + completedReviewRounds;
@@ -198,6 +214,13 @@ export async function GET(request: Request) {
           (courseProgress?.completed_review_rounds ?? 0) >= course.required_review_rounds,
         allCollectionsCompleted,
         completedReviewRounds: courseProgress?.completed_review_rounds ?? 0,
+        collectionsCompletedAt,
+        nextReviewAt: getNextReviewAt(
+          courseProgress?.completed_review_rounds ?? 0,
+          course.required_review_rounds,
+          collectionsCompletedAt,
+          courseProgress?.last_mix_completed_at ?? null,
+        ),
         averageAccuracy,
         units: courseUnits,
       };
@@ -216,11 +239,13 @@ export async function POST(request: Request) {
   const description = typeof body?.description === "string" ? body.description.trim() : "";
   const languagePair = typeof body?.languagePair === "string" ? body.languagePair.trim() : "";
   const isPublished = body?.isPublished === true;
-  const requiredReviewRounds = Number(body?.requiredReviewRounds);
+  const requiredReviewRounds = body?.requiredReviewRounds === undefined
+    ? 3
+    : Number(body.requiredReviewRounds);
   const structure = body?.structure === "units" ? "units" : "flat";
   const units = Array.isArray(body?.units) ? body.units : [];
   if (!title || title.length > 80 || description.length > 2000 || !languagePair || languagePair.length > 40 ||
-    !Number.isInteger(requiredReviewRounds) || requiredReviewRounds < 1 || requiredReviewRounds > 10) {
+    !Number.isInteger(requiredReviewRounds) || requiredReviewRounds < 1 || requiredReviewRounds > REVIEW_INTERVALS_DAYS.length) {
     return NextResponse.json({ code: "INVALID_COURSE" }, { status: 400 });
   }
   if (structure === "flat" && units.length > 1) {

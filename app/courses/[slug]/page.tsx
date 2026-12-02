@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowRight, ChevronDown, Loader2, Lock } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { Button } from "@/components/ui/button";
 
 type Lesson = {
   id: string;
@@ -34,6 +35,8 @@ type Course = {
   progressPercent: number;
   isCompleted: boolean;
   allCollectionsCompleted: boolean;
+  collectionsCompletedAt: string | null;
+  nextReviewAt: string | null;
   averageAccuracy: number | null;
   wordCount: number;
   units: Unit[];
@@ -41,11 +44,12 @@ type Course = {
 
 export default function CoursePage() {
   const { slug } = useParams<{ slug: string }>();
-  const { t } = useLanguage();
+  const { t, uiLanguage } = useLanguage();
   const [course, setCourse] = useState<Course | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [loadedSlug, setLoadedSlug] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     let active = true;
@@ -73,6 +77,11 @@ export default function CoursePage() {
     return () => { active = false; };
   }, [slug]);
 
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
   if (loading || loadedSlug !== slug) {
     return (
       <main className="mx-auto w-full max-w-3xl overflow-x-hidden px-3 py-5 sm:px-4">
@@ -97,6 +106,17 @@ export default function CoursePage() {
     : Math.max(0, units.length - 1);
   const completedRounds = Math.min(course.completedReviewRounds, course.requiredReviewRounds);
   const mixUnlocked = course.allCollectionsCompleted;
+  const nextReviewTimestamp = course.nextReviewAt ? Date.parse(course.nextReviewAt) : NaN;
+  const isReviewAvailable = mixUnlocked && !course.isCompleted &&
+    Number.isFinite(nextReviewTimestamp) && now >= nextReviewTimestamp;
+  const formattedNextReview = Number.isFinite(nextReviewTimestamp)
+    ? new Intl.DateTimeFormat(uiLanguage, {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(nextReviewTimestamp))
+    : null;
   const returnTo = `/courses/${encodeURIComponent(course.slug)}`;
 
   function renderLessons(unit: Unit) {
@@ -202,9 +222,31 @@ export default function CoursePage() {
                 <span key={index} aria-hidden="true" className={`text-sm leading-none ${index < completedRounds ? "text-primary" : "text-muted-foreground/40"}`}>{index < completedRounds ? "●" : "○"}</span>
               ))}
             </div>
-            <Link href={`${returnTo}/review`} className="mt-3 inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              {t("courses.mixStart")}
-            </Link>
+            {course.isCompleted ? (
+              <p className="mt-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400">{t("courses.completedBadge")}</p>
+            ) : (
+              <>
+                {!isReviewAvailable && (
+                  <>
+                    <p className="mt-3 text-xs font-medium text-muted-foreground">
+                      {t("courses.mixRoundProgress", { round: completedRounds + 1, total: course.requiredReviewRounds })}
+                    </p>
+                    {formattedNextReview
+                      ? <p className="mt-1 text-xs text-muted-foreground">{t("courses.nextReviewAvailable", { date: formattedNextReview })}</p>
+                      : <p role="status" className="mt-1 text-xs text-muted-foreground">{t("courses.reviewTimeUnavailable")}</p>}
+                  </>
+                )}
+                {isReviewAvailable ? (
+                  <Link href={`${returnTo}/review`} className="mt-3 inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    {t("courses.mixStart")}
+                  </Link>
+                ) : (
+                  <Button type="button" disabled className="mt-3">
+                    {t("courses.mixStart")}
+                  </Button>
+                )}
+              </>
+            )}
           </>
         ) : (
           <>

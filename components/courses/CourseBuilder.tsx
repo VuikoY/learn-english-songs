@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
 import { useAuthState } from "@/context/AuthContext";
 import { isLearningLanguage, type LearningLanguage } from "@/types/game";
+import { REVIEW_INTERVALS_DAYS } from "@/lib/courses/reviewSchedule";
 
 type CollectionOption = { id: string; title: string };
 type Lesson = { id?: string; collectionId: string; collectionTitle: string; customTitle: string };
@@ -185,7 +186,7 @@ export default function CourseBuilder({ courseId }: CourseBuilderProps) {
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1 text-sm">
           <span className="font-medium">{t("courses.reviewRounds")}</span>
-          <input className="w-full rounded-md border bg-background px-3 py-2" type="number" min={1} max={10} value={requiredReviewRounds} onChange={(event) => setRequiredReviewRounds(Number(event.target.value))} />
+          <input className="w-full rounded-md border bg-background px-3 py-2" type="number" min={1} max={REVIEW_INTERVALS_DAYS.length} value={requiredReviewRounds} onChange={(event) => setRequiredReviewRounds(Number(event.target.value))} />
         </label>
         <label className="flex items-end gap-2 pb-2 text-sm">
           <input type="checkbox" checked={isPublished} onChange={(event) => setIsPublished(event.target.checked)} />

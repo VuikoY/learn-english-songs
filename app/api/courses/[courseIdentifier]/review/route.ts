@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCollectionsCompletedAt, getNextReviewAt } from "@/lib/courses/reviewSchedule";
 
 type Context = { params: Promise<{ courseIdentifier: string }> };
 
@@ -87,9 +88,9 @@ export async function GET(_request: Request, { params }: Context) {
   const account = user && !user.is_anonymous ? user : null;
   const [progressResult, completionResult, collectionProgressResult] = account && collectionIds.length
     ? await Promise.all([
-      db.from("user_course_progress").select("completed_review_rounds").eq("user_id", account.id).eq("course_id", course.id).maybeSingle(),
-      db.from("user_collection_completion").select("collection_id,is_completed").eq("user_id", account.id).in("collection_id", collectionIds),
-      db.from("user_collection_progress").select("collection_id,is_completed").eq("user_id", account.id).in("collection_id", collectionIds),
+      db.from("user_course_progress").select("completed_review_rounds,last_mix_completed_at").eq("user_id", account.id).eq("course_id", course.id).maybeSingle(),
+      db.from("user_collection_completion").select("collection_id,is_completed,updated_at").eq("user_id", account.id).in("collection_id", collectionIds),
+      db.from("user_collection_progress").select("collection_id,is_completed,completed_at").eq("user_id", account.id).in("collection_id", collectionIds),
     ])
     : [
       { data: null, error: null },
@@ -108,7 +109,34 @@ export async function GET(_request: Request, { params }: Context) {
   const completedReviewRounds = progressResult.data?.completed_review_rounds ?? 0;
   const allCollectionsCompleted = collectionIds.length > 0 &&
     collectionIds.every((collectionId) => completedCollections.has(collectionId));
+  const collectionsCompletedAt = allCollectionsCompleted
+    ? getCollectionsCompletedAt(collectionIds, [
+      ...(completionResult.data ?? []).map((row) => ({
+        collectionId: row.collection_id,
+        isCompleted: row.is_completed,
+        completedAt: row.updated_at,
+      })),
+      ...(collectionProgressResult.data ?? []).map((row) => ({
+        collectionId: row.collection_id,
+        isCompleted: row.is_completed,
+        completedAt: row.completed_at,
+      })),
+    ])
+    : null;
+  const nextReviewAt = getNextReviewAt(
+    completedReviewRounds,
+    course.required_review_rounds,
+    collectionsCompletedAt,
+    progressResult.data?.last_mix_completed_at ?? null,
+  );
   const isCompleted = allCollectionsCompleted && completedReviewRounds >= course.required_review_rounds;
+  if (!allCollectionsCompleted || completedReviewRounds >= course.required_review_rounds ||
+    !nextReviewAt || Date.now() < Date.parse(nextReviewAt)) {
+    return NextResponse.json({ code: "REVIEW_NOT_AVAILABLE", nextReviewAt }, {
+      status: 409,
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
 
   return NextResponse.json({
     course: {
@@ -121,6 +149,8 @@ export async function GET(_request: Request, { params }: Context) {
       completedReviewRounds,
       allCollectionsCompleted,
       isCompleted,
+      collectionsCompletedAt,
+      nextReviewAt,
     },
     items: [...unique.values()],
   }, { headers: { "Cache-Control": "private, no-store" } });
@@ -164,7 +194,7 @@ export async function PATCH(request: Request, { params }: Context) {
     return NextResponse.json({ code: "INVALID_COURSE_PROGRESS" }, { status: 400 });
   }
   const { data: previousProgress, error: previousProgressError } = await db.from("user_course_progress")
-    .select("completed_review_rounds")
+    .select("completed_review_rounds,last_mix_completed_at")
     .eq("user_id", user.id)
     .eq("course_id", course.id)
     .maybeSingle();
@@ -175,6 +205,12 @@ export async function PATCH(request: Request, { params }: Context) {
   const previousRounds = previousProgress?.completed_review_rounds ?? 0;
   if (completedReviewRounds < previousRounds || completedReviewRounds > previousRounds + 1) {
     return NextResponse.json({ code: "INVALID_COURSE_PROGRESS" }, { status: 400 });
+  }
+  if (completedReviewRounds === previousRounds) {
+    return NextResponse.json({
+      completedReviewRounds,
+      isCompleted: completedReviewRounds >= course.required_review_rounds,
+    }, { headers: { "Cache-Control": "private, no-store" } });
   }
 
   const { data: units, error: unitsError } = await db.from("course_units").select("id").eq("course_id", course.id);
@@ -193,8 +229,8 @@ export async function PATCH(request: Request, { params }: Context) {
   const courseCollectionIds = [...new Set((lessons ?? []).map((lesson) => lesson.collection_id))];
   const [completionResult, collectionProgressResult] = courseCollectionIds.length
     ? await Promise.all([
-      db.from("user_collection_completion").select("collection_id,is_completed").eq("user_id", user.id).in("collection_id", courseCollectionIds),
-      db.from("user_collection_progress").select("collection_id,is_completed").eq("user_id", user.id).in("collection_id", courseCollectionIds),
+      db.from("user_collection_completion").select("collection_id,is_completed,updated_at").eq("user_id", user.id).in("collection_id", courseCollectionIds),
+      db.from("user_collection_progress").select("collection_id,is_completed,completed_at").eq("user_id", user.id).in("collection_id", courseCollectionIds),
     ])
     : [{ data: [], error: null }, { data: [], error: null }];
   const completionError = completionResult.error ?? collectionProgressResult.error;
@@ -208,16 +244,55 @@ export async function PATCH(request: Request, { params }: Context) {
   ]);
   const allCollectionsCompleted = courseCollectionIds.length > 0 &&
     courseCollectionIds.every((collectionId) => completedCollectionIds.has(collectionId));
+  const collectionsCompletedAt = allCollectionsCompleted
+    ? getCollectionsCompletedAt(courseCollectionIds, [
+      ...(completionResult.data ?? []).map((row) => ({
+        collectionId: row.collection_id,
+        isCompleted: row.is_completed,
+        completedAt: row.updated_at,
+      })),
+      ...(collectionProgressResult.data ?? []).map((row) => ({
+        collectionId: row.collection_id,
+        isCompleted: row.is_completed,
+        completedAt: row.completed_at,
+      })),
+    ])
+    : null;
+  const nextReviewAt = getNextReviewAt(
+    previousRounds,
+    course.required_review_rounds,
+    collectionsCompletedAt,
+    previousProgress?.last_mix_completed_at ?? null,
+  );
+  if (!allCollectionsCompleted || !nextReviewAt || Date.now() < Date.parse(nextReviewAt)) {
+    return NextResponse.json({ code: "REVIEW_NOT_AVAILABLE", nextReviewAt }, {
+      status: 409,
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
   const isCompleted = allCollectionsCompleted && completedReviewRounds >= course.required_review_rounds;
+  const now = new Date().toISOString();
   const { error: progressError } = await db.from("user_course_progress").upsert({
     user_id: user.id,
     course_id: course.id,
     completed_review_rounds: completedReviewRounds,
     is_completed: isCompleted,
+    last_mix_completed_at: now,
+    updated_at: now,
   }, { onConflict: "user_id,course_id" });
   if (progressError) {
     console.error("[api/course-review] Could not save course progress", { code: progressError.code });
     return NextResponse.json({ code: "COURSE_PROGRESS_SAVE_FAILED" }, { status: 500 });
   }
-  return NextResponse.json({ completedReviewRounds, isCompleted });
+  return NextResponse.json({
+    completedReviewRounds,
+    isCompleted,
+    lastMixCompletedAt: now,
+    nextReviewAt: getNextReviewAt(
+      completedReviewRounds,
+      course.required_review_rounds,
+      collectionsCompletedAt,
+      now,
+    ),
+  });
 }

@@ -21,6 +21,8 @@ type CourseReview = {
   completedReviewRounds: number;
   isCompleted: boolean;
   allCollectionsCompleted: boolean;
+  nextReviewAt: string | null;
+  collectionsCompletedAt: string | null;
 };
 
 type PhraseMemory = { accuracy: number; skipped: boolean };
@@ -113,12 +115,19 @@ export default function CourseReviewPage() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [redirectingSlug, setRedirectingSlug] = useState<string | null>(null);
   const [loadedSlug, setLoadedSlug] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const roundResultsRef = useRef<CourseMixPhraseResult[]>([]);
   const pendingResultsRef = useRef<CourseMixPhraseResult[]>([]);
   const savingRoundRef = useRef(false);
   const savedRoundRef = useRef<number | null>(null);
   const storageKey = `lingo-clips:course-mix:${userId ?? "guest"}:${slug}:v1`;
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   useEffect(() => {
     if (authLoading) return;
@@ -129,10 +138,22 @@ export default function CourseReviewPage() {
         const payload = await response.json().catch(() => null) as {
           course?: CourseReview;
           items?: CourseMixPhrase[];
+          code?: string;
         } | null;
-        if (!response.ok || !payload?.course || !Array.isArray(payload.items)) throw new Error("COURSE_REVIEW_FAILED");
         if (!active) return;
-        if (!payload.course.allCollectionsCompleted) {
+        if (response.status === 409 && payload?.code === "REVIEW_NOT_AVAILABLE") {
+          setRedirectingSlug(slug);
+          router.replace(`/courses/${encodeURIComponent(slug)}`);
+          return;
+        }
+        if (!response.ok || !payload?.course || !Array.isArray(payload.items)) throw new Error("COURSE_REVIEW_FAILED");
+        if (
+          !payload.course.allCollectionsCompleted ||
+          payload.course.completedReviewRounds >= payload.course.requiredReviewRounds ||
+          !payload.course.nextReviewAt ||
+          Date.now() < Date.parse(payload.course.nextReviewAt)
+        ) {
+          setRedirectingSlug(slug);
           router.replace(`/courses/${encodeURIComponent(payload.course.slug)}`);
           return;
         }
@@ -252,16 +273,24 @@ export default function CourseReviewPage() {
         setSummary(nextSummary);
         return;
       }
-      const payload = await response.json() as { completedReviewRounds?: number; isCompleted?: boolean };
-      if (!Number.isInteger(payload.completedReviewRounds) || typeof payload.isCompleted !== "boolean") {
+      const payload = await response.json() as {
+        completedReviewRounds?: number;
+        isCompleted?: boolean;
+        nextReviewAt?: string | null;
+      };
+      const savedCount = payload.completedReviewRounds;
+      const isCompleted = payload.isCompleted;
+      const nextReviewAt = payload.nextReviewAt;
+      if (typeof savedCount !== "number" || !Number.isInteger(savedCount) || typeof isCompleted !== "boolean" ||
+        !(typeof nextReviewAt === "string" || nextReviewAt === null)) {
         throw new Error("INVALID_COURSE_PROGRESS_RESPONSE");
       }
-      const savedCount = payload.completedReviewRounds as number;
       savedRoundRef.current = savedCount;
       setCourse((current) => current ? {
         ...current,
         completedReviewRounds: savedCount,
-        isCompleted: payload.isCompleted as boolean,
+        isCompleted,
+        nextReviewAt,
       } : current);
       setRoundIndex(savedCount);
       setSummary({ ...nextSummary, completedRounds: savedCount });
@@ -292,7 +321,9 @@ export default function CourseReviewPage() {
   }, [commitRound]);
 
   const startNextRound = useCallback(() => {
-    if (!course || saving || saveError || course.completedReviewRounds >= course.requiredReviewRounds) return;
+    const nextReviewTimestamp = course?.nextReviewAt ? Date.parse(course.nextReviewAt) : NaN;
+    if (!course || saving || saveError || course.completedReviewRounds >= course.requiredReviewRounds ||
+      !Number.isFinite(nextReviewTimestamp) || now < nextReviewTimestamp) return;
     const nextDeck = createRoundDeck(items, phraseMemory);
     const nextStartedAt = Date.now();
     roundResultsRef.current = [];
@@ -310,13 +341,23 @@ export default function CourseReviewPage() {
       startedAt: nextStartedAt,
       results: [],
     });
-  }, [course, items, phraseMemory, saveError, saving, storageKey]);
+  }, [course, items, now, phraseMemory, saveError, saving, storageKey]);
 
-  if (loading || loadedSlug !== slug) return <main className="mx-auto w-full max-w-6xl px-4 py-6"><p className="text-sm text-muted-foreground">{t("courses.loading")}</p></main>;
+  if (loading || loadedSlug !== slug || redirectingSlug === slug) return <main className="mx-auto w-full max-w-6xl px-4 py-6"><p className="text-sm text-muted-foreground">{t("courses.loading")}</p></main>;
   if (error || !course) return <main className="mx-auto w-full max-w-6xl px-4 py-6"><p role="alert" className="text-sm text-destructive">{t("courses.loadError")}</p></main>;
 
   const completed = Math.min(course.completedReviewRounds, course.requiredReviewRounds);
   const isReviewComplete = completed >= course.requiredReviewRounds;
+  const nextReviewTimestamp = course.nextReviewAt ? Date.parse(course.nextReviewAt) : NaN;
+  const canStartNextRound = Number.isFinite(nextReviewTimestamp) && now >= nextReviewTimestamp;
+  const formattedNextReview = Number.isFinite(nextReviewTimestamp)
+    ? new Intl.DateTimeFormat(uiLanguage, {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(nextReviewTimestamp))
+    : null;
   const mixConfig: CourseMixConfig = {
     slug: course.slug,
     title: course.title,
@@ -374,8 +415,15 @@ export default function CourseReviewPage() {
               <Button type="button" variant="outline" size="sm" disabled={saving} onClick={retrySave}>{saving ? t("courses.saving") : t("courses.mixRetry")}</Button>
             </div>
           )}
+          {summary.completedRounds < course.requiredReviewRounds && (
+            <p className="text-sm text-muted-foreground">
+              {formattedNextReview
+                ? t("courses.nextReviewAvailable", { date: formattedNextReview })
+                : t("courses.reviewTimeUnavailable")}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
-            <Button type="button" disabled={saving || Boolean(saveError) || summary.completedRounds >= course.requiredReviewRounds} onClick={startNextRound}>
+            <Button type="button" disabled={saving || Boolean(saveError) || summary.completedRounds >= course.requiredReviewRounds || !canStartNextRound} onClick={startNextRound}>
               {t("courses.mixNextRound")}
             </Button>
             <Link href={`/courses/${encodeURIComponent(course.slug)}`} className="inline-flex min-h-10 items-center justify-center rounded-md border px-4 py-2 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isLanguage, isLearningLanguage } from "@/types/game";
+import { REVIEW_INTERVALS_DAYS } from "@/lib/courses/reviewSchedule";
 
 type Context = { params: Promise<{ courseIdentifier: string }> };
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -73,7 +74,7 @@ export async function PATCH(request: Request, { params }: Context) {
   const structure = body?.structure === "units" ? "units" : "flat";
   const units = Array.isArray(body?.units) ? body.units : [];
   if (!title || title.length > 80 || description.length > 2000 || !languagePair || languagePair.length > 40 ||
-    !Number.isInteger(requiredReviewRounds) || requiredReviewRounds < 1 || requiredReviewRounds > 10) {
+    !Number.isInteger(requiredReviewRounds) || requiredReviewRounds < 1 || requiredReviewRounds > REVIEW_INTERVALS_DAYS.length) {
     return NextResponse.json({ code: "INVALID_COURSE" }, { status: 400 });
   }
   const pair = languagePair.split(":");
