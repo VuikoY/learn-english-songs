@@ -89,23 +89,43 @@ export async function POST(request: Request) {
   if (typeof collectionId !== "string" || !UUID_PATTERN.test(collectionId)) {
     return NextResponse.json({ error: "INVALID_COLLECTION_ID" }, { status: 400 });
   }
+
+  if (!body.completed) {
+    const [progressResult, completionResult] = await Promise.all([
+      auth.db.from("user_collection_progress")
+        .delete()
+        .eq("user_id", auth.user.id)
+        .eq("collection_id", collectionId),
+      auth.db.from("user_collection_completion")
+        .delete()
+        .eq("user_id", auth.user.id)
+        .eq("collection_id", collectionId),
+    ]);
+    if (progressResult.error || completionResult.error) {
+      console.error("[api/word-collections/completion] Could not clear collection progress", {
+        progressCode: progressResult.error?.code,
+        completionCode: completionResult.error?.code,
+      });
+      return NextResponse.json({ error: "COMPLETION_SAVE_FAILED" }, { status: 500 });
+    }
+    return NextResponse.json({ completed: false, collectionId });
+  }
+
   const { error: saveError } = await auth.db.from("user_collection_completion").upsert({
     user_id: auth.user.id,
     collection_id: collectionId,
-    is_completed: body.completed,
+    is_completed: true,
     updated_at: now,
   }, { onConflict: "user_id,collection_id" });
   if (saveError) {
     console.error("[api/word-collections/completion] Could not save collection status", { code: saveError.code });
     return NextResponse.json({ error: "COMPLETION_SAVE_FAILED" }, { status: 500 });
   }
-  if (body.completed) {
-    try {
-      await syncCompletedUserCourses(auth.db, auth.user.id);
-    } catch (syncError) {
-      console.error("[api/word-collections/completion] Could not sync completed courses", syncError);
-      return NextResponse.json({ error: "COMPLETION_SAVE_FAILED" }, { status: 500 });
-    }
+  try {
+    await syncCompletedUserCourses(auth.db, auth.user.id);
+  } catch (syncError) {
+    console.error("[api/word-collections/completion] Could not sync completed courses", syncError);
+    return NextResponse.json({ error: "COMPLETION_SAVE_FAILED" }, { status: 500 });
   }
-  return NextResponse.json({ completed: body.completed, collectionId });
+  return NextResponse.json({ completed: true, collectionId });
 }
