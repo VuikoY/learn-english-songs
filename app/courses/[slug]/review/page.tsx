@@ -11,6 +11,7 @@ import PhraseMixGame, {
 import { Button } from "@/components/ui/button";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { calculateCourseProgress } from "@/lib/courses/courseProgress";
 
 type CourseReview = {
   id: string;
@@ -21,8 +22,16 @@ type CourseReview = {
   completedReviewRounds: number;
   isCompleted: boolean;
   allCollectionsCompleted: boolean;
+  phraseCount: number;
+  completedPhraseCount: number;
+  progressPercent: number;
   nextReviewAt: string | null;
   collectionsCompletedAt: string | null;
+  mixPosition: number;
+  mixPhraseIds: string[];
+  mixPhraseMemory: Record<string, PhraseMemory>;
+  mixResults: CourseMixPhraseResult[];
+  mixStartedAt: string | null;
 };
 
 type PhraseMemory = { accuracy: number; skipped: boolean };
@@ -159,23 +168,42 @@ export default function CourseReviewPage() {
         }
 
         const saved = readSavedRound(storageKey);
-        const restoredMemory = saved?.phraseMemory ?? {};
+        const serverMemory = payload.course.mixPhraseMemory &&
+          typeof payload.course.mixPhraseMemory === "object"
+          ? payload.course.mixPhraseMemory
+          : {};
+        const serverResults = Array.isArray(payload.course.mixResults)
+          ? payload.course.mixResults.filter(isPhraseResult)
+          : [];
+        const serverSaved = payload.course.mixPhraseIds.length &&
+          payload.course.mixStartedAt
+          ? {
+            roundIndex: payload.course.completedReviewRounds,
+            position: payload.course.mixPosition,
+            phraseIds: payload.course.mixPhraseIds,
+            phraseMemory: serverMemory,
+            startedAt: Date.parse(payload.course.mixStartedAt),
+            results: serverResults,
+          } satisfies SavedRound
+          : null;
+        const savedForRestore = serverSaved ?? saved;
+        const restoredMemory = savedForRestore?.phraseMemory ?? {};
         const coursePhrases = payload.items;
         const expectedSize = coursePhrases.length;
-        const restoredDeck = saved?.roundIndex === payload.course.completedReviewRounds &&
-          saved.phraseIds.length === expectedSize &&
-          new Set(saved.phraseIds).size === saved.phraseIds.length
-          ? saved.phraseIds.map((id) => coursePhrases.find((phrase) => phrase.id === id)).filter((phrase): phrase is CourseMixPhrase => Boolean(phrase))
+        const restoredDeck = savedForRestore?.roundIndex === payload.course.completedReviewRounds &&
+          savedForRestore.phraseIds.length === expectedSize &&
+          new Set(savedForRestore.phraseIds).size === savedForRestore.phraseIds.length
+          ? savedForRestore.phraseIds.map((id) => coursePhrases.find((phrase) => phrase.id === id)).filter((phrase): phrase is CourseMixPhrase => Boolean(phrase))
           : [];
         const canRestoreDeck = restoredDeck.length === expectedSize;
         const nextDeck = canRestoreDeck
           ? restoredDeck
           : createRoundDeck(coursePhrases, restoredMemory);
         const nextPosition = canRestoreDeck
-          ? Math.min(Math.max(saved?.position ?? 0, 0), nextDeck.length)
+          ? Math.min(Math.max(savedForRestore?.position ?? 0, 0), nextDeck.length)
           : 0;
-        const nextStartedAt = canRestoreDeck && saved?.startedAt ? saved.startedAt : Date.now();
-        const nextResults = canRestoreDeck ? (saved?.results ?? []) : [];
+        const nextStartedAt = canRestoreDeck && savedForRestore?.startedAt ? savedForRestore.startedAt : Date.now();
+        const nextResults = canRestoreDeck ? (savedForRestore?.results ?? []) : [];
 
         setCourse(payload.course);
         setItems(coursePhrases);
@@ -213,15 +241,30 @@ export default function CourseReviewPage() {
 
   const persistState = useCallback((nextPosition: number, nextResults = roundResultsRef.current, nextMemory = phraseMemory) => {
     if (!course) return;
-    saveRoundState(storageKey, {
+    const value: SavedRound = {
       roundIndex,
       position: nextPosition,
       phraseIds: deck.map((phrase) => phrase.id),
       phraseMemory: nextMemory,
       startedAt: roundStartedAt,
       results: nextResults,
+    };
+    saveRoundState(storageKey, value);
+    void fetch(`/api/courses/${encodeURIComponent(slug)}/review`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        completedReviewRounds: roundIndex,
+        mixPosition: nextPosition,
+        mixPhraseIds: value.phraseIds,
+        mixPhraseMemory: value.phraseMemory,
+        mixResults: value.results,
+        mixStartedAt: value.startedAt,
+      }),
+    }).catch((syncError) => {
+      console.error("[course-review] Could not sync course mix state.", syncError);
     });
-  }, [course, deck, phraseMemory, roundIndex, roundStartedAt, storageKey]);
+  }, [course, deck, phraseMemory, roundIndex, roundStartedAt, slug, storageKey]);
 
   const handlePositionChange = useCallback((nextPosition: number) => {
     setPosition(nextPosition);
@@ -358,11 +401,21 @@ export default function CourseReviewPage() {
       minute: "2-digit",
     }).format(new Date(nextReviewTimestamp))
     : null;
+  const accuracyDisplay = summary?.accuracy ?? 0;
+  const speedDisplay = new Intl.NumberFormat(uiLanguage, { maximumFractionDigits: 1 }).format(summary?.rate ?? 0);
+  const courseProgressPercent = calculateCourseProgress({
+    phraseCount: course.phraseCount,
+    completedPhraseCount: course.completedPhraseCount,
+    requiredReviewRounds: course.requiredReviewRounds,
+    completedReviewRounds: completed,
+    currentReviewPhrase: summary ? 0 : position,
+  });
   const mixConfig: CourseMixConfig = {
     slug: course.slug,
     title: course.title,
     round: roundIndex + 1,
     rounds: course.requiredReviewRounds,
+    progressPercent: courseProgressPercent,
     phrases: deck,
     position,
     initialResults: roundResults,
@@ -370,8 +423,6 @@ export default function CourseReviewPage() {
     onPhraseComplete: handlePhraseComplete,
     onRoundComplete: handleRoundComplete,
   };
-  const accuracyDisplay = summary?.accuracy ?? 0;
-  const speedDisplay = new Intl.NumberFormat(uiLanguage, { maximumFractionDigits: 1 }).format(summary?.rate ?? 0);
 
   return (
     <main className="mx-auto w-full max-w-6xl space-y-3 px-4 pb-5 pt-3 sm:pt-5">

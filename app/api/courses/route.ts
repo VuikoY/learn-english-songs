@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isLanguage, isLearningLanguage } from "@/types/game";
 import { getCollectionsCompletedAt, getNextReviewAt, REVIEW_INTERVALS_DAYS } from "@/lib/courses/reviewSchedule";
+import { calculateCourseProgress, normalizeCoursePhrase } from "@/lib/courses/courseProgress";
 
 function slugify(value: string): string {
   const slug = value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
@@ -116,8 +117,8 @@ export async function GET(request: Request) {
       ? db.from("user_collection_progress").select("collection_id,accuracy,is_completed,completed_at").eq("user_id", account.id).in("collection_id", collectionIds)
       : Promise.resolve({ data: [] as { collection_id: string; accuracy: number; is_completed: boolean; completed_at: string | null }[], error: null }),
     account && courseIds.length
-      ? db.from("user_course_progress").select("course_id,completed_review_rounds,is_completed,last_mix_completed_at").eq("user_id", account.id).in("course_id", courseIds)
-      : Promise.resolve({ data: [] as { course_id: string; completed_review_rounds: number; is_completed: boolean; last_mix_completed_at: string | null }[], error: null }),
+      ? db.from("user_course_progress").select("course_id,completed_review_rounds,is_completed,last_mix_completed_at,mix_position").eq("user_id", account.id).in("course_id", courseIds)
+      : Promise.resolve({ data: [] as { course_id: string; completed_review_rounds: number; is_completed: boolean; last_mix_completed_at: string | null; mix_position: number }[], error: null }),
   ]);
   const progressError = completionResult.error ?? accuracyResult.error ?? courseProgressResult.error;
   if (progressError) {
@@ -190,8 +191,34 @@ export async function GET(request: Request) {
         ? getCollectionsCompletedAt(courseCollectionIds, completionRecords)
         : null;
       const completedReviewRounds = Math.min(courseProgress?.completed_review_rounds ?? 0, course.required_review_rounds);
-      const totalCollectionPasses = collectionCount * (course.required_review_rounds + 1);
-      const completedCollectionPasses = completedCollections + completedReviewRounds * collectionCount;
+      const normalizedPhrases = new Set(
+        (collectionItems ?? [])
+          .filter((item) =>
+            courseCollectionIds.includes(item.collection_id) &&
+            (Boolean(item.video_id) || Boolean(item.song_id && songsById.get(item.song_id)?.youtube_id)),
+          )
+          .map((item) => normalizeCoursePhrase(item.line_text))
+          .filter(Boolean),
+      );
+      const completedPhraseCount = courseCollectionIds
+        .filter((collectionId) =>
+          completionByCollection.get(collectionId) === true ||
+          accuracyByCollection.get(collectionId)?.hasCompletedRun === true,
+        )
+        .flatMap((collectionId) =>
+          (collectionItems ?? [])
+            .filter((item) => item.collection_id === collectionId)
+            .map((item) => normalizeCoursePhrase(item.line_text))
+            .filter(Boolean),
+        )
+        .filter((phrase, index, phrases) => normalizedPhrases.has(phrase) && phrases.indexOf(phrase) === index)
+        .length;
+      const progressPercent = calculateCourseProgress({
+        phraseCount: normalizedPhrases.size,
+        completedPhraseCount,
+        requiredReviewRounds: course.required_review_rounds,
+        completedReviewRounds,
+      });
       const unitCount = courseUnits.filter((unit) => unit.title.trim()).length;
       return {
         id: course.id,
@@ -203,19 +230,19 @@ export async function GET(request: Request) {
         requiredReviewRounds: course.required_review_rounds,
         unitCount,
         collectionCount,
-        phraseCount: courseLessons.reduce((count, lesson) => count + lesson.phraseCount, 0),
+        phraseCount: normalizedPhrases.size,
+        completedPhraseCount,
         wordCount: courseLessons.reduce((count, lesson) => count + lesson.wordCount, 0),
         thumbnailUrl: courseLessons.length
           ? thumbnailUrls.get(courseLessons[0].collectionId) ?? null
           : null,
-        progressPercent: totalCollectionPasses
-          ? Math.round(completedCollectionPasses / totalCollectionPasses * 100)
-          : 0,
+        progressPercent,
         isCompleted: collectionCount > 0 &&
           allCollectionsCompleted &&
           (courseProgress?.completed_review_rounds ?? 0) >= course.required_review_rounds,
         allCollectionsCompleted,
         completedReviewRounds: courseProgress?.completed_review_rounds ?? 0,
+        mixPosition: courseProgress?.mix_position ?? 0,
         collectionsCompletedAt,
         nextReviewAt: getNextReviewAt(
           courseProgress?.completed_review_rounds ?? 0,

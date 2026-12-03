@@ -28,6 +28,7 @@ export type PlayerHandle = {
 
 type Props = {
   videoId: string;
+  autoPlay?: boolean;
   onReady?: () => void;
   /** Called about four times per second while the video is playing. */
   onTimeUpdate?: (seconds: number) => void;
@@ -67,7 +68,7 @@ function readPlayerValue<T>(player: YTPlayer, read: () => T, fallback: T): T {
 }
 
 const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
-  { videoId, onReady, onTimeUpdate, onPlayingChange },
+  { videoId, autoPlay = false, onReady, onTimeUpdate, onPlayingChange },
   ref,
 ) {
   // Store the YouTube player instance when it becomes ready.
@@ -185,6 +186,11 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
     playerRef.current = event.target;
     setPlayerError(null);
     onReady?.();
+    if (autoPlay) {
+      runPlayerCommand(event.target, () => {
+        void event.target.playVideo();
+      });
+    }
   };
 
   const handleError = (event: YouTubeEvent<number>) => {
@@ -228,6 +234,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
           width: "100%",
           height: "100%",
           playerVars: {
+            autoplay: autoPlay ? 1 : 0,
             rel: 0, // Do not show related videos from other channels.
             playsinline: 1, // Keep playback inline on iOS.
             origin: typeof window !== "undefined" ? window.location.origin : undefined,

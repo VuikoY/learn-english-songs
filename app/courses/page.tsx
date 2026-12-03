@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { calculateCourseProgress } from "@/lib/courses/courseProgress";
 
 type Course = {
   id: string;
@@ -15,8 +16,13 @@ type Course = {
   unitCount: number;
   collectionCount: number;
   phraseCount: number;
+  completedPhraseCount: number;
   thumbnailUrl: string | null;
   progressPercent: number;
+  requiredReviewRounds: number;
+  completedReviewRounds: number;
+  allCollectionsCompleted: boolean;
+  mixPosition: number;
   isCompleted: boolean;
   units: {
     lessons: {
@@ -37,7 +43,7 @@ function getPreviewCollections(course: Course) {
       }
     }
   }
-  return [...uniqueCollections.values()].slice(0, 2);
+  return [...uniqueCollections.values()].slice(0, 3);
 }
 
 export default function CoursesPage() {
@@ -53,7 +59,21 @@ export default function CoursesPage() {
         const response = await fetch("/api/courses?scope=public", { cache: "no-store" });
         const payload = await response.json().catch(() => null) as { courses?: Course[] } | null;
         if (!response.ok || !Array.isArray(payload?.courses)) throw new Error("COURSES_FAILED");
-        if (active) setCourses(payload.courses);
+        if (active) {
+          setCourses(payload.courses.map((course) => {
+            const currentReviewPhrase = course.mixPosition ?? 0;
+            return {
+              ...course,
+              progressPercent: calculateCourseProgress({
+                phraseCount: course.phraseCount,
+                completedPhraseCount: course.completedPhraseCount ?? 0,
+                requiredReviewRounds: course.requiredReviewRounds,
+                completedReviewRounds: course.completedReviewRounds,
+                currentReviewPhrase,
+              }),
+            };
+          }));
+        }
       } catch (loadError) {
         console.error("[courses] Could not load public courses.", loadError);
         if (active) setError(true);
@@ -86,7 +106,7 @@ export default function CoursesPage() {
           {filteredCourses.map((course) => (
             (() => {
               const previewCollections = getPreviewCollections(course);
-              const remainingCount = Math.max(0, course.collectionCount - 2);
+              const remainingCount = Math.max(0, course.collectionCount - 3);
               return (
                 <Link
                   key={course.id}
@@ -131,15 +151,21 @@ export default function CoursesPage() {
                     )}
                   </ul>
                   <div className="mt-auto flex items-center gap-3 px-4 pb-4 pt-3">
-                    <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={t("courses.progress", { percent: course.progressPercent })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={course.progressPercent}>
+                    <div
+                      className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"
+                      role="progressbar"
+                      aria-label={t("courses.progress", { percent: course.progressPercent })}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={course.progressPercent}
+                    >
                       <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${course.progressPercent}%` }} />
                     </div>
                     <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{course.progressPercent}%</span>
-                    {course.isCompleted ? (
+                    {course.isCompleted && (
                       <span className="shrink-0 text-xs font-semibold text-emerald-700 dark:text-emerald-400">{t("courses.completedBadge")}</span>
-                    ) : (
-                      <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                     )}
+                    <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                   </div>
                 </Link>
               );

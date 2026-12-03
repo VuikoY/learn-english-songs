@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { ArrowUpDown, Globe, Loader2, LockKeyhole, Shuffle, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
@@ -12,8 +11,9 @@ import PhraseMixFavoriteButton from "@/components/game/PhraseMixFavoriteButton";
 import TrainingStatsBar from "@/components/game/TrainingStatsBar";
 import TranslatableWord from "@/components/game/TranslatableWord";
 import WordBank from "@/components/game/WordBank";
+import LearningModeControls from "@/components/LearningModeControls";
 import { buildRound, buildWordPool, firstLetterOf, normalizeLetter, sameWord } from "@/lib/game/buildRound";
-import { AUDIO_END_BUFFER_SECONDS, AUDIO_START_BUFFER_SECONDS } from "@/lib/lyricTiming";
+import { AUDIO_END_BUFFER_SECONDS } from "@/lib/lyricTiming";
 import { queueLearningActivitySave } from "@/lib/learningActivity";
 import { requestTranslation } from "@/lib/translation";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
@@ -65,6 +65,7 @@ export type CourseMixConfig = {
   title: string;
   round: number;
   rounds: number;
+  progressPercent: number;
   phrases: CourseMixPhrase[];
   position: number;
   initialResults: CourseMixPhraseResult[];
@@ -190,6 +191,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   useEffect(() => {
     const saveBeforeExit = () => {
       if (!userId || !activitySessionIdRef.current || activityWordsCoveredRef.current < 1 || activitySavedRef.current) return;
+      activitySavedRef.current = true;
       queueLearningActivitySave({
         sessionId: activitySessionIdRef.current,
         source: "phrase-mix",
@@ -314,6 +316,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
 
   useEffect(() => {
     if (courseMix) {
+      if (!favoritesPreferenceLoaded) return;
       const roundKey = `${courseMix.slug}:${courseMix.round}`;
       if (courseRoundKeyRef.current === roundKey) return;
       courseRoundKeyRef.current = roundKey;
@@ -321,6 +324,11 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       courseResultsRef.current = [...courseMix.initialResults];
       courseRoundDoneRef.current = false;
       courseLastRecordedIndexRef.current = null;
+      if (!activitySessionIdRef.current) {
+        activitySessionIdRef.current = createSessionId();
+        activityWordsCoveredRef.current = 0;
+        activitySavedRef.current = false;
+      }
       void loadNextPhrase();
       return;
     }
@@ -413,8 +421,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       playerRef.current?.playTimedRange(phrase.start, phrase.start + phrase.duration);
       return;
     }
-    playerRef.current?.seekTo(Math.max(0, phrase.start - AUDIO_START_BUFFER_SECONDS));
-    playerRef.current?.play();
+    playerRef.current?.playRange(phrase.start, phrase.start + phrase.duration);
   }, [phrase, playerReady, rewardReady]);
 
   useEffect(() => {
@@ -576,6 +583,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       key={`${phraseInstanceId}:${phrase.youtubeId}`}
       ref={playerRef}
       videoId={phrase.youtubeId}
+      autoPlay={false}
       onReady={() => setPlayerReady(true)}
       onTimeUpdate={handleTimeUpdate}
     />
@@ -598,30 +606,12 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   } : undefined;
 
   return (
-    <section className="space-y-4" aria-busy={loadingPhrase}>
+    <section className={`space-y-3 ${courseMix ? "mx-auto w-full lg:w-[65%]" : ""}`} aria-busy={loadingPhrase}>
       <header className="space-y-1">
         <h1 className="text-left text-xl font-bold tracking-tight sm:text-2xl">{courseMix?.title ?? t("game.phraseMix.title")}</h1>
         <p className="hidden text-left text-sm leading-relaxed text-muted-foreground sm:block">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
       </header>
-      {courseMix && (
-        <div className="flex h-10 items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100">
-          <span className="truncate font-medium">{courseMix.title}</span>
-          <Link href={`/courses/${encodeURIComponent(courseMix.slug)}`} className="shrink-0 rounded px-2 py-1 text-xs underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {t("courses.backToCourse")}
-          </Link>
-        </div>
-      )}
-      {courseMix && (
-        <p className="text-sm tabular-nums text-muted-foreground" aria-live="polite">
-          {t("courses.mixPhraseProgress", {
-            current: courseMix.position + 1,
-            total: courseMix.phrases.length,
-            round: courseMix.round,
-            rounds: courseMix.rounds,
-          })}
-        </p>
-      )}
-      <div className="flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100" aria-live="polite">
+      {!courseMix && <div className="flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100" aria-live="polite">
         {phrase ? <>
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-xs font-medium text-zinc-200">{phrase.sourceType === "collection" ? (uiLanguage === "uk" ? "Колекція" : uiLanguage === "ru" ? "Коллекция" : uiLanguage === "pl" ? "Kolekcja" : uiLanguage === "es" ? "Colección" : "Collection") : (uiLanguage === "uk" ? "Медіа" : uiLanguage === "ru" ? "Медиа" : uiLanguage === "pl" ? "Media" : uiLanguage === "es" ? "Medio" : "Media")}</span>
@@ -631,7 +621,31 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
           </div>
           <PhraseMixFavoriteButton key={`${phrase.sourceType}:${phrase.sourceType === "media" ? phrase.songId : phrase.sourceSlug}:${phrase.isFavorite}`} sourceType={phrase.sourceType} sourceId={phrase.sourceType === "media" ? phrase.songId : phrase.sourceSlug} initialFavorite={phrase.isFavorite} />
         </> : <span className="text-muted-foreground">&nbsp;</span>}
-      </div>
+      </div>}
+      {courseMix && (
+        <LearningModeControls
+          hideRead
+          className="w-full"
+          view="play"
+          gameMode={phrase?.gameMode ?? (firstLetters ? "first-letter" : "fill-blanks")}
+          onRead={() => undefined}
+          onGameMode={(gameMode) => {
+            setFirstLetters(gameMode === "first-letter");
+            if (phrase) {
+              setPhrase({ ...phrase, gameMode });
+              setRound(buildRound(0, phrase.text, { mode: gameMode, difficulty: "hard" }, buildWordPool([phrase.text])));
+            }
+          }}
+        />
+      )}
+      {courseMix && (
+        <p className="text-right text-xs text-muted-foreground" aria-live="polite">
+          {t("game.line", {
+            current: Math.min(courseMix.position + 1, courseMix.phrases.length),
+            total: courseMix.phrases.length,
+          })}
+        </p>
+      )}
       <div className="relative">
         {videoPlayer}
         {phrase?.activeRecall && (
@@ -644,31 +658,83 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
 
       <TrainingStatsBar />
 
-      <div className="flex w-full flex-col gap-1.5 sm:flex-row sm:items-center">
-        <div className="flex w-full items-center justify-between gap-1.5 sm:w-auto sm:justify-start">
-        <Button className="w-auto shrink-0 whitespace-nowrap px-2" type="button" variant="outline" size="sm" disabled={loadingPhrase} onClick={skipPhrase}>
-          {phrase ? <SkipForward className="size-4 shrink-0" /> : <Shuffle className="size-4 shrink-0" />}{t(phrase ? "game.phraseMix.skip" : "game.phraseMix.start")}
-        </Button>
-        {phrase && (!phrase.activeRecall || rewardReady) && <Button className="w-auto shrink-0 whitespace-nowrap px-2" type="button" variant="outline" size="sm" disabled={!playerReady || loadingPhrase} onClick={replayPhrase}>
-          <ArrowUpDown className="size-4 shrink-0" />{t("game.replay")}
-        </Button>}
-        {!phrase?.activeRecall && <Button className="ml-auto size-8 min-w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground sm:hidden" type="button" size="sm" variant="ghost" title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={translationExpanded} disabled={!phrase} onClick={() => void toggleTranslation()}>
-          {lineTranslationStatus === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
-        </Button>}
+      {courseMix && (
+        <div className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-2 py-1.5 text-neutral-100">
+          <Button
+            className="h-8 shrink-0 px-2 sm:px-3"
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!playerReady || loadingPhrase || (Boolean(phrase?.activeRecall) && !rewardReady)}
+            onClick={replayPhrase}
+            title={t("game.replay")}
+            aria-label={t("game.replay")}
+          >
+            <ArrowUpDown className="size-4 shrink-0" aria-hidden="true" />
+            <span className="hidden whitespace-nowrap sm:inline">{t("game.replay")}</span>
+          </Button>
+          <span className="whitespace-nowrap text-xs font-medium tabular-nums">
+            {t("courses.mixRoundProgress", { round: courseMix.round, total: courseMix.rounds })}
+          </span>
+          <div
+            className="h-2 overflow-hidden rounded-full bg-neutral-700"
+            role="progressbar"
+            aria-label={t("courses.progress", { percent: courseMix.progressPercent })}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={courseMix.progressPercent}
+          >
+            <div
+              className="h-full rounded-full bg-primary transition-[width]"
+              style={{ width: `${courseMix.progressPercent}%` }}
+            />
+          </div>
+          <span className="min-w-10 text-right text-xs font-semibold tabular-nums">{courseMix.progressPercent}%</span>
+          <Button
+            className="size-8 min-w-8 p-0"
+            type="button"
+            size="sm"
+            variant="ghost"
+            title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")}
+            aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")}
+            aria-expanded={translationExpanded}
+            disabled={!phrase || Boolean(phrase?.activeRecall)}
+            onClick={() => void toggleTranslation()}
+          >
+            {lineTranslationStatus === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
+          </Button>
         </div>
+      )}
+
+      <div className="flex w-full flex-col gap-1.5 sm:flex-row sm:items-center">
+        {!courseMix && (
+          <div className="flex w-full items-center justify-between gap-1.5 sm:w-auto sm:justify-start">
+            <Button className="w-auto shrink-0 whitespace-nowrap px-2" type="button" variant="outline" size="sm" disabled={loadingPhrase} onClick={skipPhrase}>
+              {phrase ? <SkipForward className="size-4 shrink-0" /> : <Shuffle className="size-4 shrink-0" />}{t(phrase ? "game.phraseMix.skip" : "game.phraseMix.start")}
+            </Button>
+            {phrase && (!phrase.activeRecall || rewardReady) && <Button className="w-auto shrink-0 whitespace-nowrap px-2" type="button" variant="outline" size="sm" disabled={!playerReady || loadingPhrase} onClick={replayPhrase}>
+              <ArrowUpDown className="size-4 shrink-0" />{t("game.replay")}
+            </Button>}
+            {!phrase?.activeRecall && <Button className="ml-auto size-8 min-w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground sm:hidden" type="button" size="sm" variant="ghost" title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={translationExpanded} disabled={!phrase} onClick={() => void toggleTranslation()}>
+              {lineTranslationStatus === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
+            </Button>}
+          </div>
+        )}
         <div className="flex w-full min-w-0 items-center justify-between gap-1 sm:flex-1 sm:justify-center sm:gap-1.5">
-          <label className="flex items-center gap-1 whitespace-nowrap text-xs" title={t("game.phraseMix.firstLettersDescription")}>
-            <input type="checkbox" checked={firstLetters} onChange={(event) => {
-              const enabled = event.target.checked;
-              const gameMode = enabled ? "first-letter" : "fill-blanks";
-              setFirstLetters(enabled);
-              if (phrase) {
-                setPhrase({ ...phrase, gameMode });
-                setRound(buildRound(0, phrase.text, { mode: gameMode, difficulty: "hard" }, buildWordPool([phrase.text])));
-              }
-            }} disabled={!favoritesPreferenceLoaded} className="size-4 accent-primary" />
-            {t("game.phraseMix.firstLetters")}
-          </label>
+          {!courseMix && (
+            <label className="flex items-center gap-1 whitespace-nowrap text-xs" title={t("game.phraseMix.firstLettersDescription")}>
+              <input type="checkbox" checked={firstLetters} onChange={(event) => {
+                const enabled = event.target.checked;
+                const gameMode = enabled ? "first-letter" : "fill-blanks";
+                setFirstLetters(enabled);
+                if (phrase) {
+                  setPhrase({ ...phrase, gameMode });
+                  setRound(buildRound(0, phrase.text, { mode: gameMode, difficulty: "hard" }, buildWordPool([phrase.text])));
+                }
+              }} disabled={!favoritesPreferenceLoaded} className="size-4 accent-primary" />
+              {t("game.phraseMix.firstLetters")}
+            </label>
+          )}
           {!courseMix && <label className="flex items-center gap-1 whitespace-nowrap text-xs">
             <input type="checkbox" checked={favoriteMedia && Boolean(userId)} onChange={(event) => setFavoriteMedia(event.target.checked)} disabled={authLoading || !userId || !favoritesPreferenceLoaded || loadingPhrase} className="size-4 accent-primary" />
             <span className="flex items-center gap-0.5" title={t("game.phraseMix.favoriteMediaDescription")}><span className="text-base leading-none text-rose-500" aria-hidden="true">♥</span>{t("game.phraseMix.favoriteMedia")}</span>
@@ -678,7 +744,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
             <span className="flex items-center gap-0.5" title={t("game.phraseMix.favoriteCollectionsDescription")}><span className="text-base leading-none text-rose-500" aria-hidden="true">♥</span>{t("game.phraseMix.favoriteCollections")}</span>
           </label>}
         </div>
-        {!phrase?.activeRecall && <Button className="hidden size-8 min-w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground sm:inline-flex" type="button" size="sm" variant="ghost" title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={translationExpanded} disabled={!phrase} onClick={() => void toggleTranslation()}>
+        {!courseMix && !phrase?.activeRecall && <Button className="hidden size-8 min-w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground sm:inline-flex" type="button" size="sm" variant="ghost" title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={translationExpanded} disabled={!phrase} onClick={() => void toggleTranslation()}>
           {lineTranslationStatus === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
         </Button>}
       </div>

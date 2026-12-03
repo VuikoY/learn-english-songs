@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, ChevronDown, Loader2, Lock } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { Button } from "@/components/ui/button";
+import { calculateCourseProgress } from "@/lib/courses/courseProgress";
 
 type Lesson = {
   id: string;
@@ -32,9 +33,11 @@ type Course = {
   completedReviewRounds: number;
   collectionCount: number;
   phraseCount: number;
+  completedPhraseCount: number;
   progressPercent: number;
   isCompleted: boolean;
   allCollectionsCompleted: boolean;
+  mixPosition: number;
   collectionsCompletedAt: string | null;
   nextReviewAt: string | null;
   averageAccuracy: number | null;
@@ -61,7 +64,17 @@ export default function CoursePage() {
         const selected = payload.courses.find((item) => item.slug === slug);
         if (!selected) throw new Error("COURSE_NOT_FOUND");
         if (active) {
-          setCourse(selected);
+          const currentReviewPhrase = selected.mixPosition ?? 0;
+          setCourse({
+            ...selected,
+            progressPercent: calculateCourseProgress({
+              phraseCount: selected.phraseCount,
+              completedPhraseCount: selected.completedPhraseCount ?? 0,
+              requiredReviewRounds: selected.requiredReviewRounds,
+              completedReviewRounds: selected.completedReviewRounds,
+              currentReviewPhrase,
+            }),
+          });
           setError(false);
         }
       } catch (loadError) {

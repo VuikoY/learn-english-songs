@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCollectionsCompletedAt, getNextReviewAt } from "@/lib/courses/reviewSchedule";
+import { calculateCourseProgress, normalizeCoursePhrase } from "@/lib/courses/courseProgress";
 
 type Context = { params: Promise<{ courseIdentifier: string }> };
 
 function normalizePhrase(value: string): string {
-  return value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/gu, " ");
+  return normalizeCoursePhrase(value);
 }
 
 export async function GET(_request: Request, { params }: Context) {
@@ -88,7 +89,7 @@ export async function GET(_request: Request, { params }: Context) {
   const account = user && !user.is_anonymous ? user : null;
   const [progressResult, completionResult, collectionProgressResult] = account && collectionIds.length
     ? await Promise.all([
-      db.from("user_course_progress").select("completed_review_rounds,last_mix_completed_at").eq("user_id", account.id).eq("course_id", course.id).maybeSingle(),
+      db.from("user_course_progress").select("completed_review_rounds,last_mix_completed_at,mix_position,mix_phrase_ids,mix_phrase_memory,mix_results,mix_started_at").eq("user_id", account.id).eq("course_id", course.id).maybeSingle(),
       db.from("user_collection_completion").select("collection_id,is_completed,updated_at").eq("user_id", account.id).in("collection_id", collectionIds),
       db.from("user_collection_progress").select("collection_id,is_completed,completed_at").eq("user_id", account.id).in("collection_id", collectionIds),
     ])
@@ -130,6 +131,13 @@ export async function GET(_request: Request, { params }: Context) {
     progressResult.data?.last_mix_completed_at ?? null,
   );
   const isCompleted = allCollectionsCompleted && completedReviewRounds >= course.required_review_rounds;
+  const uniquePhraseCount = unique.size;
+  const progressPercent = calculateCourseProgress({
+    phraseCount: uniquePhraseCount,
+    completedPhraseCount: allCollectionsCompleted ? uniquePhraseCount : 0,
+    requiredReviewRounds: course.required_review_rounds,
+    completedReviewRounds,
+  });
   if (!allCollectionsCompleted || completedReviewRounds >= course.required_review_rounds ||
     !nextReviewAt || Date.now() < Date.parse(nextReviewAt)) {
     return NextResponse.json({ code: "REVIEW_NOT_AVAILABLE", nextReviewAt }, {
@@ -151,6 +159,15 @@ export async function GET(_request: Request, { params }: Context) {
       isCompleted,
       collectionsCompletedAt,
       nextReviewAt,
+      collectionCount: collectionIds.length,
+      phraseCount: uniquePhraseCount,
+      completedPhraseCount: allCollectionsCompleted ? uniquePhraseCount : 0,
+      progressPercent,
+      mixPosition: progressResult.data?.mix_position ?? 0,
+      mixPhraseIds: progressResult.data?.mix_phrase_ids ?? [],
+      mixPhraseMemory: progressResult.data?.mix_phrase_memory ?? {},
+      mixResults: progressResult.data?.mix_results ?? [],
+      mixStartedAt: progressResult.data?.mix_started_at ?? null,
     },
     items: [...unique.values()],
   }, { headers: { "Cache-Control": "private, no-store" } });
@@ -188,7 +205,14 @@ export async function PATCH(request: Request, { params }: Context) {
   }
   if (!course) return NextResponse.json({ code: "COURSE_NOT_FOUND" }, { status: 404 });
 
-  const body = await request.json().catch(() => null) as { completedReviewRounds?: unknown } | null;
+  const body = await request.json().catch(() => null) as {
+    completedReviewRounds?: unknown;
+    mixPosition?: unknown;
+    mixPhraseIds?: unknown;
+    mixPhraseMemory?: unknown;
+    mixResults?: unknown;
+    mixStartedAt?: unknown;
+  } | null;
   const completedReviewRounds = Number(body?.completedReviewRounds);
   if (!Number.isInteger(completedReviewRounds) || completedReviewRounds < 0 || completedReviewRounds > course.required_review_rounds) {
     return NextResponse.json({ code: "INVALID_COURSE_PROGRESS" }, { status: 400 });
@@ -203,6 +227,44 @@ export async function PATCH(request: Request, { params }: Context) {
     return NextResponse.json({ code: "COURSE_PROGRESS_SAVE_FAILED" }, { status: 500 });
   }
   const previousRounds = previousProgress?.completed_review_rounds ?? 0;
+  if (
+    completedReviewRounds === previousRounds &&
+    body?.mixPosition !== undefined
+  ) {
+    if (
+      !Number.isInteger(body.mixPosition) ||
+      (body.mixPosition as number) < 0 ||
+      !Array.isArray(body.mixPhraseIds) ||
+      !body.mixPhraseIds.every((id) => typeof id === "string") ||
+      typeof body.mixPhraseMemory !== "object" || body.mixPhraseMemory === null ||
+      !Array.isArray(body.mixResults) ||
+      typeof body.mixStartedAt !== "number" ||
+      !Number.isFinite(body.mixStartedAt)
+    ) {
+      return NextResponse.json({ code: "INVALID_COURSE_PROGRESS" }, { status: 400 });
+    }
+    const now = new Date().toISOString();
+    const { error: stateError } = await db.from("user_course_progress").upsert({
+      user_id: user.id,
+      course_id: course.id,
+      completed_review_rounds: previousRounds,
+      is_completed: previousRounds >= course.required_review_rounds,
+      mix_position: body.mixPosition as number,
+      mix_phrase_ids: body.mixPhraseIds,
+      mix_phrase_memory: body.mixPhraseMemory,
+      mix_results: body.mixResults,
+      mix_started_at: new Date(body.mixStartedAt as number).toISOString(),
+      updated_at: now,
+    }, { onConflict: "user_id,course_id" });
+    if (stateError) {
+      console.error("[api/course-review] Could not save course mix state", { code: stateError.code });
+      return NextResponse.json({ code: "COURSE_PROGRESS_SAVE_FAILED" }, { status: 500 });
+    }
+    return NextResponse.json({
+      completedReviewRounds: previousRounds,
+      isCompleted: previousRounds >= course.required_review_rounds,
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  }
   if (completedReviewRounds < previousRounds || completedReviewRounds > previousRounds + 1) {
     return NextResponse.json({ code: "INVALID_COURSE_PROGRESS" }, { status: 400 });
   }
@@ -278,6 +340,11 @@ export async function PATCH(request: Request, { params }: Context) {
     completed_review_rounds: completedReviewRounds,
     is_completed: isCompleted,
     last_mix_completed_at: now,
+    mix_position: 0,
+    mix_phrase_ids: [],
+    mix_phrase_memory: {},
+    mix_results: [],
+    mix_started_at: null,
     updated_at: now,
   }, { onConflict: "user_id,course_id" });
   if (progressError) {

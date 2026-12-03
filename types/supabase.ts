@@ -27,9 +27,9 @@ export type Database = {
               ]
             }
             "user_course_progress": {
-              Row: { user_id: string; course_id: string; completed_review_rounds: number; is_completed: boolean; last_mix_completed_at: string | null; updated_at: string }
-              Insert: { user_id: string; course_id: string; completed_review_rounds?: number; is_completed?: boolean; last_mix_completed_at?: string | null; updated_at?: string }
-              Update: { user_id?: string; course_id?: string; completed_review_rounds?: number; is_completed?: boolean; last_mix_completed_at?: string | null; updated_at?: string }
+              Row: { user_id: string; course_id: string; completed_review_rounds: number; is_completed: boolean; last_mix_completed_at: string | null; mix_position: number; mix_phrase_ids: unknown; mix_phrase_memory: unknown; mix_results: unknown; mix_started_at: string | null; updated_at: string }
+              Insert: { user_id: string; course_id: string; completed_review_rounds?: number; is_completed?: boolean; last_mix_completed_at?: string | null; mix_position?: number; mix_phrase_ids?: unknown; mix_phrase_memory?: unknown; mix_results?: unknown; mix_started_at?: string | null; updated_at?: string }
+              Update: { user_id?: string; course_id?: string; completed_review_rounds?: number; is_completed?: boolean; last_mix_completed_at?: string | null; mix_position?: number; mix_phrase_ids?: unknown; mix_phrase_memory?: unknown; mix_results?: unknown; mix_started_at?: string | null; updated_at?: string }
               Relationships: [{ foreignKeyName: "user_course_progress_course_id_fkey"; columns: ["course_id"]; isOneToOne: false; referencedRelation: "courses"; referencedColumns: ["id"] }]
             }
             "collection_items": {
