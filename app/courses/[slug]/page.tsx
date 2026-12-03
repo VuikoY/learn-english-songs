@@ -225,50 +225,50 @@ export default function CoursePage() {
         </div>
       </header>
 
-      <section className={`mt-4 rounded-xl border p-3 sm:p-4 ${mixUnlocked ? "" : "opacity-50"}`}>
-        <h2 className="font-semibold">{t("courses.mixTitle")}</h2>
-        {mixUnlocked ? (
-          <>
-            <p className="mt-1 text-xs text-muted-foreground">{t("courses.mixRounds", { completed: completedRounds, total: course.requiredReviewRounds })}</p>
-            <div className="mt-2 flex items-center gap-1.5" role="img" aria-label={t("courses.mixRounds", { completed: completedRounds, total: course.requiredReviewRounds })}>
-              {Array.from({ length: course.requiredReviewRounds }, (_, index) => (
-                <span key={index} aria-hidden="true" className={`text-sm leading-none ${index < completedRounds ? "text-primary" : "text-muted-foreground/40"}`}>{index < completedRounds ? "●" : "○"}</span>
-              ))}
-            </div>
-            {course.isCompleted ? (
-              <p className="mt-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400">{t("courses.completedBadge")}</p>
-            ) : (
-              <>
-                {!isReviewAvailable && (
-                  <>
-                    <p className="mt-3 text-xs font-medium text-muted-foreground">
-                      {t("courses.mixRoundProgress", { round: completedRounds + 1, total: course.requiredReviewRounds })}
-                    </p>
-                    {formattedNextReview
-                      ? <p className="mt-1 text-xs text-muted-foreground">{t("courses.nextReviewAvailable", { date: formattedNextReview })}</p>
-                      : <p role="status" className="mt-1 text-xs text-muted-foreground">{t("courses.reviewTimeUnavailable")}</p>}
-                  </>
-                )}
-                {isReviewAvailable ? (
-                  <Link href={`${returnTo}/review`} className="mt-3 inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    {t("courses.mixStart")}
-                  </Link>
-                ) : (
-                  <Button type="button" disabled className="mt-3">
-                    {t("courses.mixStart")}
-                  </Button>
-                )}
-              </>
-            )}
-          </>
-        ) : (
-          <>
-            <button type="button" disabled aria-disabled="true" className="mt-3 inline-flex min-h-10 cursor-not-allowed items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground opacity-60">
+      <section className={`mt-4 flex flex-col gap-3 rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 ${mixUnlocked ? "" : "opacity-50"}`}>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="shrink-0 font-semibold">{t("courses.mixTitle")}</h2>
+          {mixUnlocked ? (
+            <>
+              <p className="text-xs text-muted-foreground">{t("courses.mixRounds", { completed: completedRounds, total: course.requiredReviewRounds })}</p>
+              <div className="flex items-center gap-1.5" role="img" aria-label={t("courses.mixRounds", { completed: completedRounds, total: course.requiredReviewRounds })}>
+                {Array.from({ length: course.requiredReviewRounds }, (_, index) => (
+                  <span key={index} aria-hidden="true" className={`text-sm leading-none ${index < completedRounds ? "text-primary" : "text-muted-foreground/40"}`}>{index < completedRounds ? "●" : "○"}</span>
+                ))}
+              </div>
+              {course.isCompleted && (
+                <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">{t("courses.completedBadge")}</p>
+              )}
+              {!course.isCompleted && !isReviewAvailable && (
+                <>
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {t("courses.mixRoundProgress", { round: completedRounds + 1, total: course.requiredReviewRounds })}
+                  </p>
+                  {formattedNextReview
+                    ? <p className="text-xs text-muted-foreground">{t("courses.nextReviewAvailable", { date: formattedNextReview })}</p>
+                    : <p role="status" className="text-xs text-muted-foreground">{t("courses.reviewTimeUnavailable")}</p>}
+                </>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground">{t("courses.mixLocked")}</p>
+          )}
+        </div>
+        {!mixUnlocked ? (
+          <button type="button" disabled aria-disabled="true" className="shrink-0 inline-flex min-h-10 cursor-not-allowed items-center justify-center rounded-md bg-muted px-4 py-2 text-sm font-medium text-muted-foreground">
+            {t("courses.mixStart")}
+          </button>
+        ) : !course.isCompleted ? (
+          isReviewAvailable ? (
+            <Link href={`${returnTo}/review`} className="shrink-0 inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {t("courses.mixStart")}
-            </button>
-            <p className="mt-2 text-xs text-muted-foreground">{t("courses.mixLocked")}</p>
-          </>
-        )}
+            </Link>
+          ) : (
+            <Button type="button" disabled className="shrink-0">
+              {t("courses.mixStart")}
+            </Button>
+          )
+        ) : null}
       </section>
 
       <section className="mt-5 space-y-3">
