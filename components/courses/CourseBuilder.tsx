@@ -9,6 +9,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { useAuthState } from "@/context/AuthContext";
 import { isLearningLanguage, type LearningLanguage } from "@/types/game";
 import { REVIEW_INTERVALS_DAYS } from "@/lib/courses/reviewSchedule";
+import { ONBOARDING_COLLECTION_IDS } from "@/lib/onboarding-config";
 
 type CollectionOption = { id: string; title: string };
 type Lesson = { id?: string; collectionId: string; collectionTitle: string; customTitle: string };
@@ -46,10 +47,12 @@ export default function CourseBuilder({ courseId }: CourseBuilderProps) {
         const collectionResponse = await fetch(`/api/word-collections?language=${encodeURIComponent(sourceLanguage)}`, { cache: "no-store" });
         const collectionPayload = await collectionResponse.json().catch(() => null) as { collections?: unknown } | null;
         if (!collectionResponse.ok || !Array.isArray(collectionPayload?.collections)) throw new Error("COLLECTIONS_FAILED");
+        const onboardingIds = new Set(Object.values(ONBOARDING_COLLECTION_IDS));
         const options = collectionPayload.collections.flatMap((collection) =>
           typeof collection === "object" && collection !== null &&
           typeof (collection as Record<string, unknown>).id === "string" &&
-          typeof (collection as Record<string, unknown>).title === "string"
+          typeof (collection as Record<string, unknown>).title === "string" &&
+          !onboardingIds.has((collection as { id: string }).id)
             ? [{ id: (collection as { id: string }).id, title: (collection as { title: string }).title }]
             : [],
         );

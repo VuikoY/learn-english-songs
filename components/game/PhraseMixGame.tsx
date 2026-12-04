@@ -18,7 +18,17 @@ import { queueLearningActivitySave } from "@/lib/learningActivity";
 import { requestTranslation } from "@/lib/translation";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
 import { useTrainingStats } from "@/context/TrainingStatsContext";
-import type { Round } from "@/types/game";
+import {
+  loadOnboardingCollection,
+  ONBOARDING_COLLECTION_IDS,
+  readOnboardingProgress,
+  recordOnboardingPhrase as saveOnboardingPhrase,
+  selectOnboardingSession,
+  writeOnboardingProgress,
+  type OnboardingCollection,
+} from "@/lib/onboarding";
+import type { CollectionLearningItem } from "@/components/CollectionLearningSession";
+import type { LearningLanguage, Round } from "@/types/game";
 
 type Phrase = {
   songId: string;
@@ -39,6 +49,8 @@ type Phrase = {
   previousLine?: { text: string; start: number; duration: number };
   nextLine?: { text: string; start: number; duration: number };
   lines?: { text: string; start: number; duration: number }[];
+  onboardingLanguage?: LearningLanguage;
+  onboardingItemCount?: number;
 };
 
 export type CourseMixPhrase = {
@@ -82,6 +94,12 @@ const ONLY_FAVORITES_KEY = "lingo-clips:phrase-mix-only-favorites:v1";
 const FAVORITE_SOURCES_KEY = "lingo-clips:phrase-mix-favorite-sources:v1";
 const FIRST_LETTERS_KEY = "lingo-clips:phrase-mix-first-letters:v1";
 
+type OnboardingDeck = {
+  key: string;
+  collection: OnboardingCollection | null;
+  remaining: CollectionLearningItem[];
+};
+
 function maskWord(word: string): string {
   return Array.from(word, (character) => /['’]/u.test(character) ? character : "\u2022").join("");
 }
@@ -115,7 +133,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [round, setRound] = useState<Round | null>(null);
   const [consecutiveMistakes, setConsecutiveMistakes] = useState(0);
   const [loadingPhrase, setLoadingPhrase] = useState(true);
-  const [error, setError] = useState<"none" | "empty" | "load" | "save" | "activity-save">("none");
+  const [error, setError] = useState<"none" | "empty" | "load" | "save" | "activity-save" | "onboarding-save">("none");
   const [shakeKey, setShakeKey] = useState(0);
   const [lineTranslation, setLineTranslation] = useState<string | null>(null);
   const [lineTranslationStatus, setLineTranslationStatus] = useState<"idle" | "loading" | "error">("idle");
@@ -146,6 +164,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const phraseCorrectCountRef = useRef(0);
   const phraseMistakeCountRef = useRef(0);
   const phraseStartedAtRef = useRef(0);
+  const onboardingDeckRef = useRef<OnboardingDeck | null>(null);
   const nextBlank = round?.tokens.find((token) => token.hidden && !round.filledIds.includes(token.id));
 
   useEffect(() => {
@@ -261,6 +280,74 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         setRound(buildRound(0, nextPhrase.text, { mode: nextPhrase.gameMode ?? "fill-blanks", difficulty: "hard" }, buildWordPool([nextPhrase.text])));
         return nextPhrase;
       }
+      const onboardingCollectionId = ONBOARDING_COLLECTION_IDS[sourceLanguage];
+      if (onboardingCollectionId) {
+        const progress = readOnboardingProgress(sourceLanguage);
+        if (!progress.isCompleted) {
+          const key = `${sourceLanguage}:${onboardingCollectionId}`;
+          let deck = onboardingDeckRef.current;
+          if (!deck || deck.key !== key) {
+            const collection = await loadOnboardingCollection(sourceLanguage, userId ?? null);
+            if (requestId !== phraseRequestIdRef.current) return null;
+            deck = { key, collection, remaining: [] };
+            onboardingDeckRef.current = deck;
+          }
+
+          const collection = deck.collection;
+          if (collection?.items.length) {
+            const itemIds = new Set(collection.items.map((item) => item.id));
+            const completedItemIds = progress.completedItemIds.filter((id) => itemIds.has(id));
+            if (completedItemIds.length !== progress.completedItemIds.length) {
+              writeOnboardingProgress(sourceLanguage, { completedItemIds, isCompleted: false });
+            }
+            const target = Math.min(5, collection.items.length);
+            if (completedItemIds.length >= target) {
+              writeOnboardingProgress(sourceLanguage, { completedItemIds, isCompleted: true });
+              deck.remaining = [];
+            } else {
+              const completed = new Set(completedItemIds);
+              let remaining = deck.remaining.filter((item) => !completed.has(item.id));
+              if (remaining.length === 0) {
+                remaining = selectOnboardingSession(collection.items, completedItemIds);
+              }
+              const [item, ...nextItems] = remaining;
+              deck.remaining = nextItems;
+              if (item) {
+                const onboardingGameMode = firstLetters ? "first-letter" : "fill-blanks";
+                const nextPhrase: Phrase = {
+                  songId: item.songId,
+                  canEdit: collection.isOwner,
+                  collectionItemId: item.id,
+                  youtubeId: item.youtubeId,
+                  text: item.lineText,
+                  lineIndex: 0,
+                  start: item.startTime,
+                  duration: item.endTime - item.startTime,
+                  sourceType: "collection",
+                  sourceTitle: collection.title,
+                  sourceSlug: collection.id,
+                  isPublic: true,
+                  isFavorite: false,
+                  activeRecall: false,
+                  gameMode: onboardingGameMode,
+                  onboardingLanguage: sourceLanguage,
+                  onboardingItemCount: collection.items.length,
+                };
+                phraseCorrectCountRef.current = 0;
+                phraseMistakeCountRef.current = 0;
+                phraseStartedAtRef.current = Date.now();
+                setPhraseInstanceId(requestId);
+                setPlayerReady(false);
+                setPhrase(nextPhrase);
+                setTranslationExpanded(false);
+                setRound(buildRound(0, nextPhrase.text, { mode: onboardingGameMode, difficulty: "hard" }, buildWordPool([nextPhrase.text])));
+                return nextPhrase;
+              }
+            }
+          }
+        }
+      }
+
       const useFavoriteMedia = favoriteMedia && Boolean(userId);
       const useFavoriteCollections = favoriteCollections && Boolean(userId);
       const alternatingSources = useFavoriteMedia === useFavoriteCollections;
@@ -353,6 +440,28 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     void loadNextPhrase();
   }, [authLoading, favoriteCollections, favoriteMedia, favoritesPreferenceLoaded, loadNextPhrase, resetCurrentStreak, sourceLanguage, userId]);
 
+  const markOnboardingPhrase = useCallback((completedPhrase: Phrase | null): boolean => {
+    if (
+      !completedPhrase?.onboardingLanguage ||
+      !completedPhrase.collectionItemId ||
+      !completedPhrase.onboardingItemCount
+    ) return true;
+    try {
+      saveOnboardingPhrase(
+        completedPhrase.onboardingLanguage,
+        completedPhrase.collectionItemId,
+        completedPhrase.onboardingItemCount,
+      );
+      return true;
+    } catch (saveError) {
+      console.error("[phrase-mix] Could not save onboarding progress.", {
+        code: saveError instanceof Error ? saveError.message : "UNKNOWN_ERROR",
+      });
+      setError("onboarding-save");
+      return false;
+    }
+  }, []);
+
   function skipPhrase() {
     resetCurrentStreak();
     if (courseMix && phrase) {
@@ -360,6 +469,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       advanceCoursePhrase();
       return;
     }
+    if (!markOnboardingPhrase(phrase)) return;
     void loadNextPhrase(phrase?.youtubeId);
   }
 
@@ -435,6 +545,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const finishPhrase = useCallback((answeredCorrectly: boolean) => {
     if (!phrase) return;
     if (courseMix) recordCoursePhrase(false);
+    else if (!markOnboardingPhrase(phrase)) return;
     if (phrase.activeRecall && answeredCorrectly) {
       setRewardRevealed(true);
       playerRef.current?.playTimedRange(phrase.start, phrase.start + phrase.duration, () => {
@@ -446,7 +557,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     }
     if (courseMix) advanceCoursePhrase();
     else void loadNextPhrase(phrase.youtubeId);
-  }, [advanceCoursePhrase, courseMix, loadNextPhrase, phrase, recordCoursePhrase]);
+  }, [advanceCoursePhrase, courseMix, loadNextPhrase, markOnboardingPhrase, phrase, recordCoursePhrase]);
 
   const handleTimeUpdate = useCallback((seconds: number) => {
     if (
@@ -857,6 +968,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       {error === "load" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.loadError")}</p>}
       {(error === "save" || statsError) && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.saveError")}</p>}
       {error === "activity-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.activitySaveError")}</p>}
+      {error === "onboarding-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.onboardingSaveError")}</p>}
     </section>
   );
 }

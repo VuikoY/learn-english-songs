@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { ONBOARDING_COLLECTION_IDS } from "@/lib/onboarding-config";
 import { isLearningLanguage } from "@/types/game";
 
 async function getAccountClient() {
@@ -45,7 +46,8 @@ export async function GET(request: Request) {
       console.error("[api/word-collections] Could not list public collections", { code: publicError.code });
       return NextResponse.json({ code: "COLLECTIONS_FAILED" }, { status: 500 });
     }
-    const publicCollections = data ?? [];
+    const onboardingIds = new Set(Object.values(ONBOARDING_COLLECTION_IDS));
+    const publicCollections = (data ?? []).filter((collection) => !onboardingIds.has(collection.id));
     const publicCollectionIds = publicCollections.map((collection) => collection.id);
     const { data: previewItems, error: previewError } = publicCollectionIds.length > 0
       ? await db.from("collection_items").select("collection_id,video_id,line_text").in("collection_id", publicCollectionIds).order("created_at", { ascending: true })

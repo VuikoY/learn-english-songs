@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { ONBOARDING_COLLECTION_IDS } from "@/lib/onboarding-config";
 import { isLearningLanguage } from "@/types/game";
 
 type SearchRow = {
@@ -82,7 +83,8 @@ export async function GET(request: Request) {
       endTime: row.end_time,
     }));
 
-  const collections = collectionResult.data.map((collection) => ({
+  const onboardingIds = new Set(Object.values(ONBOARDING_COLLECTION_IDS));
+  const collections = collectionResult.data.filter((collection) => !onboardingIds.has(collection.id)).map((collection) => ({
     id: collection.id,
     title: collection.title,
     itemCount: Number(collection.item_count),
