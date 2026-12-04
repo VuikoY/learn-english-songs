@@ -2,7 +2,7 @@
 // Main game flow: mode and difficulty selection, song-line rounds, and results.
 "use client";
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   ArrowUpDown,
   Loader2,
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import GameCompletionModal from "@/components/game/GameCompletionModal";
 import WordBank from "@/components/game/WordBank";
 import TranslatableWord from "@/components/game/TranslatableWord";
+import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   buildRound,
@@ -25,7 +26,7 @@ import { gameReducer, initialGameState } from "@/lib/game/gameState";
 import type { LyricLine } from "@/lib/types";
 import TranscriptTimingModal, { type TranscriptEditContext, type TranscriptEditSave } from "@/components/TranscriptTimingEditor";
 import { AUDIO_END_BUFFER_SECONDS } from "@/lib/lyricTiming";
-import { queueLearningActivitySave, saveLearningActivity, type LearningActivitySource } from "@/lib/learningActivity";
+import { queueLearningActivitySave, type LearningActivitySource } from "@/lib/learningActivity";
 import { requestTranslation } from "@/lib/translation";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
 import { useTrainingStats } from "@/context/TrainingStatsContext";
@@ -79,8 +80,9 @@ function maskWordPreservingApostrophes(word: string): string {
 }
 
 export default function GameMode({ lines, currentTime, youtubeId, getLineYoutubeId, songId, collectionId, canEdit = false, getLineEditContext, onEditPlayLine, onLineSaved, onPlayLine, onStart, onAutoAdvance, onPauseAtBoundary, onPause, settings, onDifficultyChange, onProgressChange, startRequest, hasPlaybackStarted, active, learningActivitySource, activeRecall = false, activeRecallRewardReady = false, onActiveRecallComplete, onPlayActiveRecallReward }: Props) {
+  const { userId } = useAuthState();
   const { t, sourceLanguage, targetLanguage } = useLanguage();
-  const { incrementWordsToday } = useDailyWordCounter();
+  const { incrementWordsToday, syncLearningActivity } = useDailyWordCounter();
   const { recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
   const activitySource = learningActivitySource ?? (songId ? "media" : "collection");
   const [lineTranslations, setLineTranslations] = useState<Record<string, string>>({});
@@ -100,6 +102,8 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   const progressSavedRef = useRef(false);
   const activitySavedRef = useRef(false);
   const activitySessionIdRef = useRef<string | null>(null);
+  const activityWordsCoveredRef = useRef(0);
+  const activitySyncedWordsRef = useRef(0);
   const [activitySaveError, setActivitySaveError] = useState<"error" | "sign-in" | null>(null);
   const [shakeKey, setShakeKey] = useState(0); // Increment to trigger the error shake animation.
 
@@ -126,30 +130,43 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   const accuracy = answers === 0 ? 0 : Math.round((game.correct / answers) * 100);
   const latestActivityRef = useRef({ sessionId: null as string | null, source: activitySource, wordsCovered: completedWords });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     latestActivityRef.current = {
       sessionId: activitySessionIdRef.current,
       source: activitySource,
-      wordsCovered: completedWords,
+      wordsCovered: activityWordsCoveredRef.current,
     };
-  }, [activitySource, completedWords, phase]);
+  });
 
   useEffect(() => {
     const saveBeforeExit = () => {
       const activity = latestActivityRef.current;
-      if (!activity.sessionId || activity.wordsCovered < 1 || activitySavedRef.current) return;
+      if (!userId || !activity.sessionId || activity.wordsCovered <= activitySyncedWordsRef.current || activitySavedRef.current) return;
+      activitySavedRef.current = true;
       queueLearningActivitySave({
         sessionId: activity.sessionId,
         source: activity.source,
         wordsCovered: activity.wordsCovered,
       });
     };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") saveBeforeExit();
+      else activitySavedRef.current = false;
+    };
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) activitySavedRef.current = false;
+    };
+
     window.addEventListener("pagehide", saveBeforeExit);
+    window.addEventListener("pageshow", handlePageShow);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       window.removeEventListener("pagehide", saveBeforeExit);
+      window.removeEventListener("pageshow", handlePageShow);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       saveBeforeExit();
     };
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     const current = phase === "setup" ? 0 : Math.min(position + 1, Math.max(playable.length, 1));
@@ -331,9 +348,11 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       }
 
       const sessionId = activitySessionIdRef.current;
-      if (sessionId && completedWords > 0 && !activitySavedRef.current) {
+      if (userId && sessionId && completedWords > activitySyncedWordsRef.current && !activitySavedRef.current) {
         try {
-          await saveLearningActivity({ sessionId, source: activitySource, wordsCovered: completedWords });
+          const saved = await syncLearningActivity({ sessionId, source: activitySource, wordsCovered: completedWords });
+          if (!saved) throw new Error("ACTIVITY_SAVE_FAILED");
+          activitySyncedWordsRef.current = Math.max(activitySyncedWordsRef.current, completedWords);
           activitySavedRef.current = true;
           setActivitySaveError(null);
         } catch (error) {
@@ -345,7 +364,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
 
       setProgressStatus(saveError ?? (songId || collectionId || completedWords > 0 ? "saved" : "idle"));
     })();
-  }, [accuracy, activitySource, collectionId, completedWords, game.mistakes, phase, settings.difficulty, songId, totalHiddenWords]);
+  }, [accuracy, activitySource, collectionId, completedWords, game.mistakes, phase, settings.difficulty, songId, syncLearningActivity, totalHiddenWords, userId]);
 
   // ---------- Round controls ----------
 
@@ -355,6 +374,8 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     progressSavedRef.current = false;
     activitySavedRef.current = false;
     activitySessionIdRef.current = crypto.randomUUID();
+    activityWordsCoveredRef.current = 0;
+    activitySyncedWordsRef.current = 0;
     setActivitySaveError(null);
     setProgressStatus("idle");
     startRound(0);
@@ -392,6 +413,8 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       progressSavedRef.current = false;
       activitySavedRef.current = false;
       activitySessionIdRef.current = crypto.randomUUID();
+      activityWordsCoveredRef.current = 0;
+      activitySyncedWordsRef.current = 0;
       setActivitySaveError(null);
       setProgressStatus("idle");
       startRound(startPosition);
@@ -439,10 +462,32 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   function registerCorrect(tokenId: number, bankItemId?: string) {
     const wordKey = `${round?.lineIndex ?? ""}:${tokenId}`;
     dispatch({ type: "correct", wordKey });
+    const sessionId = activitySessionIdRef.current;
+    let wordsCovered = activityWordsCoveredRef.current;
+    if (sessionId) {
+      wordsCovered += 1;
+      activityWordsCoveredRef.current = wordsCovered;
+      activitySavedRef.current = false;
+    }
     incrementWordsToday();
     void recordCorrectAnswer();
     setConsecutiveMistakes(0);
     const hiddenCount = round?.tokens.filter((token) => token.hidden).length ?? 0;
+    const phraseCompletedCorrectly = Boolean(
+      round &&
+      round.filledIds.length + 1 >= hiddenCount &&
+      round.revealedIds.length === 0,
+    );
+    if (sessionId && phraseCompletedCorrectly && wordsCovered > activitySyncedWordsRef.current) {
+      void syncLearningActivity({ sessionId, source: activitySource, wordsCovered }).then((saved) => {
+        if (saved) {
+          if (userId) activitySyncedWordsRef.current = Math.max(activitySyncedWordsRef.current, wordsCovered);
+          setActivitySaveError(null);
+        } else {
+          setActivitySaveError("error");
+        }
+      });
+    }
     if (round && round.filledIds.length + 1 >= hiddenCount && phase === "playing" && pauseRequestedRoundRef.current === round) {
       const nextEntry = playable[position + 1];
       if (nextEntry) onPlayLine?.(nextEntry.line.start, nextEntry.index);
@@ -662,6 +707,11 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
 
   return (
     <section className="space-y-4">
+      {activitySaveError && (
+        <p role="alert" className="text-sm text-destructive">
+          {t(activitySaveError === "sign-in" ? "game.progressSignInRequired" : "game.progressSaveError")}
+        </p>
+      )}
       <div className="flex w-full min-w-0 items-center justify-between gap-3">
         <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-2 text-xs text-neutral-100">
           {onPlayLine && (!activeRecall || activeRecallRewardReady) && (

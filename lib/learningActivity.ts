@@ -1,6 +1,6 @@
 export type LearningActivitySource = "media" | "collection" | "phrase-mix";
 
-type LearningActivity = {
+export type LearningActivity = {
   sessionId: string;
   source: LearningActivitySource;
   wordsCovered: number;
@@ -22,7 +22,11 @@ export function queueLearningActivitySave(activity: LearningActivity): void {
   if (activity.wordsCovered < 1) return;
 
   const body = new Blob([JSON.stringify(activity)], { type: "application/json" });
-  if (navigator.sendBeacon("/api/learning-activity", body)) return;
+  if (
+    typeof navigator !== "undefined" &&
+    typeof navigator.sendBeacon === "function" &&
+    navigator.sendBeacon("/api/learning-activity", body)
+  ) return;
 
   void fetch("/api/learning-activity", {
     method: "POST",

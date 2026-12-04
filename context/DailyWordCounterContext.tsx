@@ -2,12 +2,14 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuthState } from "@/context/AuthContext";
+import { saveLearningActivity, type LearningActivity } from "@/lib/learningActivity";
 
 type DailyWordCounterValue = {
   wordsToday: number | null;
   loadError: boolean;
   increaseId: number;
   incrementWordsToday: () => void;
+  syncLearningActivity: (activity: LearningActivity) => Promise<boolean>;
 };
 
 const DailyWordCounterContext = createContext<DailyWordCounterValue | null>(null);
@@ -51,20 +53,27 @@ export function DailyWordCounterProvider({ children }: { children: ReactNode }) 
   const { userId, loading: authLoading } = useAuthState();
   const [dailyCount, setDailyCount] = useState<{ userId: string | null; wordsToday: number | null; loadError: boolean } | null>(null);
   const [increaseId, setIncreaseId] = useState(0);
-  const pendingWordsRef = useRef(0);
   const activeUserIdRef = useRef<string | null>(null);
   const guestWordsTodayRef = useRef<number | null>(null);
+  const pendingWordsRef = useRef(0);
+  const syncedWordsBySessionRef = useRef(new Map<string, number>());
+  const activeSaveCountRef = useRef(0);
+  const hasLoadedCountRef = useRef(false);
+  const [activityRevision, setActivityRevision] = useState(0);
 
   useEffect(() => {
     if (authLoading) return;
     if (!userId) {
       activeUserIdRef.current = null;
       pendingWordsRef.current = 0;
+      syncedWordsBySessionRef.current.clear();
+      hasLoadedCountRef.current = false;
       let active = true;
       queueMicrotask(() => {
         if (!active) return;
         const wordsToday = readGuestDailyWordCount();
         guestWordsTodayRef.current = wordsToday;
+        hasLoadedCountRef.current = true;
         setDailyCount({ userId: null, wordsToday, loadError: wordsToday === null });
       });
       return () => { active = false; };
@@ -73,6 +82,8 @@ export function DailyWordCounterProvider({ children }: { children: ReactNode }) 
     if (activeUserIdRef.current !== userId) {
       activeUserIdRef.current = userId;
       pendingWordsRef.current = 0;
+      syncedWordsBySessionRef.current.clear();
+      hasLoadedCountRef.current = false;
     }
 
     const controller = new AbortController();
@@ -96,7 +107,9 @@ export function DailyWordCounterProvider({ children }: { children: ReactNode }) 
         ) {
           throw new Error(typeof payload?.error === "string" ? payload.error : "ACTIVITY_LOOKUP_FAILED");
         }
+        if (activeSaveCountRef.current > 0) return;
         if (active) {
+          hasLoadedCountRef.current = true;
           setDailyCount({
             userId,
             wordsToday: payload.wordsToday + pendingWordsRef.current,
@@ -116,7 +129,7 @@ export function DailyWordCounterProvider({ children }: { children: ReactNode }) 
       active = false;
       controller.abort();
     };
-  }, [authLoading, userId]);
+  }, [activityRevision, authLoading, userId]);
 
   const incrementWordsToday = useCallback(() => {
     if (!userId) {
@@ -128,11 +141,34 @@ export function DailyWordCounterProvider({ children }: { children: ReactNode }) 
       saveGuestDailyWordCount(wordsToday);
       return;
     }
-    pendingWordsRef.current += 1;
+
+    if (!hasLoadedCountRef.current) pendingWordsRef.current += 1;
     setIncreaseId((current) => current + 1);
     setDailyCount((current) => current?.userId === userId && current.wordsToday !== null
       ? { ...current, wordsToday: current.wordsToday + 1 }
       : current);
+  }, [userId]);
+
+  const syncLearningActivity = useCallback(async (activity: LearningActivity) => {
+    if (!userId) return true;
+
+    activeSaveCountRef.current += 1;
+    try {
+      await saveLearningActivity(activity);
+      const previousWords = syncedWordsBySessionRef.current.get(activity.sessionId) ?? 0;
+      const syncedWords = Math.max(previousWords, activity.wordsCovered);
+      pendingWordsRef.current = Math.max(pendingWordsRef.current - (syncedWords - previousWords), 0);
+      syncedWordsBySessionRef.current.set(activity.sessionId, syncedWords);
+      return true;
+    } catch (error) {
+      console.error("[daily-word-counter] Could not sync completed-phrase activity.", error);
+      return false;
+    } finally {
+      activeSaveCountRef.current -= 1;
+      if (activeSaveCountRef.current === 0 && !hasLoadedCountRef.current) {
+        setActivityRevision((current) => current + 1);
+      }
+    }
   }, [userId]);
 
   const currentCount = dailyCount?.userId === userId ? dailyCount : null;
@@ -142,6 +178,7 @@ export function DailyWordCounterProvider({ children }: { children: ReactNode }) 
       loadError: currentCount?.loadError ?? false,
       increaseId,
       incrementWordsToday,
+      syncLearningActivity,
     }}>
       {children}
     </DailyWordCounterContext.Provider>

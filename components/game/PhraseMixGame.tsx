@@ -136,7 +136,7 @@ function createSessionId(): string {
 
 export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const { t, sourceLanguage, targetLanguage, uiLanguage } = useLanguage();
-  const { incrementWordsToday } = useDailyWordCounter();
+  const { incrementWordsToday, syncLearningActivity } = useDailyWordCounter();
   const { loading: statsLoading, error: statsError, recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
   const { userId, loading: authLoading } = useAuthState();
   const [favoriteMedia, setFavoriteMedia] = useState(false);
@@ -189,6 +189,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const nextSourceTypeRef = useRef<"media" | "collection">("media");
   const activitySessionIdRef = useRef<string | null>(null);
   const activityWordsCoveredRef = useRef(0);
+  const activitySyncedWordsRef = useRef(0);
   const activitySavedRef = useRef(false);
   const autoPlayedPhraseRef = useRef<string | null>(null);
   const courseRoundKeyRef = useRef<string | null>(null);
@@ -316,7 +317,12 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
 
   useEffect(() => {
     const saveBeforeExit = () => {
-      if (!userId || !activitySessionIdRef.current || activityWordsCoveredRef.current < 1 || activitySavedRef.current) return;
+      if (
+        !userId ||
+        !activitySessionIdRef.current ||
+        activityWordsCoveredRef.current <= activitySyncedWordsRef.current ||
+        activitySavedRef.current
+      ) return;
       activitySavedRef.current = true;
       queueLearningActivitySave({
         sessionId: activitySessionIdRef.current,
@@ -324,9 +330,21 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         wordsCovered: activityWordsCoveredRef.current,
       });
     };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") saveBeforeExit();
+      else activitySavedRef.current = false;
+    };
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) activitySavedRef.current = false;
+    };
+
     window.addEventListener("pagehide", saveBeforeExit);
+    window.addEventListener("pageshow", handlePageShow);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       window.removeEventListener("pagehide", saveBeforeExit);
+      window.removeEventListener("pageshow", handlePageShow);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       saveBeforeExit();
     };
   }, [userId]);
@@ -530,6 +548,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       if (!activitySessionIdRef.current) {
         activitySessionIdRef.current = createSessionId();
         activityWordsCoveredRef.current = 0;
+        activitySyncedWordsRef.current = 0;
         activitySavedRef.current = false;
       }
       void loadNextPhrase();
@@ -539,6 +558,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     autoStartRef.current = true;
     activitySessionIdRef.current = createSessionId();
     activityWordsCoveredRef.current = 0;
+    activitySyncedWordsRef.current = 0;
     activitySavedRef.current = false;
     void loadNextPhrase();
   }, [authLoading, courseMix, favoritesPreferenceLoaded, loadNextPhrase, statsLoading]);
@@ -780,10 +800,28 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     setConsecutiveMistakes(0);
     phraseCorrectCountRef.current += 1;
     if (phraseCorrectCountRef.current >= 2) revealTranslateHint();
-    activityWordsCoveredRef.current += 1;
     incrementWordsToday();
-    void recordCorrectAnswer().then((saved) => { if (!saved) setError("save"); });
+    activityWordsCoveredRef.current += 1;
+    activitySavedRef.current = false;
+    const sessionId = activitySessionIdRef.current;
+    const wordsCovered = activityWordsCoveredRef.current;
     const filledIds = [...round.filledIds, nextBlank.id];
+    const phraseCompletedCorrectly = round.revealedIds.length === 0 &&
+      !round.tokens.some((token) => token.hidden && !filledIds.includes(token.id));
+    if (sessionId && phraseCompletedCorrectly && wordsCovered > activitySyncedWordsRef.current) {
+      void syncLearningActivity({
+        sessionId,
+        source: "phrase-mix",
+        wordsCovered,
+      }).then((saved) => {
+        if (saved) {
+          if (userId) activitySyncedWordsRef.current = Math.max(activitySyncedWordsRef.current, wordsCovered);
+        } else {
+          setError("activity-save");
+        }
+      });
+    }
+    void recordCorrectAnswer().then((saved) => { if (!saved) setError("save"); });
     setRound({
       ...round,
       filledIds,
