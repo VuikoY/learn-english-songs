@@ -11,20 +11,63 @@ type DailyWordCounterValue = {
 };
 
 const DailyWordCounterContext = createContext<DailyWordCounterValue | null>(null);
+const GUEST_DAILY_WORD_COUNT_KEY = "lingo-clips:phrase-mix-guest-daily-count:v1";
+
+function utcDateKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function readGuestDailyWordCount(): number | null {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(GUEST_DAILY_WORD_COUNT_KEY) ?? "null");
+    if (saved === null) return 0;
+    if (
+      typeof saved !== "object" || saved === null ||
+      !("date" in saved) || typeof saved.date !== "string" ||
+      !("wordsToday" in saved) || typeof saved.wordsToday !== "number" ||
+      !Number.isInteger(saved.wordsToday) || saved.wordsToday < 0
+    ) {
+      throw new Error("INVALID_GUEST_DAILY_WORD_COUNT");
+    }
+    return saved.date === utcDateKey() ? saved.wordsToday : 0;
+  } catch (error) {
+    console.error("[daily-word-counter] Could not read guest daily word count.", error);
+    return null;
+  }
+}
+
+function saveGuestDailyWordCount(wordsToday: number): void {
+  try {
+    localStorage.setItem(GUEST_DAILY_WORD_COUNT_KEY, JSON.stringify({
+      date: utcDateKey(),
+      wordsToday,
+    }));
+  } catch (error) {
+    console.error("[daily-word-counter] Could not save guest daily word count.", error);
+  }
+}
 
 export function DailyWordCounterProvider({ children }: { children: ReactNode }) {
   const { userId, loading: authLoading } = useAuthState();
-  const [dailyCount, setDailyCount] = useState<{ userId: string; wordsToday: number | null; loadError: boolean } | null>(null);
+  const [dailyCount, setDailyCount] = useState<{ userId: string | null; wordsToday: number | null; loadError: boolean } | null>(null);
   const [increaseId, setIncreaseId] = useState(0);
   const pendingWordsRef = useRef(0);
   const activeUserIdRef = useRef<string | null>(null);
+  const guestWordsTodayRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
     if (!userId) {
       activeUserIdRef.current = null;
       pendingWordsRef.current = 0;
-      return;
+      let active = true;
+      queueMicrotask(() => {
+        if (!active) return;
+        const wordsToday = readGuestDailyWordCount();
+        guestWordsTodayRef.current = wordsToday;
+        setDailyCount({ userId: null, wordsToday, loadError: wordsToday === null });
+      });
+      return () => { active = false; };
     }
 
     if (activeUserIdRef.current !== userId) {
@@ -76,7 +119,15 @@ export function DailyWordCounterProvider({ children }: { children: ReactNode }) 
   }, [authLoading, userId]);
 
   const incrementWordsToday = useCallback(() => {
-    if (!userId) return;
+    if (!userId) {
+      const currentWordsToday = guestWordsTodayRef.current ?? readGuestDailyWordCount() ?? 0;
+      const wordsToday = currentWordsToday + 1;
+      guestWordsTodayRef.current = wordsToday;
+      setIncreaseId((current) => current + 1);
+      setDailyCount({ userId: null, wordsToday, loadError: false });
+      saveGuestDailyWordCount(wordsToday);
+      return;
+    }
     pendingWordsRef.current += 1;
     setIncreaseId((current) => current + 1);
     setDailyCount((current) => current?.userId === userId && current.wordsToday !== null
