@@ -81,6 +81,7 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
     "listening",
     (value): value is TrainingMode => value === "listening" || value === "active-recall",
   );
+  const listeningGameModeRef = useRef<GameSettings["mode"]>(gameSettings.mode);
   const [rewardReadyLineIndex, setRewardReadyLineIndex] = useState<number | null>(null);
   const [rewardRevealedLineIndex, setRewardRevealedLineIndex] = useState<number | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
@@ -218,10 +219,11 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
   }, [lines, onPositionChange, position, timeline]);
 
   const handleGameMode = useCallback((mode: GameSettings["mode"]) => {
+    if (trainingMode === "active-recall") return;
     setGameSettings((previous) => ({ ...previous, mode }));
     setView("play");
     setGameStartRequest((request) => request + 1);
-  }, [setGameSettings, setView]);
+  }, [setGameSettings, setView, trainingMode]);
 
   const handleTrainingMode = useCallback((mode: TrainingMode) => {
     if (mode === trainingMode) return;
@@ -229,11 +231,16 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
     setRewardReadyLineIndex(null);
     setRewardRevealedLineIndex(null);
     if (mode === "active-recall") {
+      listeningGameModeRef.current = gameSettings.mode;
+      setGameSettings((previous) => ({ ...previous, mode: "fill-blanks" }));
+      setView("play");
+      setGameStartRequest((request) => request + 1);
       pausePlayer();
       return;
     }
+    setGameSettings((previous) => ({ ...previous, mode: listeningGameModeRef.current }));
     if (currentEntry) playLine(currentEntry.line.start, position);
-  }, [currentEntry, pausePlayer, playLine, position, setTrainingMode, trainingMode]);
+  }, [currentEntry, gameSettings.mode, pausePlayer, playLine, position, setGameSettings, setTrainingMode, setView, trainingMode]);
 
   const playActiveRecallReward = useCallback((lineIndex: number, nextLineIndex: number | null, onRewardFinished: () => void) => {
     const entry = timeline[lineIndex];
@@ -317,7 +324,8 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
           hideRead
           className="w-full min-w-0 sm:w-auto"
           view={view}
-          gameMode={gameSettings.mode}
+          gameMode={trainingMode === "active-recall" ? "fill-blanks" : gameSettings.mode}
+          firstLetterDisabled={trainingMode === "active-recall"}
           onRead={() => {
             pausePlayer();
             setView("read");

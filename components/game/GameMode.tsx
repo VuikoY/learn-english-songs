@@ -106,6 +106,10 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   const activitySyncedWordsRef = useRef(0);
   const [activitySaveError, setActivitySaveError] = useState<"error" | "sign-in" | null>(null);
   const [shakeKey, setShakeKey] = useState(0); // Increment to trigger the error shake animation.
+  const effectiveSettings = useMemo<GameSettings>(
+    () => activeRecall ? { ...settings, mode: "fill-blanks" } : settings,
+    [activeRecall, settings],
+  );
 
   const lineRef = useRef<HTMLDivElement>(null);
   const handledStartRequestRef = useRef(startRequest);
@@ -207,8 +211,11 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     pauseRequestedRoundRef.current = null;
     setConsecutiveMistakes(0);
     setPosition(nextPosition);
-    setRound(buildRound(entry.index, entry.line.text, activeSettings, wordPool));
-  }, [playable, settings, wordPool]);
+    const roundSettings = activeRecall
+      ? { ...activeSettings, mode: "fill-blanks" as const }
+      : activeSettings;
+    setRound(buildRound(entry.index, entry.line.text, roundSettings, wordPool, { disableDistractors: activeRecall }));
+  }, [activeRecall, playable, settings, wordPool]);
 
   // Apply a changed mode to the same active lyric line without advancing or seeking.
   useEffect(() => {
@@ -217,10 +224,18 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       setRound((previous) => {
         if (!previous) return previous;
         const line = lines[previous.lineIndex];
-        return line ? buildRound(previous.lineIndex, line.text, settings, wordPool) : previous;
+        return line
+          ? buildRound(
+              previous.lineIndex,
+              line.text,
+              effectiveSettings,
+              wordPool,
+              { disableDistractors: activeRecall },
+            )
+          : previous;
       });
     });
-  }, [phase, settings, lines, wordPool]);
+  }, [activeRecall, effectiveSettings, phase, lines, wordPool]);
   const showLineTranslation = useCallback(async () => {
     if (!currentLine || !round || !currentTranslationKey) return;
     setExpandedTranslationKey(currentTranslationKey);
@@ -601,7 +616,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
         replayCurrentLine();
         return;
       }
-      if (settings.mode !== "first-letter") return;
+      if (effectiveSettings.mode !== "first-letter") return;
       if (event.key.length !== 1 || !/\p{L}/u.test(event.key)) return;
 
       event.preventDefault();
@@ -610,7 +625,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeRecall, activeRecallRewardReady, currentLine, goPrevious, isGamePlaying, onPlayLine, position, replayCurrentLine, settings.mode, toggleLineTranslation]);
+  }, [activeRecall, activeRecallRewardReady, currentLine, effectiveSettings.mode, goPrevious, isGamePlaying, onPlayLine, position, replayCurrentLine, toggleLineTranslation]);
 
   // ---------- Shake animation for incorrect answers ----------
   // Use the Web Animations API instead of CSS keyframes.
@@ -836,14 +851,14 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
                     style={{ width: `${Math.min(Math.max(token.core.length, 2), 14)}ch` }}
                     className="inline-flex min-w-8 items-center justify-center px-1 text-center leading-none text-foreground"
                   >
-                    {settings.mode === "first-letter" ? maskWordPreservingApostrophes(token.core) : "___"}
+                    {effectiveSettings.mode === "first-letter" ? maskWordPreservingApostrophes(token.core) : "___"}
                   </span>
                   {token.trailing}
                 </span>
               );
             })}
           </p>
-          {settings.mode === "first-letter" && (
+          {effectiveSettings.mode === "first-letter" && (
             <input
               type="text"
               aria-label={t("game.mode.firstLetter")}
@@ -885,7 +900,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
 
       {/* Bottom panel for the word bank. */}
       <div className="sticky bottom-3 z-10 space-y-2">
-        {settings.mode === "fill-blanks" && (
+        {effectiveSettings.mode === "fill-blanks" && (
           <WordBank items={round.bank} onPick={handlePickWord} disabled={isRoundComplete} />
         )}
       </div>

@@ -142,6 +142,8 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [favoriteMedia, setFavoriteMedia] = useState(false);
   const [favoriteCollections, setFavoriteCollections] = useState(false);
   const [firstLetters, setFirstLetters] = useState(false);
+  const firstLettersPreferenceRef = useRef(false);
+  const activeRecallModeRef = useRef(false);
   const [favoritesPreferenceLoaded, setFavoritesPreferenceLoaded] = useState(false);
   const [phrase, setPhrase] = useState<Phrase | null>(null);
   const [round, setRound] = useState<Round | null>(null);
@@ -217,7 +219,11 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       try {
         const savedSources: unknown = JSON.parse(localStorage.getItem(FAVORITE_SOURCES_KEY) ?? "null");
         const savedFirstLetters = localStorage.getItem(FIRST_LETTERS_KEY);
-        if (active) setFirstLetters(savedFirstLetters === "true");
+        if (active) {
+          const enabled = savedFirstLetters === "true";
+          firstLettersPreferenceRef.current = enabled;
+          setFirstLetters(enabled);
+        }
         if (active && typeof savedSources === "object" && savedSources !== null) {
           const value = savedSources as { favoriteMedia?: unknown; favoriteCollections?: unknown };
           setFavoriteMedia(value.favoriteMedia === true);
@@ -241,11 +247,13 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     if (!favoritesPreferenceLoaded) return;
     try {
       localStorage.setItem(FAVORITE_SOURCES_KEY, JSON.stringify({ favoriteMedia, favoriteCollections }));
-      localStorage.setItem(FIRST_LETTERS_KEY, String(firstLetters));
+      if (!phrase?.activeRecall) {
+        localStorage.setItem(FIRST_LETTERS_KEY, String(firstLetters));
+      }
     } catch {
       // Skip persistence when browser storage is unavailable.
     }
-  }, [favoritesPreferenceLoaded, favoriteMedia, favoriteCollections, firstLetters]);
+  }, [favoritesPreferenceLoaded, favoriteMedia, favoriteCollections, firstLetters, phrase?.activeRecall]);
 
   useEffect(() => {
     let active = true;
@@ -519,13 +527,31 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       const selectedSource = result.phrase.sourceType;
       if (alternatingSources) nextSourceTypeRef.current = selectedSource === "media" ? "collection" : "media";
       const useActiveRecall = selectedSource === "collection" && Math.random() < 0.5;
-      const gameMode: NonNullable<Phrase["gameMode"]> = firstLetters ? "first-letter" : "fill-blanks";
+      if (useActiveRecall) {
+        if (!activeRecallModeRef.current) {
+          firstLettersPreferenceRef.current = firstLetters;
+        }
+        activeRecallModeRef.current = true;
+        setFirstLetters(false);
+      } else if (activeRecallModeRef.current) {
+        setFirstLetters(firstLettersPreferenceRef.current);
+        activeRecallModeRef.current = false;
+      }
+      const gameMode: NonNullable<Phrase["gameMode"]> = useActiveRecall
+        ? "fill-blanks"
+        : (firstLettersPreferenceRef.current ? "first-letter" : "fill-blanks");
       const nextPhrase = { ...result.phrase, activeRecall: useActiveRecall, gameMode };
       setPhraseInstanceId(requestId);
       setPlayerReady(false);
       setPhrase(nextPhrase);
       setTranslationExpanded(useActiveRecall);
-      setRound(buildRound(0, nextPhrase.text, { mode: gameMode, difficulty: "hard" }, buildWordPool([nextPhrase.text])));
+      setRound(buildRound(
+        0,
+        nextPhrase.text,
+        { mode: gameMode, difficulty: "hard" },
+        buildWordPool([nextPhrase.text]),
+        { disableDistractors: useActiveRecall },
+      ));
       return nextPhrase;
     } catch {
       if (requestId === phraseRequestIdRef.current) setError("load");
@@ -1021,12 +1047,20 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
           gameMode={phrase?.gameMode ?? (firstLetters ? "first-letter" : "fill-blanks")}
           onRead={() => undefined}
           onGameMode={(gameMode) => {
-            setFirstLetters(gameMode === "first-letter");
+            const enabled = gameMode === "first-letter";
+            firstLettersPreferenceRef.current = enabled;
+            setFirstLetters(enabled);
             setIsInputFocused(false);
             setHasEnteredFirstLetter(false);
             if (phrase) {
               setPhrase({ ...phrase, gameMode });
-              setRound(buildRound(0, phrase.text, { mode: gameMode, difficulty: "hard" }, buildWordPool([phrase.text])));
+              setRound(buildRound(
+                0,
+                phrase.text,
+                { mode: gameMode, difficulty: "hard" },
+                buildWordPool([phrase.text]),
+                { disableDistractors: Boolean(phrase.activeRecall) },
+              ));
             }
           }}
         />
@@ -1118,19 +1152,26 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         )}
         <div className="flex w-full min-w-0 items-center justify-between gap-1 sm:flex-1 sm:justify-center sm:gap-1.5">
           {!courseMix && (
-            <label className="flex items-center gap-1 whitespace-nowrap text-xs" title={t("game.phraseMix.firstLettersDescription")}>
-              <input type="checkbox" checked={firstLetters} onChange={(event) => {
+            <label className={`flex items-center gap-1 whitespace-nowrap text-xs ${phrase?.activeRecall ? "cursor-not-allowed opacity-50" : ""}`} title={phrase?.activeRecall ? t("game.mode.firstLetter.activeRecallDisabled") : t("game.phraseMix.firstLettersDescription")}>
+              <input type="checkbox" checked={!phrase?.activeRecall && firstLetters} disabled={Boolean(phrase?.activeRecall) || !favoritesPreferenceLoaded} onChange={(event) => {
                 const enabled = event.target.checked;
                 const gameMode = enabled ? "first-letter" : "fill-blanks";
                 if (!enabled && firstLettersHintVisible) markFirstLettersHintSeen();
                 setIsInputFocused(false);
                 setHasEnteredFirstLetter(false);
+                firstLettersPreferenceRef.current = enabled;
                 setFirstLetters(enabled);
                 if (phrase) {
                   setPhrase({ ...phrase, gameMode });
-                  setRound(buildRound(0, phrase.text, { mode: gameMode, difficulty: "hard" }, buildWordPool([phrase.text])));
+                  setRound(buildRound(
+                    0,
+                    phrase.text,
+                    { mode: gameMode, difficulty: "hard" },
+                    buildWordPool([phrase.text]),
+                    { disableDistractors: Boolean(phrase.activeRecall) },
+                  ));
                 }
-              }} disabled={!favoritesPreferenceLoaded} className="size-4 accent-primary" />
+              }} className="size-4 accent-primary" />
               {t("game.phraseMix.firstLetters")}
             </label>
           )}
@@ -1205,7 +1246,13 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
                 if (!updatedLine) return;
                 setPhrase({ ...phrase, ...(save.lines ? { lines: save.lines } : {}), lineIndex: currentLineIndex, text: updatedLine.text, start: updatedLine.start, duration: updatedLine.duration });
                 setHasEnteredFirstLetter(false);
-                setRound(buildRound(0, updatedLine.text, { mode: phrase.gameMode ?? "first-letter", difficulty: "hard" }, buildWordPool([updatedLine.text])));
+                setRound(buildRound(
+                  0,
+                  updatedLine.text,
+                  { mode: phrase.gameMode ?? "first-letter", difficulty: "hard" },
+                  buildWordPool([updatedLine.text]),
+                  { disableDistractors: Boolean(phrase.activeRecall) },
+                ));
                 if (updatedLine.text !== phrase.text) {
                   lineTranslationRequestIdRef.current += 1;
                   setLineTranslation(null);

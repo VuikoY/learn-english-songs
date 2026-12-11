@@ -142,6 +142,7 @@ export function buildRound(
   lineText: string,
   settings: GameSettings,
   wordPool: string[],
+  options?: { disableDistractors?: boolean },
 ): Round {
   const baseTokens = tokenizeLine(lineText);
 
@@ -156,10 +157,13 @@ export function buildRound(
       .filter((t) => t.hidden)
       .map((t) => ({ id: `word-${t.id}`, text: t.core, used: false, isDistractor: false }));
 
-    const distractorCount = 2 + Math.floor(Math.random() * 2); // Two or three distractors.
-    const fake: BankItem[] = pickDistractors(wordPool, lineText, distractorCount).map(
-      (text, i) => ({ id: `fake-${i}`, text, used: false, isDistractor: true }),
-    );
+    const fake: BankItem[] = options?.disableDistractors
+      ? []
+      : pickDistractors(
+          wordPool,
+          lineText,
+          2 + Math.floor(Math.random() * 2),
+        ).map((text, i) => ({ id: `fake-${i}`, text, used: false, isDistractor: true }));
 
     bank = shuffle([...real, ...fake]);
   }
