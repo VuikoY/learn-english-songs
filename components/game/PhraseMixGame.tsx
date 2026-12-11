@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, LockKeyhole, SlidersHorizontal, Shuffle } from "lucide-react";
+import { Loader2, LockKeyhole, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
 import { useAuthState } from "@/context/AuthContext";
@@ -738,33 +738,15 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     }
   }, []);
 
-  function skipPhrase() {
-    if (mixRoundModal) return;
-    resetCurrentStreak();
-    if (courseMix && phrase) {
-      recordCoursePhrase(true);
-      advanceCoursePhrase();
-      return;
-    }
-    if (!phrase) {
-      void loadNextPhrase();
-      return;
-    }
-    if (!markOnboardingPhrase(phrase)) return;
-    completeMixPhrase(phrase.youtubeId);
-  }
-
-  const recordCoursePhrase = useCallback((skipped: boolean) => {
+  const recordCoursePhrase = useCallback(() => {
     if (!courseMix || !phrase || courseLastRecordedIndexRef.current === courseIndexRef.current) return;
     const correct = phraseCorrectCountRef.current;
-    const mistakes = skipped
-      ? phraseMistakeCountRef.current + 1
-      : phraseMistakeCountRef.current;
+    const mistakes = phraseMistakeCountRef.current;
     const attempts = correct + mistakes;
     const result: CourseMixPhraseResult = {
       phraseId: phrase.collectionItemId ?? phrase.songId,
       accuracy: calculateGameAccuracy(correct, mistakes),
-      skipped,
+      skipped: false,
       correct,
       attempts,
       durationMs: Date.now() - phraseStartedAtRef.current,
@@ -834,7 +816,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
 
   const finishPhrase = useCallback((answeredCorrectly: boolean) => {
     if (!phrase) return;
-    if (courseMix) recordCoursePhrase(false);
+    if (courseMix) recordCoursePhrase();
     else if (!markOnboardingPhrase(phrase)) return;
     if (phrase.activeRecall && answeredCorrectly) {
       setRewardRevealed(true);
@@ -1290,15 +1272,6 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         />
       )}
 
-      <div className="flex w-full flex-col gap-1.5 sm:flex-row sm:items-center">
-        {!courseMix && (
-          !phrase && (
-            <Button className="w-auto shrink-0 whitespace-nowrap px-2" type="button" variant="outline" size="sm" disabled={loadingPhrase || Boolean(mixRoundModal)} onClick={skipPhrase}>
-              <Shuffle className="size-4 shrink-0" />{t("game.phraseMix.start")}
-            </Button>
-          )
-        )}
-      </div>
       {showSignInPrompt && <p className="text-center text-sm font-medium text-slate-500 dark:text-slate-500">{t("game.phraseMix.signInFavorites")}</p>}
 
       {phrase?.activeRecall && (
@@ -1437,7 +1410,12 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       {!phrase && loadingPhrase && <p className="flex items-center justify-center gap-2 rounded-xl border bg-card p-5 text-sm text-muted-foreground" role="status"><Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("game.phraseMix.next")}</p>}
       {phrase && loadingPhrase && <span className="sr-only" role="status">{t("game.phraseMix.next")}</span>}
       {error === "empty" && <p role="status" className="text-sm text-muted-foreground">{t("game.phraseMix.noPhrases")}</p>}
-      {error === "load" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.loadError")}</p>}
+      {error === "load" && (
+        <div className="flex items-center gap-2">
+          <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.loadError")}</p>
+          <Button type="button" size="sm" variant="outline" disabled={loadingPhrase} onClick={() => void loadNextPhrase()}>{t("game.tryAgain")}</Button>
+        </div>
+      )}
       {(error === "save" || statsError) && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.saveError")}</p>}
       {error === "activity-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.activitySaveError")}</p>}
       {error === "onboarding-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.onboardingSaveError")}</p>}
