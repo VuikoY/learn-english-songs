@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { UserRound } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useAuthState } from "@/context/AuthContext";
@@ -16,6 +16,7 @@ export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
   const { uiLanguage, t } = useLanguage();
   const text = PAGE_TEXT[uiLanguage];
   const menuRef = useRef<HTMLDetailsElement>(null);
+  const [achievementCount, setAchievementCount] = useState<number | null>(null);
 
   useEffect(() => {
     function closeOutside(event: PointerEvent) {
@@ -31,6 +32,28 @@ export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, []);
+
+  useEffect(() => {
+    if (!userId) {
+      setAchievementCount(null);
+      return;
+    }
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch("/api/achievements", { cache: "no-store", signal: controller.signal });
+        const result = await response.json().catch(() => null) as {
+          achievements?: Array<{ achievement_id: string }>;
+        } | null;
+        if (response.ok && Array.isArray(result?.achievements)) {
+          setAchievementCount(result.achievements.length);
+        }
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) setAchievementCount(null);
+      }
+    })();
+    return () => controller.abort();
+  }, [userId]);
 
   if (loading) return <span className="size-8 shrink-0 sm:size-9" aria-hidden="true" />;
 
@@ -65,6 +88,12 @@ export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
       <Link href="/my-courses" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("courses.myCourses")}</Link>
       <Link href="/my-collections" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("collections.myCollections")}</Link>
       <Link href="/learning-stats" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("nav.learningStats")}</Link>
+      <Link href="/achievements" onClick={() => menuRef.current?.removeAttribute("open")} className="flex items-center justify-between rounded-md px-3 py-2 text-sm hover:bg-muted">
+        <span>{t("nav.achievements")}</span>
+        <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
+          {achievementCount === null ? "— / 16" : `${achievementCount} / 16`}
+        </span>
+      </Link>
       <button type="button" onClick={() => void signOut()} className="block w-full rounded-md px-3 py-2 text-left text-sm text-destructive hover:bg-muted">{text.signOut}</button>
     </div>
   </details>;

@@ -208,6 +208,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
+            "sync_user_achievements": {
+              Args: { p_event?: Json }
+              Returns: { achievement_id: string; newly_unlocked: boolean; unlocked_at: string }[]
+            }
             "search_song_content": {
               Args: { search_query: string; source_language: string; result_limit?: number }
               Returns: {

@@ -28,6 +28,7 @@ import { requestTranslation } from "@/lib/translation";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
 import { useTrainingStats } from "@/context/TrainingStatsContext";
 import { calculateGameAccuracy } from "@/lib/game/accuracy";
+import { syncAchievementEvent } from "@/lib/achievements";
 import {
   DIFFICULTIES,
   HIDE_RATIO,
@@ -370,6 +371,21 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
           console.error("[game] Could not save learning activity.", error);
           saveError = error instanceof Error && error.message === "AUTH_REQUIRED" ? "sign-in" : "error";
           setActivitySaveError(saveError);
+        }
+      }
+
+      if (userId) {
+        const hour = new Date().getHours();
+        const day = new Date().getDay();
+        const unlocked = await syncAchievementEvent({
+          sniper: accuracy === 100 && game.mistakes === 0,
+          sapper: game.mistakes === 2,
+          nightOwl: hour >= 0 && hour < 4,
+          earlyBird: hour >= 0 && hour < 8 && new Date().getHours() * 60 + new Date().getMinutes() < 450,
+          weekendEnglish: day === 0 || day === 6,
+        });
+        if (unlocked.length > 0) {
+          window.dispatchEvent(new CustomEvent("achievement-unlocked", { detail: unlocked }));
         }
       }
 

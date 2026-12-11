@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BookOpen, Globe, Play, Trophy, Video, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
+import { useAuthState } from "@/context/AuthContext";
 
 type Props = {
   roundNumber: number;
@@ -23,6 +24,7 @@ export default function PhraseMixRoundModal({
   onHideModalsChange,
 }: Props) {
   const { t } = useLanguage();
+  const { userId } = useAuthState();
 
   return (
     <div
@@ -105,11 +107,15 @@ export default function PhraseMixRoundModal({
 
         {roundNumber === 3 && (
           <div className="space-y-4">
-            <p className="text-sm leading-relaxed text-muted-foreground">{t("game.phraseMix.round.achievementDescription")}</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {userId
+                ? t("game.phraseMix.round.achievementDescription")
+                : t("game.phraseMix.round.guestAchievementDescription")}
+            </p>
             <div className="grid gap-2 sm:grid-cols-2">
-              <Link href="/learning-stats" className={buttonVariants({ variant: "outline" })}>
+              <Link href={userId ? "/achievements" : "/auth"} className={buttonVariants({ variant: "outline" })}>
                 <Trophy className="mr-2 size-4" aria-hidden="true" />
-                {t("game.phraseMix.round.viewAchievements")}
+                {userId ? t("game.phraseMix.round.viewAchievements") : t("game.phraseMix.round.signInAchievements")}
               </Link>
               <Button onClick={onContinue}>
                 {t("game.phraseMix.round.nextRound")}

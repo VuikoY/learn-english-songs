@@ -21,6 +21,7 @@ import { useTrainingStats } from "@/context/TrainingStatsContext";
 import PhraseMixRoundModal from "@/components/game/PhraseMixRoundModal";
 import PlayerControlBar from "@/components/game/PlayerControlBar";
 import { calculateGameAccuracy } from "@/lib/game/accuracy";
+import { syncAchievementEvent } from "@/lib/achievements";
 import {
   loadOnboardingCollection,
   ONBOARDING_COLLECTION_IDS,
@@ -589,6 +590,20 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       mixRoundWordsPassedRef.current,
       mixRoundMistakesRef.current,
     );
+    if (userId) {
+      const hour = new Date().getHours();
+      const day = new Date().getDay();
+      void syncAchievementEvent({
+        sniper: accuracy === 100 && mixRoundMistakesRef.current === 0,
+        nightOwl: hour >= 0 && hour < 4,
+        earlyBird: hour >= 0 && hour < 8 && hour * 60 + new Date().getMinutes() < 450,
+        weekendEnglish: day === 0 || day === 6,
+      }).then((unlocked) => {
+        if (unlocked.length > 0) {
+          window.dispatchEvent(new CustomEvent("achievement-unlocked", { detail: unlocked }));
+        }
+      });
+    }
     const shouldShowModal = pauseMixRounds && !hideMixRoundModals;
 
     if (shouldShowModal) {
