@@ -259,10 +259,11 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     let active = true;
     queueMicrotask(() => {
       try {
-        if (active) setHideMixRoundModals(localStorage.getItem(HIDE_MIX_ROUND_MODALS_KEY) === "true");
+        const hideRoundModals = localStorage.getItem(HIDE_MIX_ROUND_MODALS_KEY) === "true";
+        if (active) setHideMixRoundModals(hideRoundModals);
         if (active) {
           const savedPause = localStorage.getItem(PAUSE_MIX_ROUNDS_KEY);
-          setPauseMixRounds(savedPause !== "false");
+          setPauseMixRounds(savedPause !== "false" && !hideRoundModals);
         }
       } catch (reason) {
         console.error("[phrase-mix] Could not read the round modal preference.", {
@@ -586,7 +587,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       mixRoundWordsPassedRef.current,
       mixRoundMistakesRef.current,
     );
-    const shouldShowModal = pauseMixRounds;
+    const shouldShowModal = pauseMixRounds && !hideMixRoundModals;
 
     if (shouldShowModal) {
       playerRef.current?.pause();
@@ -599,7 +600,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     }
 
     startNextMixRound(mixRoundNumber, !pauseMixRounds, excludedVideoId);
-  }, [loadNextPhrase, mixRoundNumber, pauseMixRounds, startNextMixRound]);
+  }, [hideMixRoundModals, loadNextPhrase, mixRoundNumber, pauseMixRounds, startNextMixRound]);
 
   const continueMixRound = useCallback(() => {
     if (!mixRoundModal) return;
@@ -608,8 +609,15 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
 
   const handleHideMixRoundModalsChange = useCallback((hide: boolean) => {
     try {
-      if (hide) localStorage.setItem(HIDE_MIX_ROUND_MODALS_KEY, "true");
-      else localStorage.removeItem(HIDE_MIX_ROUND_MODALS_KEY);
+      if (hide) {
+        localStorage.setItem(HIDE_MIX_ROUND_MODALS_KEY, "true");
+        localStorage.setItem(PAUSE_MIX_ROUNDS_KEY, "false");
+        setPauseMixRounds(false);
+      } else {
+        localStorage.removeItem(HIDE_MIX_ROUND_MODALS_KEY);
+        localStorage.setItem(PAUSE_MIX_ROUNDS_KEY, "true");
+        setPauseMixRounds(true);
+      }
       setHideMixRoundModals(hide);
     } catch (reason) {
       console.error("[phrase-mix] Could not save the round modal preference.", {
@@ -1095,6 +1103,13 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
                     setPauseMixRounds(enabled);
                     try {
                       localStorage.setItem(PAUSE_MIX_ROUNDS_KEY, enabled ? "true" : "false");
+                      if (enabled) {
+                        localStorage.removeItem(HIDE_MIX_ROUND_MODALS_KEY);
+                        setHideMixRoundModals(false);
+                      } else {
+                        localStorage.setItem(HIDE_MIX_ROUND_MODALS_KEY, "true");
+                        setHideMixRoundModals(true);
+                      }
                     } catch (reason) {
                       console.error("[phrase-mix] Could not save the round pause preference.", {
                         code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
