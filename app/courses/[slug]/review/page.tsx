@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { calculateCourseProgress } from "@/lib/courses/courseProgress";
+import { calculateGameAccuracy } from "@/lib/game/accuracy";
 
 type CourseReview = {
   id: string;
@@ -296,11 +297,11 @@ export default function CourseReviewPage() {
     }
     setPhraseMemory(nextMemory);
     persistState(deck.length, results, nextMemory);
-    const attempts = results.reduce((sum, result) => sum + result.attempts + (result.skipped ? 1 : 0), 0);
     const correct = results.reduce((sum, result) => sum + result.correct, 0);
+    const attempts = results.reduce((sum, result) => sum + result.attempts, 0);
     const elapsedMs = Math.max(1, Date.now() - roundStartedAt);
     const nextSummary = {
-      accuracy: attempts ? Math.round(correct / attempts * 100) : 0,
+      accuracy: calculateGameAccuracy(correct, attempts - correct),
       rate: Math.round(results.length * 60000 / elapsedMs * 10) / 10,
       completedRounds,
     };

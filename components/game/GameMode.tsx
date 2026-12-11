@@ -3,15 +3,12 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
-import {
-  ArrowUpDown,
-  Loader2,
-  Globe,
-} from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import GameCompletionModal from "@/components/game/GameCompletionModal";
 import WordBank from "@/components/game/WordBank";
 import TranslatableWord from "@/components/game/TranslatableWord";
+import PlayerControlBar from "@/components/game/PlayerControlBar";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -30,6 +27,7 @@ import { queueLearningActivitySave, type LearningActivitySource } from "@/lib/le
 import { requestTranslation } from "@/lib/translation";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
 import { useTrainingStats } from "@/context/TrainingStatsContext";
+import { calculateGameAccuracy } from "@/lib/game/accuracy";
 import {
   DIFFICULTIES,
   HIDE_RATIO,
@@ -130,8 +128,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   );
   const completedWords = Math.min(game.wordsCompleted, totalHiddenWords);
   const progressPercent = totalHiddenWords > 0 ? (completedWords / totalHiddenWords) * 100 : 0;
-  const answers = game.correct + game.mistakes;
-  const accuracy = answers === 0 ? 0 : Math.round((game.correct / answers) * 100);
+  const accuracy = calculateGameAccuracy(game.correct, game.mistakes);
   const latestActivityRef = useRef({ sessionId: null as string | null, source: activitySource, wordsCovered: completedWords });
 
   useLayoutEffect(() => {
@@ -182,7 +179,6 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
 
   // Derived values are calculated during render rather than stored in state.
   const nextBlank = round?.tokens.find((tok) => tok.hidden && !round.filledIds.includes(tok.id));
-  const activeWordMistakes = consecutiveMistakes;
   const isRoundComplete = round !== null && nextBlank === undefined;
   const currentLine = round ? lines[round.lineIndex] : null;
   const currentTranslationKey = currentLine && round
@@ -727,69 +723,20 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
           {t(activitySaveError === "sign-in" ? "game.progressSignInRequired" : "game.progressSaveError")}
         </p>
       )}
-      <div className="flex w-full min-w-0 items-center justify-between gap-3">
-        <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-2 text-xs text-neutral-100">
-          {onPlayLine && (!activeRecall || activeRecallRewardReady) && (
-            <Button
-              className="h-8 shrink-0 gap-1.5 whitespace-nowrap px-2 text-white hover:text-white"
-              type="button"
-              size="sm"
-              variant="ghost"
-              title={t("game.replay")}
-              aria-label={t("game.replay")}
-              onClick={replayCurrentLine}
-            >
-              <ArrowUpDown className="size-4 text-white" aria-hidden="true" />
-              {t("game.replay")}
-            </Button>
-          )}
-          <span role="img" className="flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums" aria-label={`${t("game.accuracy")}: ${accuracy}%`}>
-            <span className="text-base leading-none" aria-hidden="true">{"\u{1F3AF}"}</span>{accuracy}%
-          </span>
-          <div
-            role="progressbar"
-            aria-label={t("game.wordProgress")}
-            aria-valuemin={0}
-            aria-valuemax={totalHiddenWords}
-            aria-valuenow={completedWords}
-            className="min-w-[80px] flex-1 overflow-hidden rounded-full"
-            style={{ height: "8px", backgroundColor: "#262626" }}
-          >
-            <div
-              className="block rounded-full transition-all duration-300"
-              style={{ width: `${progressPercent}%`, height: "100%", backgroundColor: "#10b981" }}
-            />
-          </div>
-          <span role="img" className="flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums" aria-label={`${t("game.words")}: ${completedWords} / ${totalHiddenWords}`}>
-            <span className="text-base leading-none" aria-hidden="true">{"\u270D\uFE0F"}</span>{completedWords}/{totalHiddenWords}
-          </span>
-          {nextBlank && (
-            <span role="img" className="flex shrink-0 gap-1" aria-label={t("game.mistakesRemaining", { count: 2 - activeWordMistakes })}>
-              {[0, 1].map((index) => (
-                <span key={index} className={`size-2 rounded-full ${index < activeWordMistakes ? "bg-red-500" : "bg-white"}`} />
-              ))}
-            </span>
-          )}
-          <Button
-            className="size-8 min-w-8 shrink-0 p-0 text-white hover:text-white"
-            type="button"
-            size="sm"
-            variant="ghost"
-            title={lineTranslationStates[currentTranslationKey] === "loading"
-              ? t("lyrics.translationLoading")
-              : expandedTranslationKey === currentTranslationKey ? t("lyrics.translationHide") : t("lyrics.translateLine")}
-            aria-label={lineTranslationStates[currentTranslationKey] === "loading"
-              ? t("lyrics.translationLoading")
-              : expandedTranslationKey === currentTranslationKey ? t("lyrics.translationHide") : t("lyrics.translateLine")}
-            aria-expanded={expandedTranslationKey === currentTranslationKey}
-            onClick={() => void toggleLineTranslation()}
-          >
-            {lineTranslationStates[currentTranslationKey] === "loading"
-              ? <Loader2 className="size-4 text-white animate-spin" aria-hidden="true" />
-              : <Globe className="size-4 text-white" aria-hidden="true" />}
-          </Button>
-        </div>
-      </div>
+      <PlayerControlBar
+        replayDisabled={!onPlayLine || (activeRecall && !activeRecallRewardReady)}
+        replayLocked={activeRecall}
+        onReplay={replayCurrentLine}
+        accuracy={accuracy}
+        progressPercent={progressPercent}
+        progressLabel={`${completedWords}/${totalHiddenWords} ${t("game.words").toLowerCase()}`}
+        progressAriaLabel={t("game.wordProgress")}
+        mistakeCount={consecutiveMistakes}
+        translationLoading={lineTranslationStates[currentTranslationKey] === "loading"}
+        translationExpanded={expandedTranslationKey === currentTranslationKey}
+        translationDisabled={false}
+        onTranslation={() => void toggleLineTranslation()}
+      />
       {activeRecall && (
         <div className="rounded-xl border border-primary/40 bg-primary/10 px-5 py-4 text-center" aria-live="polite">
           {lineTranslationStates[currentTranslationKey] === "loading" && (

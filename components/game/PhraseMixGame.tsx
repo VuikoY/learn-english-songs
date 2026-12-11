@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { ArrowUpDown, Globe, Loader2, LockKeyhole, Shuffle, SkipForward } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Loader2, LockKeyhole, Settings2, Shuffle } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -19,6 +18,9 @@ import { queueLearningActivitySave } from "@/lib/learningActivity";
 import { requestTranslation } from "@/lib/translation";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
 import { useTrainingStats } from "@/context/TrainingStatsContext";
+import PhraseMixRoundModal from "@/components/game/PhraseMixRoundModal";
+import PlayerControlBar from "@/components/game/PlayerControlBar";
+import { calculateGameAccuracy } from "@/lib/game/accuracy";
 import {
   loadOnboardingCollection,
   ONBOARDING_COLLECTION_IDS,
@@ -96,8 +98,8 @@ const FAVORITE_SOURCES_KEY = "lingo-clips:phrase-mix-favorite-sources:v1";
 const FIRST_LETTERS_KEY = "lingo-clips:phrase-mix-first-letters:v1";
 const FIRST_LETTERS_HINT_KEY = "hint_first_letters_seen";
 const WORD_BANK_HINT_KEY = "hint_word_bank_seen";
-const TRANSLATE_HINT_KEY = "hint_word_translate_seen";
-const REWARD_DISMISSED_KEY_PREFIX = "lingo-clips:phrase-mix-onboarding-reward-dismissed:v1:";
+const HIDE_MIX_ROUND_MODALS_KEY = "hideMixRoundModals";
+const PAUSE_MIX_ROUNDS_KEY = "lingo-clips:phrase-mix-pause-rounds:v1";
 
 type OnboardingDeck = {
   key: string;
@@ -142,6 +144,17 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [favoriteMedia, setFavoriteMedia] = useState(false);
   const [favoriteCollections, setFavoriteCollections] = useState(false);
   const [firstLetters, setFirstLetters] = useState(false);
+  const [mixRoundNumber, setMixRoundNumber] = useState(1);
+  const [mixRoundProgress, setMixRoundProgress] = useState(1);
+  const [mixRoundWordsPassed, setMixRoundWordsPassed] = useState(0);
+  const [mixRoundMistakes, setMixRoundMistakes] = useState(0);
+  const [courseLiveCorrect, setCourseLiveCorrect] = useState(0);
+  const [courseLiveMistakes, setCourseLiveMistakes] = useState(0);
+  const [hideMixRoundModals, setHideMixRoundModals] = useState(false);
+  const [pauseMixRounds, setPauseMixRounds] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [mixRoundModal, setMixRoundModal] = useState<{ roundNumber: number; accuracy: number; wordsPassed: number } | null>(null);
+  const [mixRoundToast, setMixRoundToast] = useState<{ completedRound: number; nextRound: number } | null>(null);
   const firstLettersPreferenceRef = useRef(false);
   const activeRecallModeRef = useRef(false);
   const [favoritesPreferenceLoaded, setFavoritesPreferenceLoaded] = useState(false);
@@ -149,7 +162,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [round, setRound] = useState<Round | null>(null);
   const [consecutiveMistakes, setConsecutiveMistakes] = useState(0);
   const [loadingPhrase, setLoadingPhrase] = useState(true);
-  const [error, setError] = useState<"none" | "empty" | "load" | "save" | "activity-save" | "onboarding-save">("none");
+  const [error, setError] = useState<"none" | "empty" | "load" | "save" | "activity-save" | "onboarding-save" | "round-settings-save">("none");
   const [shakeKey, setShakeKey] = useState(0);
   const [lineTranslation, setLineTranslation] = useState<string | null>(null);
   const [lineTranslationStatus, setLineTranslationStatus] = useState<"idle" | "loading" | "error">("idle");
@@ -161,9 +174,6 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [rewardRevealed, setRewardRevealed] = useState(false);
   const [rewardReady, setRewardReady] = useState(false);
   const [wordBankHintSeen, setWordBankHintSeen] = useState(false);
-  const [translateHintSeen, setTranslateHintSeen] = useState(false);
-  const [translateHintVisible, setTranslateHintVisible] = useState(false);
-  const [translateHintFaded, setTranslateHintFaded] = useState(false);
   const [firstLettersHintSeen, setFirstLettersHintSeen] = useState(false);
   const [firstLettersHintVisible, setFirstLettersHintVisible] = useState(false);
   const [firstLettersHintFaded, setFirstLettersHintFaded] = useState(false);
@@ -172,20 +182,13 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [keyboardLayoutWarningSequence, setKeyboardLayoutWarningSequence] = useState(0);
   const [keyboardLayoutWarningVisible, setKeyboardLayoutWarningVisible] = useState(false);
   const [keyboardLayoutWarningFaded, setKeyboardLayoutWarningFaded] = useState(false);
-  const [onboardingProgressLoaded, setOnboardingProgressLoaded] = useState(false);
-  const [onboardingProgressLanguage, setOnboardingProgressLanguage] = useState<LearningLanguage | null>(null);
-  const [onboardingCompletedCount, setOnboardingCompletedCount] = useState(0);
-  const [rewardBannerDismissed, setRewardBannerDismissed] = useState(false);
-  const [rewardBannerClosing, setRewardBannerClosing] = useState(false);
   const playerRef = useRef<PlayerHandle>(null);
   const pausedAtBoundaryRef = useRef(false);
   const phraseRequestIdRef = useRef(0);
   const lineTranslationRequestIdRef = useRef(0);
   const phraseRef = useRef<HTMLDivElement>(null);
   const firstLettersHintBannerRef = useRef<HTMLDivElement>(null);
-  const rewardBannerRef = useRef<HTMLDivElement>(null);
   const firstLettersHintCloseTimeoutRef = useRef<number | null>(null);
-  const rewardBannerCloseTimeoutRef = useRef<number | null>(null);
   const autoStartRef = useRef(false);
   const favoriteFilterKeyRef = useRef<string | null>(null);
   const nextSourceTypeRef = useRef<"media" | "collection">("media");
@@ -202,12 +205,21 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const phraseCorrectCountRef = useRef(0);
   const phraseMistakeCountRef = useRef(0);
   const phraseStartedAtRef = useRef(0);
+  const mixRoundCompletedPhrasesRef = useRef(0);
+  const mixRoundWordsPassedRef = useRef(0);
+  const mixRoundMistakesRef = useRef(0);
   const onboardingDeckRef = useRef<OnboardingDeck | null>(null);
   const nextBlank = round?.tokens.find((token) => token.hidden && !round.filledIds.includes(token.id));
   const hasOnboarding = Boolean(ONBOARDING_COLLECTION_IDS[sourceLanguage]);
-  const showRewardBanner = !courseMix && !authLoading && !userId &&
-    hasOnboarding && onboardingProgressLoaded && onboardingProgressLanguage === sourceLanguage && onboardingCompletedCount === 5 &&
-    (!rewardBannerDismissed || rewardBannerClosing);
+  const mixRoundAccuracy = mixRoundModal?.accuracy ?? (() => {
+    return calculateGameAccuracy(mixRoundWordsPassed, mixRoundMistakes);
+  })();
+  const courseMixAccuracy = courseMix
+    ? calculateGameAccuracy(
+        courseMix.initialResults.reduce((sum, result) => sum + result.correct, 0) + courseLiveCorrect,
+        courseMix.initialResults.reduce((sum, result) => sum + (result.attempts - result.correct), 0) + courseLiveMistakes,
+      )
+    : 0;
 
   useEffect(() => {
     nextSourceTypeRef.current = "media";
@@ -244,6 +256,31 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      try {
+        if (active) setHideMixRoundModals(localStorage.getItem(HIDE_MIX_ROUND_MODALS_KEY) === "true");
+        if (active) {
+          const savedPause = localStorage.getItem(PAUSE_MIX_ROUNDS_KEY);
+          setPauseMixRounds(savedPause !== "false");
+        }
+      } catch (reason) {
+        console.error("[phrase-mix] Could not read the round modal preference.", {
+          code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+        });
+        if (active) setError("round-settings-save");
+      }
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!mixRoundToast) return;
+    const timeoutId = window.setTimeout(() => setMixRoundToast(null), 3000);
+    return () => window.clearTimeout(timeoutId);
+  }, [mixRoundToast]);
+
+  useEffect(() => {
     if (!favoritesPreferenceLoaded) return;
     try {
       localStorage.setItem(FAVORITE_SOURCES_KEY, JSON.stringify({ favoriteMedia, favoriteCollections }));
@@ -261,7 +298,6 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       try {
         if (active) {
           setWordBankHintSeen(localStorage.getItem(WORD_BANK_HINT_KEY) === "true");
-          setTranslateHintSeen(localStorage.getItem(TRANSLATE_HINT_KEY) === "true");
           setFirstLettersHintSeen(localStorage.getItem(FIRST_LETTERS_HINT_KEY) === "true");
         }
       } catch (reason) {
@@ -273,45 +309,6 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     });
     return () => { active = false; };
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    queueMicrotask(() => {
-      try {
-        const progress = readOnboardingProgress(sourceLanguage);
-        if (!active) return;
-        setOnboardingCompletedCount(Math.min(5, progress.completedItemIds.length));
-        setRewardBannerDismissed(
-          localStorage.getItem(`${REWARD_DISMISSED_KEY_PREFIX}${sourceLanguage}`) === "true",
-        );
-      } catch (reason) {
-        console.error("[phrase-mix] Could not read onboarding reward state.", {
-          code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
-        });
-        if (active) {
-          setOnboardingCompletedCount(0);
-          setRewardBannerDismissed(false);
-          setError("onboarding-save");
-        }
-      } finally {
-        if (active) {
-          setOnboardingProgressLoaded(true);
-          setOnboardingProgressLanguage(sourceLanguage);
-        }
-      }
-    });
-    return () => { active = false; };
-  }, [sourceLanguage]);
-
-  useEffect(() => {
-    if (!translateHintVisible) return;
-    const fadeTimeout = window.setTimeout(() => setTranslateHintFaded(true), 2000);
-    const hideTimeout = window.setTimeout(() => setTranslateHintVisible(false), 2500);
-    return () => {
-      window.clearTimeout(fadeTimeout);
-      window.clearTimeout(hideTimeout);
-    };
-  }, [translateHintVisible]);
 
   useEffect(() => {
     if (keyboardLayoutWarningSequence === 0) return;
@@ -405,6 +402,8 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         phraseCorrectCountRef.current = 0;
         phraseMistakeCountRef.current = 0;
         phraseStartedAtRef.current = Date.now();
+        setCourseLiveCorrect(0);
+        setCourseLiveMistakes(0);
         courseLastRecordedIndexRef.current = null;
         courseMix.onPositionChange(index);
         setPhraseInstanceId(requestId);
@@ -431,8 +430,6 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
           if (collection?.items.length) {
             const itemIds = new Set(collection.items.map((item) => item.id));
             const completedItemIds = progress.completedItemIds.filter((id) => itemIds.has(id));
-            setOnboardingCompletedCount(Math.min(5, completedItemIds.length));
-            setOnboardingProgressLoaded(true);
             if (completedItemIds.length !== progress.completedItemIds.length) {
               writeOnboardingProgress(sourceLanguage, { completedItemIds, isCompleted: false });
             }
@@ -561,6 +558,67 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     }
   }, [courseMix, favoriteMedia, favoriteCollections, firstLetters, firstLettersHintSeen, sourceLanguage, userId]);
 
+  const startNextMixRound = useCallback((completedRound: number, showToast: boolean, excludedVideoId?: string) => {
+    const nextRound = completedRound + 1;
+    setMixRoundModal(null);
+    setMixRoundNumber(nextRound);
+    setMixRoundProgress(1);
+    setMixRoundWordsPassed(0);
+    setMixRoundMistakes(0);
+    mixRoundCompletedPhrasesRef.current = 0;
+    mixRoundWordsPassedRef.current = 0;
+    mixRoundMistakesRef.current = 0;
+    setMixRoundToast(showToast ? { completedRound, nextRound } : null);
+    void loadNextPhrase(excludedVideoId);
+  }, [loadNextPhrase]);
+
+  const completeMixPhrase = useCallback((excludedVideoId?: string) => {
+    mixRoundCompletedPhrasesRef.current += 1;
+    setMixRoundProgress(Math.min(mixRoundCompletedPhrasesRef.current + 1, 5));
+
+    if (mixRoundCompletedPhrasesRef.current < 5) {
+      void loadNextPhrase(excludedVideoId);
+      return;
+    }
+
+    setMixRoundProgress(5);
+    const accuracy = calculateGameAccuracy(
+      mixRoundWordsPassedRef.current,
+      mixRoundMistakesRef.current,
+    );
+    const shouldShowModal = pauseMixRounds;
+
+    if (shouldShowModal) {
+      playerRef.current?.pause();
+      setMixRoundModal({
+        roundNumber: mixRoundNumber,
+        accuracy,
+        wordsPassed: mixRoundWordsPassedRef.current,
+      });
+      return;
+    }
+
+    startNextMixRound(mixRoundNumber, !pauseMixRounds, excludedVideoId);
+  }, [loadNextPhrase, mixRoundNumber, pauseMixRounds, startNextMixRound]);
+
+  const continueMixRound = useCallback(() => {
+    if (!mixRoundModal) return;
+    startNextMixRound(mixRoundModal.roundNumber, !pauseMixRounds, phrase?.youtubeId);
+  }, [mixRoundModal, pauseMixRounds, phrase?.youtubeId, startNextMixRound]);
+
+  const handleHideMixRoundModalsChange = useCallback((hide: boolean) => {
+    try {
+      if (hide) localStorage.setItem(HIDE_MIX_ROUND_MODALS_KEY, "true");
+      else localStorage.removeItem(HIDE_MIX_ROUND_MODALS_KEY);
+      setHideMixRoundModals(hide);
+    } catch (reason) {
+      console.error("[phrase-mix] Could not save the round modal preference.", {
+        code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+      });
+      setError("round-settings-save");
+    }
+  }, []);
+
   useEffect(() => {
     if (courseMix) {
       if (!favoritesPreferenceLoaded) return;
@@ -609,12 +667,11 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       !completedPhrase.onboardingItemCount
     ) return true;
     try {
-      const progress = saveOnboardingPhrase(
+      saveOnboardingPhrase(
         completedPhrase.onboardingLanguage,
         completedPhrase.collectionItemId,
         completedPhrase.onboardingItemCount,
       );
-      setOnboardingCompletedCount(Math.min(5, progress.completedItemIds.length));
       return true;
     } catch (saveError) {
       console.error("[phrase-mix] Could not save onboarding progress.", {
@@ -626,23 +683,31 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   }, []);
 
   function skipPhrase() {
+    if (mixRoundModal) return;
     resetCurrentStreak();
     if (courseMix && phrase) {
       recordCoursePhrase(true);
       advanceCoursePhrase();
       return;
     }
+    if (!phrase) {
+      void loadNextPhrase();
+      return;
+    }
     if (!markOnboardingPhrase(phrase)) return;
-    void loadNextPhrase(phrase?.youtubeId);
+    completeMixPhrase(phrase.youtubeId);
   }
 
   const recordCoursePhrase = useCallback((skipped: boolean) => {
     if (!courseMix || !phrase || courseLastRecordedIndexRef.current === courseIndexRef.current) return;
     const correct = phraseCorrectCountRef.current;
-    const attempts = correct + phraseMistakeCountRef.current;
+    const mistakes = skipped
+      ? phraseMistakeCountRef.current + 1
+      : phraseMistakeCountRef.current;
+    const attempts = correct + mistakes;
     const result: CourseMixPhraseResult = {
       phraseId: phrase.collectionItemId ?? phrase.songId,
-      accuracy: skipped || attempts === 0 ? 0 : Math.round(correct / attempts * 100),
+      accuracy: calculateGameAccuracy(correct, mistakes),
       skipped,
       correct,
       attempts,
@@ -666,7 +731,6 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
 
     const mistakeCount = consecutiveMistakes + 1;
     setConsecutiveMistakes(mistakeCount);
-    phraseMistakeCountRef.current += 1;
     if (mistakeCount === 1) {
       void showLineTranslation();
     } else if (mistakeCount === 2 && !phrase?.activeRecall) {
@@ -674,6 +738,12 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     }
     if (mistakeCount < 2) return;
 
+    phraseMistakeCountRef.current += 1;
+    if (courseMix) setCourseLiveMistakes((current) => current + 1);
+    if (!courseMix) {
+      mixRoundMistakesRef.current += 1;
+      setMixRoundMistakes(mixRoundMistakesRef.current);
+    }
     setConsecutiveMistakes(0);
     const filledIds = [...round.filledIds, nextBlank.id];
     setRound({
@@ -714,13 +784,13 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       playerRef.current?.playTimedRange(phrase.start, phrase.start + phrase.duration, () => {
         setRewardReady(true);
         if (courseMix) advanceCoursePhrase();
-        else void loadNextPhrase(phrase.youtubeId);
+        else completeMixPhrase(phrase.youtubeId);
       });
       return;
     }
     if (courseMix) advanceCoursePhrase();
-    else void loadNextPhrase(phrase.youtubeId);
-  }, [advanceCoursePhrase, courseMix, loadNextPhrase, markOnboardingPhrase, phrase, recordCoursePhrase]);
+    else completeMixPhrase(phrase.youtubeId);
+  }, [advanceCoursePhrase, completeMixPhrase, courseMix, markOnboardingPhrase, phrase, recordCoursePhrase]);
 
   const handleTimeUpdate = useCallback((seconds: number) => {
     if (
@@ -778,21 +848,6 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     void showLineTranslation();
   }, [showLineTranslation, translationExpanded]);
 
-  function revealTranslateHint() {
-    if (courseMix || userId || !phrase?.onboardingLanguage || translateHintSeen) return;
-    setTranslateHintSeen(true);
-    setTranslateHintVisible(true);
-    setTranslateHintFaded(false);
-    try {
-      localStorage.setItem(TRANSLATE_HINT_KEY, "true");
-    } catch (reason) {
-      console.error("[phrase-mix] Could not save the translation hint state.", {
-        code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
-      });
-      setError("onboarding-save");
-    }
-  }
-
   const markFirstLettersHintSeen = useCallback(() => {
     if (firstLettersHintSeen) return;
     setFirstLettersHintSeen(true);
@@ -822,10 +877,14 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   }
 
   function registerCorrectAnswer(bankItemId?: string) {
-    if (!nextBlank || !round || loadingPhrase) return;
+    if (!nextBlank || !round || loadingPhrase || mixRoundModal) return;
     setConsecutiveMistakes(0);
     phraseCorrectCountRef.current += 1;
-    if (phraseCorrectCountRef.current >= 2) revealTranslateHint();
+    if (courseMix) setCourseLiveCorrect((current) => current + 1);
+    if (!courseMix) {
+      mixRoundWordsPassedRef.current += 1;
+      setMixRoundWordsPassed(mixRoundWordsPassedRef.current);
+    }
     incrementWordsToday();
     activityWordsCoveredRef.current += 1;
     activitySavedRef.current = false;
@@ -858,7 +917,6 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
 
   function handleLetter(letter: string) {
     if (!nextBlank || !round || loadingPhrase || (phrase?.activeRecall && !playerReady)) return;
-    if (showRewardBanner) dismissRewardBanner();
     setHasEnteredFirstLetter(true);
     const normalizedLetter = letter.normalize("NFC");
     if (isKeyboardLayoutMismatch(normalizedLetter, sourceLanguage)) {
@@ -875,7 +933,6 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
 
   function handlePickWord(item: { id: string; text: string; used: boolean }) {
     if (!nextBlank || !round || loadingPhrase || (phrase?.activeRecall && !playerReady) || item.used) return;
-    if (showRewardBanner) dismissRewardBanner();
     if (!userId && phrase?.onboardingLanguage && !wordBankHintSeen) {
       setWordBankHintSeen(true);
       try {
@@ -894,34 +951,13 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     registerCorrectAnswer(item.id);
   }
 
-  const dismissRewardBanner = useCallback(() => {
-    if (rewardBannerDismissed || rewardBannerClosing) return;
-    setRewardBannerClosing(true);
-    setRewardBannerDismissed(true);
-    if (rewardBannerCloseTimeoutRef.current !== null) {
-      window.clearTimeout(rewardBannerCloseTimeoutRef.current);
-    }
-    rewardBannerCloseTimeoutRef.current = window.setTimeout(() => {
-      setRewardBannerClosing(false);
-      rewardBannerCloseTimeoutRef.current = null;
-    }, 200);
-    try {
-      localStorage.setItem(`${REWARD_DISMISSED_KEY_PREFIX}${sourceLanguage}`, "true");
-    } catch (reason) {
-      console.error("[phrase-mix] Could not save the onboarding reward state.", {
-        code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
-      });
-      setError("onboarding-save");
-    }
-  }, [rewardBannerClosing, rewardBannerDismissed, sourceLanguage]);
-
   const letterHandlerRef = useRef(handleLetter);
   useEffect(() => {
     letterHandlerRef.current = handleLetter;
   });
 
   useEffect(() => {
-    if (loadingPhrase || !round || transcriptEditOpen) return;
+    if (loadingPhrase || !round || transcriptEditOpen || mixRoundModal) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
@@ -945,7 +981,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [loadingPhrase, nextBlank, phrase, playerReady, transcriptEditOpen, replayPhrase, round, toggleTranslation]);
+  }, [loadingPhrase, mixRoundModal, nextBlank, phrase, playerReady, transcriptEditOpen, replayPhrase, round, toggleTranslation]);
 
   useEffect(() => {
     if (shakeKey === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -981,9 +1017,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     nextLineIndex: phrase.nextLine ? phrase.lineIndex + 1 : undefined,
     nextLine: phrase.nextLine,
   } : undefined;
-  const showSignInPrompt = !courseMix && !authLoading && !userId &&
-    (!hasOnboarding || (onboardingProgressLoaded && onboardingProgressLanguage === sourceLanguage && onboardingCompletedCount === 5 && rewardBannerDismissed && !rewardBannerClosing));
-  const showTranslateHint = translateHintVisible && !translateHintFaded;
+  const showSignInPrompt = !courseMix && !authLoading && !userId && !hasOnboarding;
   const showInputFocusHint = phrase?.gameMode === "first-letter" &&
     !loadingPhrase && !isInputFocused && !hasEnteredFirstLetter;
   const showFirstLettersHint = firstLettersHintVisible &&
@@ -1001,33 +1035,85 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [markFirstLettersHintSeen, showFirstLettersHint]);
 
-  useEffect(() => {
-    if (!showRewardBanner) return;
-    function handlePointerDown(event: PointerEvent) {
-      const banner = rewardBannerRef.current;
-      if (banner && event.target instanceof Node && !banner.contains(event.target)) {
-        dismissRewardBanner();
-      }
-    }
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, [dismissRewardBanner, showRewardBanner]);
-
   useEffect(() => () => {
     if (firstLettersHintCloseTimeoutRef.current !== null) {
       window.clearTimeout(firstLettersHintCloseTimeoutRef.current);
-    }
-    if (rewardBannerCloseTimeoutRef.current !== null) {
-      window.clearTimeout(rewardBannerCloseTimeoutRef.current);
     }
   }, []);
 
   return (
     <section className={`space-y-3 ${courseMix ? "mx-auto w-full lg:w-[65%]" : ""}`} aria-busy={loadingPhrase}>
       <header className="space-y-1">
-        <h1 className="text-left text-xl font-bold tracking-tight sm:text-2xl">{courseMix?.title ?? t("game.phraseMix.title")}</h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-left text-xl font-bold tracking-tight sm:text-2xl">{courseMix?.title ?? t("game.phraseMix.title")}</h1>
+          {!courseMix && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 shrink-0 gap-1.5 px-2.5"
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen((open) => !open)}
+            >
+              <Settings2 className="size-4" aria-hidden="true" />
+              <span>{t("catalog.filters")}{(favoriteMedia || favoriteCollections) ? ` • ${Number(favoriteMedia) + Number(favoriteCollections)}` : ""}</span>
+            </Button>
+          )}
+        </div>
         <p className="hidden text-left text-sm leading-relaxed text-muted-foreground sm:block">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
       </header>
+      {!courseMix && (
+        <div className={`grid overflow-hidden transition-[grid-template-rows,opacity] duration-300 ${filtersOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+          <div className="min-h-0">
+            <div className="flex flex-col gap-2 rounded-xl border bg-card p-3 text-sm sm:flex-row sm:items-center sm:gap-4">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={favoriteMedia && Boolean(userId)}
+                  onChange={(event) => setFavoriteMedia(event.target.checked)}
+                  disabled={authLoading || !userId || !favoritesPreferenceLoaded || loadingPhrase}
+                  className="size-4 accent-primary"
+                />
+                <span>❤️ {t("game.phraseMix.favoriteMedia")}</span>
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={favoriteCollections && Boolean(userId)}
+                  onChange={(event) => setFavoriteCollections(event.target.checked)}
+                  disabled={authLoading || !userId || !favoritesPreferenceLoaded || loadingPhrase}
+                  className="size-4 accent-primary"
+                />
+                <span>❤️ {t("game.phraseMix.favoriteCollections")}</span>
+              </label>
+              <label className="flex items-center gap-2 sm:ml-auto">
+                <input
+                  type="checkbox"
+                  checked={pauseMixRounds}
+                  onChange={(event) => {
+                    const enabled = event.target.checked;
+                    setPauseMixRounds(enabled);
+                    try {
+                      localStorage.setItem(PAUSE_MIX_ROUNDS_KEY, enabled ? "true" : "false");
+                    } catch (reason) {
+                      console.error("[phrase-mix] Could not save the round pause preference.", {
+                        code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+                      });
+                    }
+                  }}
+                  className="size-4 accent-primary"
+                />
+                <span>{pauseMixRounds ? t("game.phraseMix.round.pauseEveryFive") : t("game.phraseMix.round.noStops")}</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      )}
+      {!courseMix && mixRoundToast && (
+        <p role="status" aria-live="polite" className="fixed bottom-4 left-1/2 z-40 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-lg border border-primary/30 bg-card px-4 py-3 text-center text-sm text-foreground shadow-lg">
+          {t("game.phraseMix.round.toast", { roundNumber: mixRoundToast.completedRound, nextRound: mixRoundToast.nextRound })}
+        </p>
+      )}
       {!courseMix && <div className="flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100" aria-live="polite">
         {phrase ? <>
           <div className="flex min-w-0 items-center gap-2">
@@ -1086,119 +1172,47 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       <TrainingStatsBar />
 
       {courseMix && (
-        <div className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-2 py-1.5 text-neutral-100">
-          <Button
-            className="h-8 shrink-0 px-2 sm:px-3"
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!playerReady || loadingPhrase || (Boolean(phrase?.activeRecall) && !rewardReady)}
-            onClick={replayPhrase}
-            title={t("game.replay")}
-            aria-label={t("game.replay")}
-          >
-            <ArrowUpDown className="size-4 shrink-0" aria-hidden="true" />
-            <span className="hidden whitespace-nowrap sm:inline">{t("game.replay")}</span>
-          </Button>
-          <span className="whitespace-nowrap text-xs font-medium tabular-nums">
-            {t("courses.mixRoundProgress", { round: courseMix.round, total: courseMix.rounds })}
-          </span>
-          <div
-            className="h-2 overflow-hidden rounded-full bg-neutral-700"
-            role="progressbar"
-            aria-label={t("courses.progress", { percent: courseMix.progressPercent })}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={courseMix.progressPercent}
-          >
-            <div
-              className="h-full rounded-full bg-primary transition-[width]"
-              style={{ width: `${courseMix.progressPercent}%` }}
-            />
-          </div>
-          <span className="min-w-10 text-right text-xs font-semibold tabular-nums">{courseMix.progressPercent}%</span>
-          <Button
-            className="size-8 min-w-8 p-0"
-            type="button"
-            size="sm"
-            variant="ghost"
-            title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")}
-            aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")}
-            aria-expanded={translationExpanded}
-            disabled={!phrase || Boolean(phrase?.activeRecall)}
-            onClick={() => void toggleTranslation()}
-          >
-            {lineTranslationStatus === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
-          </Button>
-        </div>
+        <PlayerControlBar
+          replayDisabled={!playerReady || loadingPhrase || (Boolean(phrase?.activeRecall) && !rewardReady)}
+          replayLocked={Boolean(phrase?.activeRecall)}
+          onReplay={replayPhrase}
+          accuracy={courseMixAccuracy}
+          progressPercent={courseMix.progressPercent}
+          progressLabel={t("courses.mixRoundProgress", { round: courseMix.round, total: courseMix.rounds })}
+          progressAriaLabel={t("courses.progress", { percent: courseMix.progressPercent })}
+          mistakeCount={consecutiveMistakes}
+          translationLoading={lineTranslationStatus === "loading"}
+          translationExpanded={translationExpanded}
+          translationDisabled={!phrase || Boolean(phrase?.activeRecall)}
+          onTranslation={() => void toggleTranslation()}
+        />
+      )}
+      {!courseMix && (
+        <PlayerControlBar
+          replayDisabled={!playerReady || loadingPhrase || Boolean(mixRoundModal)}
+          replayLocked={Boolean(phrase?.activeRecall)}
+          onReplay={replayPhrase}
+          accuracy={mixRoundAccuracy}
+          progressPercent={mixRoundProgress * 20}
+          progressLabel={t("game.phraseMix.round.phraseInRound", { phrase: mixRoundProgress })}
+          progressAriaLabel={t("game.phraseMix.round.progress", { roundNumber: mixRoundNumber, progress: mixRoundProgress })}
+          mistakeCount={consecutiveMistakes}
+          translationLoading={lineTranslationStatus === "loading"}
+          translationExpanded={translationExpanded}
+          translationDisabled={!phrase || Boolean(phrase?.activeRecall)}
+          onTranslation={() => void toggleTranslation()}
+        />
       )}
 
       <div className="flex w-full flex-col gap-1.5 sm:flex-row sm:items-center">
         {!courseMix && (
-          <div className="flex w-full items-center justify-between gap-1.5 sm:w-auto sm:justify-start">
-            <Button className="w-auto shrink-0 whitespace-nowrap px-2" type="button" variant="outline" size="sm" disabled={loadingPhrase} onClick={skipPhrase}>
-              {phrase ? <SkipForward className="size-4 shrink-0" /> : <Shuffle className="size-4 shrink-0" />}{t(phrase ? "game.phraseMix.skip" : "game.phraseMix.start")}
+          !phrase && (
+            <Button className="w-auto shrink-0 whitespace-nowrap px-2" type="button" variant="outline" size="sm" disabled={loadingPhrase || Boolean(mixRoundModal)} onClick={skipPhrase}>
+              <Shuffle className="size-4 shrink-0" />{t("game.phraseMix.start")}
             </Button>
-            {phrase && (!phrase.activeRecall || rewardReady) && <Button className="w-auto shrink-0 whitespace-nowrap px-2" type="button" variant="outline" size="sm" disabled={!playerReady || loadingPhrase} onClick={replayPhrase}>
-              <ArrowUpDown className="size-4 shrink-0" />{t("game.replay")}
-            </Button>}
-            {!phrase?.activeRecall && <div className="relative ml-auto sm:hidden">
-              {showTranslateHint && <span role="status" className={`absolute bottom-full right-0 z-20 mb-2 w-max max-w-[min(18rem,calc(100vw-2rem))] rounded-lg border border-primary/30 bg-card px-3 py-2 text-xs text-foreground shadow-lg transition-opacity duration-500 ${translateHintFaded ? "opacity-0" : "opacity-100"}`}>{t("game.phraseMix.translateHint")}</span>}
-              <Button className="size-8 min-w-8 shrink-0 p-0 text-muted-foreground hover:text-foreground" type="button" size="sm" variant="ghost" title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={translationExpanded} disabled={!phrase} onClick={() => void toggleTranslation()}>
-                {lineTranslationStatus === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
-              </Button>
-            </div>}
-          </div>
+          )
         )}
-        <div className="flex w-full min-w-0 items-center justify-between gap-1 sm:flex-1 sm:justify-center sm:gap-1.5">
-          {!courseMix && (
-            <label className={`flex items-center gap-1 whitespace-nowrap text-xs ${phrase?.activeRecall ? "cursor-not-allowed opacity-50" : ""}`} title={phrase?.activeRecall ? t("game.mode.firstLetter.activeRecallDisabled") : t("game.phraseMix.firstLettersDescription")}>
-              <input type="checkbox" checked={!phrase?.activeRecall && firstLetters} disabled={Boolean(phrase?.activeRecall) || !favoritesPreferenceLoaded} onChange={(event) => {
-                const enabled = event.target.checked;
-                const gameMode = enabled ? "first-letter" : "fill-blanks";
-                if (!enabled && firstLettersHintVisible) markFirstLettersHintSeen();
-                setIsInputFocused(false);
-                setHasEnteredFirstLetter(false);
-                firstLettersPreferenceRef.current = enabled;
-                setFirstLetters(enabled);
-                if (phrase) {
-                  setPhrase({ ...phrase, gameMode });
-                  setRound(buildRound(
-                    0,
-                    phrase.text,
-                    { mode: gameMode, difficulty: "hard" },
-                    buildWordPool([phrase.text]),
-                    { disableDistractors: Boolean(phrase.activeRecall) },
-                  ));
-                }
-              }} className="size-4 accent-primary" />
-              {t("game.phraseMix.firstLetters")}
-            </label>
-          )}
-          {!courseMix && <label className="flex items-center gap-1 whitespace-nowrap text-xs">
-            <input type="checkbox" checked={favoriteMedia && Boolean(userId)} onChange={(event) => setFavoriteMedia(event.target.checked)} disabled={authLoading || !userId || !favoritesPreferenceLoaded || loadingPhrase} className="size-4 accent-primary" />
-            <span className="flex items-center gap-0.5" title={t("game.phraseMix.favoriteMediaDescription")}><span className="text-base leading-none text-rose-500" aria-hidden="true">♥</span>{t("game.phraseMix.favoriteMedia")}</span>
-          </label>}
-          {!courseMix && <label className="flex items-center gap-1 whitespace-nowrap text-xs">
-            <input type="checkbox" checked={favoriteCollections && Boolean(userId)} onChange={(event) => setFavoriteCollections(event.target.checked)} disabled={authLoading || !userId || !favoritesPreferenceLoaded || loadingPhrase} className="size-4 accent-primary" />
-            <span className="flex items-center gap-0.5" title={t("game.phraseMix.favoriteCollectionsDescription")}><span className="text-base leading-none text-rose-500" aria-hidden="true">♥</span>{t("game.phraseMix.favoriteCollections")}</span>
-          </label>}
-        </div>
-        {!courseMix && !phrase?.activeRecall && <div className="relative hidden sm:block">
-          {showTranslateHint && <span role="status" className={`absolute bottom-full right-0 z-20 mb-2 w-max max-w-[min(18rem,calc(100vw-2rem))] rounded-lg border border-primary/30 bg-card px-3 py-2 text-xs text-foreground shadow-lg transition-opacity duration-500 ${translateHintFaded ? "opacity-0" : "opacity-100"}`}>{t("game.phraseMix.translateHint")}</span>}
-          <Button className="h-8 min-w-8 shrink-0 gap-1 px-2 text-muted-foreground hover:text-foreground" type="button" size="sm" variant="ghost" title={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={lineTranslationStatus === "loading" ? t("lyrics.translationLoading") : translationExpanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={translationExpanded} disabled={!phrase} onClick={() => void toggleTranslation()}>
-            <span>{t("game.phraseMix.translateLabel")}</span>
-            {lineTranslationStatus === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
-          </Button>
-        </div>}
       </div>
-      {showRewardBanner && (
-        <div ref={rewardBannerRef} className={`flex flex-wrap items-start gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 transition-opacity duration-200 ${rewardBannerClosing ? "opacity-0" : "opacity-100"}`} role="status" aria-live="polite">
-          <p className="basis-full text-sm font-medium leading-relaxed text-foreground sm:min-w-0 sm:flex-1">{t("game.phraseMix.rewardBanner")}</p>
-          <Link className={buttonVariants({ variant: "default", size: "sm", className: "shrink-0" })} href="/auth">{t("game.phraseMix.rewardSave")}</Link>
-          <Button className="size-8 min-w-8 shrink-0 p-0 text-muted-foreground" type="button" size="sm" variant="ghost" aria-label={t("game.phraseMix.rewardDismiss")} title={t("game.phraseMix.rewardDismiss")} onClick={dismissRewardBanner}>×</Button>
-        </div>
-      )}
       {showSignInPrompt && <p className="text-center text-sm font-medium text-slate-500 dark:text-slate-500">{t("game.phraseMix.signInFavorites")}</p>}
 
       {phrase?.activeRecall && (
@@ -1341,6 +1355,17 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       {(error === "save" || statsError) && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.saveError")}</p>}
       {error === "activity-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.activitySaveError")}</p>}
       {error === "onboarding-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.onboardingSaveError")}</p>}
+      {error === "round-settings-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.round.settingsSaveError")}</p>}
+      {!courseMix && mixRoundModal && (
+        <PhraseMixRoundModal
+          roundNumber={mixRoundModal.roundNumber}
+          accuracy={mixRoundModal.accuracy}
+          wordsPassed={mixRoundModal.wordsPassed}
+          hideModals={hideMixRoundModals}
+          onContinue={continueMixRound}
+          onHideModalsChange={handleHideMixRoundModalsChange}
+        />
+      )}
     </section>
   );
 }
