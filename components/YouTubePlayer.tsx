@@ -235,6 +235,8 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
           height: "100%",
           playerVars: {
             autoplay: autoPlay ? 1 : 0,
+            cc_load_policy: 0,
+            iv_load_policy: 3,
             rel: 0, // Do not show related videos from other channels.
             playsinline: 1, // Keep playback inline on iOS.
             origin: typeof window !== "undefined" ? window.location.origin : undefined,

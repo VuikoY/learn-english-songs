@@ -72,7 +72,7 @@ export default function PhraseMixRoundModal({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Button className="min-h-20 justify-start gap-3 whitespace-normal text-left" onClick={onContinue}>
               <Play className="size-5 shrink-0" aria-hidden="true" />
-              <span>{t("game.phraseMix.round.continue", { roundNumber: roundNumber + 1 })}</span>
+              <span>{t("game.phraseMix.round.continue")}</span>
             </Button>
             <Link href="/media" className={buttonVariants({ variant: "outline", className: "min-h-20 justify-start gap-3 whitespace-normal text-left" })}>
               <Globe className="size-5 shrink-0" aria-hidden="true" />
