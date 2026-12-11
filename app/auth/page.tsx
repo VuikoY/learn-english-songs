@@ -10,7 +10,6 @@ function AuthPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t } = useLanguage();
-  const nextPath = searchParams.get("next") === "/phrase-mix" ? "/phrase-mix" : "/";
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -32,7 +31,7 @@ function AuthPageContent() {
         });
         setMessage(t("auth.error.signin"));
       }
-      else router.replace(nextPath);
+      else router.replace("/");
     } catch {
       console.error("[auth.signin] Password sign-in request failed", {
         category: "request_error", name: "RequestError",
@@ -65,7 +64,7 @@ function AuthPageContent() {
         setMessage(t(messageKey));
       } else if (!result.confirmationRequired) {
         await client.auth.getSession();
-        router.replace(nextPath);
+        router.replace("/");
       } else {
         setMessage(t("auth.signup.sent"));
       }
@@ -85,7 +84,7 @@ function AuthPageContent() {
       const { error } = await client.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${location.origin}/auth/callback${nextPath === "/" ? "" : `?next=${encodeURIComponent(nextPath)}`}`,
+          redirectTo: `${location.origin}/auth/callback`,
         },
       });
       if (error) {

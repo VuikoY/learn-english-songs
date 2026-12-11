@@ -93,7 +93,7 @@ export default function PhraseMixRoundModal({
           <div className="space-y-4">
             <p className="text-sm leading-relaxed text-muted-foreground">{t("game.phraseMix.round.guestDescription")}</p>
             <div className="grid gap-2 sm:grid-cols-2">
-              <Link href="/auth?next=%2Fphrase-mix" className={buttonVariants()}>
+              <Link href="/auth" className={buttonVariants()}>
                 {t("game.phraseMix.round.signInGoogle")}
               </Link>
               <Button variant="outline" onClick={onContinue}>

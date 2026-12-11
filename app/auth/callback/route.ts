@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   const type = url.searchParams.get("type");
   const providerError = url.searchParams.get("error");
   const next = url.searchParams.get("next");
-  const safeNext = next?.startsWith("/") && !next.startsWith("//") ? next : "/";
+  const safeNext = next === "/phrase-mix" ? "/" : next?.startsWith("/") && !next.startsWith("//") ? next : "/";
   let authenticated = false;
   let failure = false;
   try {
