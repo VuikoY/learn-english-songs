@@ -133,10 +133,12 @@ function AuthPageContent() {
     <button type="button" className="mt-3 block text-sm underline" disabled={busy} onClick={() => { setMode((current) => current === "signin" ? "signup" : "signin"); setMessage(""); }}>
       {t(mode === "signin" ? "auth.toggle.signup" : "auth.toggle.signin")}
     </button>
-    {mode === "signin" && <button type="button" className="mt-3 text-sm underline" disabled={busy} onClick={() => void sendPasswordReset()}>{t("auth.reset")}</button>}
+    <div className="mt-3 flex flex-wrap items-center gap-3">
+      {mode === "signin" && <button type="button" className="text-sm underline" disabled={busy} onClick={() => void sendPasswordReset()}>{t("auth.reset")}</button>}
+      <Link href="/" className="text-sm underline">{t("auth.home")}</Link>
+    </div>
     {(message || (searchParams.get("callbackError") === "1" ? t("auth.error.callback") : "")) &&
       <p className="mt-4 text-sm" role="status">{message || t("auth.error.callback")}</p>}
-    <Link href="/" className="mt-6 inline-block text-sm underline">{t("auth.home")}</Link>
   </main>;
 }
 
