@@ -28,7 +28,7 @@ The browser uses only the Supabase public anon/publishable key. Never put a `ser
 
 Signed-in users can open `/achievements` from the profile menu. The page has Monobank-style medal cards for 16 progressive and secret achievements, filters, exact progress counters, unlock dates, and a total unlocked-progress bar. Existing user progress is evaluated retroactively after the achievement migration; new badge unlocks during training show a clickable toast linking back to `/achievements`. Guests cannot open this page and are redirected to sign-in or registration.
 
-Course progress is calculated from normalized unique course phrases: each collection pass and each completed or in-progress Course Mix round contributes an equal share of the phrase total. The course and Course Mix review pages use the same formula. The active Course Mix round position and deck state are saved in the user's Supabase course progress so the session can resume on another device; localStorage remains a fast fallback.
+Course progress is calculated from normalized unique course phrases: each collection pass and each completed or in-progress Course Mix round contributes an equal share of the phrase total. Course catalog and course pages show this overall course progress; during Course Mix, the training progress bar shows correctly answered words in the active review round. The active Course Mix round position and deck state are saved in the user's Supabase course progress so the session can resume on another device; localStorage remains a fast fallback.
 
 ## Deploy to Vercel
 

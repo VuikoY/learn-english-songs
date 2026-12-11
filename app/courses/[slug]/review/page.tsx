@@ -11,7 +11,6 @@ import PhraseMixGame, {
 import { Button } from "@/components/ui/button";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { calculateCourseProgress } from "@/lib/courses/courseProgress";
 import { calculateGameAccuracy } from "@/lib/game/accuracy";
 
 type CourseReview = {
@@ -404,19 +403,11 @@ export default function CourseReviewPage() {
     : null;
   const accuracyDisplay = summary?.accuracy ?? 0;
   const speedDisplay = new Intl.NumberFormat(uiLanguage, { maximumFractionDigits: 1 }).format(summary?.rate ?? 0);
-  const courseProgressPercent = calculateCourseProgress({
-    phraseCount: course.phraseCount,
-    completedPhraseCount: course.completedPhraseCount,
-    requiredReviewRounds: course.requiredReviewRounds,
-    completedReviewRounds: completed,
-    currentReviewPhrase: summary ? 0 : position,
-  });
   const mixConfig: CourseMixConfig = {
     slug: course.slug,
     title: course.title,
     round: roundIndex + 1,
     rounds: course.requiredReviewRounds,
-    progressPercent: courseProgressPercent,
     phrases: deck,
     position,
     initialResults: roundResults,

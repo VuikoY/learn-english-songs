@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, LockKeyhole, Settings2, Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
@@ -12,7 +12,7 @@ import TrainingStatsBar from "@/components/game/TrainingStatsBar";
 import TranslatableWord from "@/components/game/TranslatableWord";
 import WordBank from "@/components/game/WordBank";
 import LearningModeControls from "@/components/LearningModeControls";
-import { buildRound, buildWordPool, firstLetterOf, normalizeLetter, sameWord } from "@/lib/game/buildRound";
+import { buildRound, buildWordPool, countHideableWords, firstLetterOf, normalizeLetter, sameWord } from "@/lib/game/buildRound";
 import { AUDIO_END_BUFFER_SECONDS } from "@/lib/lyricTiming";
 import { queueLearningActivitySave } from "@/lib/learningActivity";
 import { requestTranslation } from "@/lib/translation";
@@ -83,7 +83,6 @@ export type CourseMixConfig = {
   title: string;
   round: number;
   rounds: number;
-  progressPercent: number;
   phrases: CourseMixPhrase[];
   position: number;
   initialResults: CourseMixPhraseResult[];
@@ -222,6 +221,19 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         courseMix.initialResults.reduce((sum, result) => sum + result.correct, 0) + courseLiveCorrect,
         courseMix.initialResults.reduce((sum, result) => sum + (result.attempts - result.correct), 0) + courseLiveMistakes,
       )
+    : 0;
+  const courseMixTotalWords = useMemo(
+    () => courseMix?.phrases.reduce((total, item) => total + countHideableWords(item.lineText), 0) ?? 0,
+    [courseMix?.phrases],
+  );
+  const courseMixCompletedWords = courseMix
+    ? Math.min(
+        courseMixTotalWords,
+        courseMix.initialResults.reduce((total, result) => total + result.correct, 0) + courseLiveCorrect,
+      )
+    : 0;
+  const courseMixProgressPercent = courseMixTotalWords > 0
+    ? courseMixCompletedWords / courseMixTotalWords * 100
     : 0;
 
   useEffect(() => {
@@ -740,6 +752,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     };
     courseLastRecordedIndexRef.current = courseIndexRef.current;
     courseResultsRef.current.push(result);
+    setCourseLiveCorrect(0);
     courseMix.onPhraseComplete(result, courseIndexRef.current);
   }, [courseMix, phrase]);
 
@@ -1209,9 +1222,9 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
           replayLocked={Boolean(phrase?.activeRecall)}
           onReplay={replayPhrase}
           accuracy={courseMixAccuracy}
-          progressPercent={courseMix.progressPercent}
-          progressLabel={t("courses.mixRoundProgress", { round: courseMix.round, total: courseMix.rounds })}
-          progressAriaLabel={t("courses.progress", { percent: courseMix.progressPercent })}
+          progressPercent={courseMixProgressPercent}
+          progressLabel={`${courseMixCompletedWords}/${courseMixTotalWords} ${t("game.words").toLowerCase()}`}
+          progressAriaLabel={t("game.wordProgress")}
           mistakeCount={consecutiveMistakes}
           translationLoading={lineTranslationStatus === "loading"}
           translationExpanded={translationExpanded}
