@@ -746,6 +746,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
         accuracy={accuracy}
         progressPercent={progressPercent}
         progressLabel={`${completedWords}/${totalHiddenWords} ${t("game.words").toLowerCase()}`}
+        compactProgressLabel={`${completedWords}/${totalHiddenWords}`}
         progressAriaLabel={t("game.wordProgress")}
         mistakeCount={consecutiveMistakes}
         translationLoading={lineTranslationStates[currentTranslationKey] === "loading"}

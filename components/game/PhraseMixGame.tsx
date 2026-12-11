@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, LockKeyhole, Settings2, Shuffle } from "lucide-react";
+import { Loader2, LockKeyhole, SlidersHorizontal, Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
 import { useAuthState } from "@/context/AuthContext";
@@ -102,6 +102,7 @@ const FIRST_LETTERS_HINT_KEY = "hint_first_letters_seen";
 const WORD_BANK_HINT_KEY = "hint_word_bank_seen";
 const HIDE_MIX_ROUND_MODALS_KEY = "hideMixRoundModals";
 const PAUSE_MIX_ROUNDS_KEY = "lingo-clips:phrase-mix-pause-rounds:v1";
+const HIDE_STATS_KEY = "lingo-clips:phrase-mix-hide-stats:v1";
 
 type OnboardingDeck = {
   key: string;
@@ -154,6 +155,8 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [courseLiveMistakes, setCourseLiveMistakes] = useState(0);
   const [hideMixRoundModals, setHideMixRoundModals] = useState(false);
   const [pauseMixRounds, setPauseMixRounds] = useState(true);
+  const [hideStats, setHideStats] = useState(false);
+  const [hideStatsPreferenceLoaded, setHideStatsPreferenceLoaded] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [mixRoundModal, setMixRoundModal] = useState<{ roundNumber: number; accuracy: number; wordsPassed: number } | null>(null);
   const [mixRoundToast, setMixRoundToast] = useState<{ completedRound: number; nextRound: number } | null>(null);
@@ -266,6 +269,22 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         // Keep the default when browser storage is unavailable.
       }
       if (active) setFavoritesPreferenceLoaded(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      try {
+        const savedHideStats = localStorage.getItem(HIDE_STATS_KEY);
+        if (active) setHideStats(savedHideStats === "true");
+      } catch (reason) {
+        console.error("[phrase-mix] Could not read the stats visibility preference.", {
+          code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+        });
+      }
+      if (active) setHideStatsPreferenceLoaded(true);
     });
     return () => { active = false; };
   }, []);
@@ -1093,8 +1112,8 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
               aria-expanded={filtersOpen}
               onClick={() => setFiltersOpen((open) => !open)}
             >
-              <Settings2 className="size-4" aria-hidden="true" />
-              <span>{t("catalog.filters")}{(favoriteMedia || favoriteCollections) ? ` • ${Number(favoriteMedia) + Number(favoriteCollections)}` : ""}</span>
+              <SlidersHorizontal className="size-4" aria-hidden="true" />
+              <span>{t("game.phraseMix.settings")}</span>
             </Button>
           )}
         </div>
@@ -1123,6 +1142,26 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
                   className="size-4 accent-primary"
                 />
                 <span>❤️ {t("game.phraseMix.favoriteCollections")}</span>
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hideStats}
+                  disabled={!hideStatsPreferenceLoaded}
+                  onChange={(event) => {
+                    const enabled = event.target.checked;
+                    setHideStats(enabled);
+                    try {
+                      localStorage.setItem(HIDE_STATS_KEY, String(enabled));
+                    } catch (reason) {
+                      console.error("[phrase-mix] Could not save the stats visibility preference.", {
+                        code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+                      });
+                    }
+                  }}
+                  className="size-4 accent-primary"
+                />
+                <span>{t("game.phraseMix.hideStats")}</span>
               </label>
               <label className="flex items-center gap-2 sm:ml-auto">
                 <input
@@ -1214,7 +1253,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         )}
       </div>
 
-      <TrainingStatsBar />
+      {(courseMix || !hideStats) && <TrainingStatsBar />}
 
       {courseMix && (
         <PlayerControlBar
@@ -1224,6 +1263,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
           accuracy={courseMixAccuracy}
           progressPercent={courseMixProgressPercent}
           progressLabel={`${courseMixCompletedWords}/${courseMixTotalWords} ${t("game.words").toLowerCase()}`}
+          compactProgressLabel={`${courseMixCompletedWords}/${courseMixTotalWords}`}
           progressAriaLabel={t("game.wordProgress")}
           mistakeCount={consecutiveMistakes}
           translationLoading={lineTranslationStatus === "loading"}
@@ -1240,6 +1280,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
           accuracy={mixRoundAccuracy}
           progressPercent={mixRoundProgress * 20}
           progressLabel={t("game.phraseMix.round.phraseInRound", { phrase: mixRoundProgress })}
+          compactProgressLabel={`${mixRoundProgress}/5`}
           progressAriaLabel={t("game.phraseMix.round.progress", { roundNumber: mixRoundNumber, progress: mixRoundProgress })}
           mistakeCount={consecutiveMistakes}
           translationLoading={lineTranslationStatus === "loading"}
