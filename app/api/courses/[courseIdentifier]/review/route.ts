@@ -44,9 +44,17 @@ export async function GET(_request: Request, { params }: Context) {
     return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
   }
   const collectionIds = [...new Set((lessons ?? []).map((lesson) => lesson.collection_id))];
+  const { data: collections, error: collectionsError } = collectionIds.length
+    ? await db.from("word_collections").select("id,user_id").in("id", collectionIds)
+    : { data: [], error: null };
+  if (collectionsError) {
+    console.error("[api/course-review] Could not load course collections", { code: collectionsError.code });
+    return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
+  }
+  const collectionOwnerIds = new Map((collections ?? []).map((collection) => [collection.id, collection.user_id]));
   const { data: itemRows, error: itemsError } = collectionIds.length
     ? await db.from("collection_items")
-      .select("id,song_id,video_id,video_title,line_text,start_time,end_time")
+      .select("id,collection_id,song_id,video_id,video_title,line_text,start_time,end_time")
       .in("collection_id", collectionIds)
       .order("created_at", { ascending: true })
     : { data: [], error: null };
@@ -79,6 +87,8 @@ export async function GET(_request: Request, { params }: Context) {
       startTime: Number(item.start_time),
       endTime: Number(item.end_time),
       songId: item.song_id ?? "",
+      collectionId: item.collection_id,
+      collectionOwner: false,
       authorId: null,
       sourceLineIndex: null,
       sourceLines: [],
@@ -87,6 +97,14 @@ export async function GET(_request: Request, { params }: Context) {
 
   const { data: { user } } = await db.auth.getUser();
   const account = user && !user.is_anonymous ? user : null;
+  if (account) {
+    for (const phrase of unique.values()) {
+      phrase.collectionOwner = Boolean(
+        phrase.collectionId &&
+        collectionOwnerIds.get(phrase.collectionId) === account.id,
+      );
+    }
+  }
   const [progressResult, completionResult, collectionProgressResult] = account && collectionIds.length
     ? await Promise.all([
       db.from("user_course_progress").select("completed_review_rounds,last_mix_completed_at,mix_position,mix_phrase_ids,mix_phrase_memory,mix_results,mix_started_at").eq("user_id", account.id).eq("course_id", course.id).maybeSingle(),
@@ -181,6 +199,8 @@ type CollectionPhrase = {
   startTime: number;
   endTime: number;
   songId: string;
+  collectionId: string;
+  collectionOwner: boolean;
   authorId: string | null;
   sourceLineIndex: null;
   sourceLines: [];

@@ -64,6 +64,8 @@ export type CourseMixPhrase = {
   startTime: number;
   endTime: number;
   songId: string;
+  collectionId?: string;
+  collectionOwner?: boolean;
 };
 
 export type CourseMixPhraseResult = {
@@ -386,7 +388,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         const item = courseMix.phrases[index];
         const nextPhrase: Phrase = {
           songId: item.songId,
-          canEdit: false,
+          canEdit: Boolean(item.collectionOwner),
           collectionItemId: item.id,
           youtubeId: item.youtubeId,
           text: item.lineText,
@@ -395,7 +397,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
           duration: Math.max(0, item.endTime - item.startTime),
           sourceType: "collection",
           sourceTitle: item.songTitle,
-          sourceSlug: "",
+          sourceSlug: item.collectionId ?? "",
           isPublic: null,
           isFavorite: false,
           gameMode: firstLetters ? "first-letter" : "fill-blanks",
