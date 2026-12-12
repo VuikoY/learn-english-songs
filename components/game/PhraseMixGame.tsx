@@ -22,6 +22,7 @@ import PhraseMixRoundModal from "@/components/game/PhraseMixRoundModal";
 import PlayerControlBar from "@/components/game/PlayerControlBar";
 import { calculateGameAccuracy } from "@/lib/game/accuracy";
 import { syncAchievementEvent } from "@/lib/achievements";
+import { trackAnalyticsEvent } from "@/lib/analytics";
 import {
   loadOnboardingCollection,
   ONBOARDING_COLLECTION_IDS,
@@ -103,6 +104,11 @@ const WORD_BANK_HINT_KEY = "hint_word_bank_seen";
 const HIDE_MIX_ROUND_MODALS_KEY = "hideMixRoundModals";
 const PAUSE_MIX_ROUNDS_KEY = "lingo-clips:phrase-mix-pause-rounds:v1";
 const HIDE_STATS_KEY = "lingo-clips:phrase-mix-hide-stats:v1";
+const SPRINT_TARGET_KEY = "lingo-clips:phrase-mix-sprint-target:v2";
+const SPRINT_RECORDS_KEY = "lingo-clips:phrase-mix-sprint-records:v2";
+const GUEST_SPRINT_MEDALS_KEY = "lingo-clips:phrase-mix-guest-sprint-medals:v2";
+
+type SprintTarget = 0 | 100 | 200 | 500 | 1000;
 
 type OnboardingDeck = {
   key: string;
@@ -158,6 +164,18 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [hideStats, setHideStats] = useState(false);
   const [hideStatsPreferenceLoaded, setHideStatsPreferenceLoaded] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [sprintTarget, setSprintTarget] = useState<SprintTarget>(0);
+  const [sprintWords, setSprintWords] = useState(0);
+  const [sprintElapsedSeconds, setSprintElapsedSeconds] = useState(0);
+  const [sprintRunning, setSprintRunning] = useState(false);
+  const [sprintResult, setSprintResult] = useState<{
+    targetWords: number;
+    durationSeconds: number;
+    accuracy: number;
+    pace: number;
+    isNewRecord: boolean;
+    medalIds: string[];
+  } | null>(null);
   const [mixRoundModal, setMixRoundModal] = useState<{ roundNumber: number; accuracy: number; wordsPassed: number } | null>(null);
   const [mixRoundToast, setMixRoundToast] = useState<{ completedRound: number; nextRound: number } | null>(null);
   const firstLettersPreferenceRef = useRef(false);
@@ -213,6 +231,10 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const mixRoundCompletedPhrasesRef = useRef(0);
   const mixRoundWordsPassedRef = useRef(0);
   const mixRoundMistakesRef = useRef(0);
+  const sprintWordsRef = useRef(0);
+  const sprintMistakesRef = useRef(0);
+  const sprintStartedAtRef = useRef(0);
+  const sprintCompletedRef = useRef(false);
   const onboardingDeckRef = useRef<OnboardingDeck | null>(null);
   const nextBlank = round?.tokens.find((token) => token.hidden && !round.filledIds.includes(token.id));
   const hasOnboarding = Boolean(ONBOARDING_COLLECTION_IDS[sourceLanguage]);
@@ -285,6 +307,28 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         });
       }
       if (active) setHideStatsPreferenceLoaded(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      try {
+        const savedTarget = Number(localStorage.getItem(SPRINT_TARGET_KEY) ?? 0);
+        if (active && ([100, 200, 500, 1000] as number[]).includes(savedTarget)) {
+          const target = savedTarget as SprintTarget;
+          setSprintTarget(target);
+          setSprintWords(0);
+          setSprintElapsedSeconds(0);
+          setSprintRunning(false);
+          sprintStartedAtRef.current = Date.now();
+        }
+      } catch (reason) {
+        console.error("[phrase-mix] Could not read sprint preference.", {
+          code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+        });
+      }
     });
     return () => { active = false; };
   }, []);
@@ -629,9 +673,9 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         nightOwl: hour >= 0 && hour < 4,
         earlyBird: hour >= 0 && hour < 8 && hour * 60 + new Date().getMinutes() < 450,
         weekendEnglish: day === 0 || day === 6,
-      }).then((unlocked) => {
-        if (unlocked.length > 0) {
-          window.dispatchEvent(new CustomEvent("achievement-unlocked", { detail: unlocked }));
+      }).then((result) => {
+        if (result.newlyUnlocked.length > 0) {
+          window.dispatchEvent(new CustomEvent("achievement-unlocked", { detail: result.newlyUnlocked }));
         }
       });
     }
@@ -674,6 +718,154 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       setError("round-settings-save");
     }
   }, []);
+
+  useEffect(() => {
+    if (!userId) return;
+    try {
+      const raw = localStorage.getItem(GUEST_SPRINT_MEDALS_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as {
+        targetWords?: 100 | 200 | 500 | 1000;
+        durationSeconds?: number;
+        accuracy?: number;
+      };
+      if (!saved.targetWords || typeof saved.durationSeconds !== "number" || typeof saved.accuracy !== "number") return;
+      void syncAchievementEvent({
+        firstSprint: true,
+        targetWords: saved.targetWords,
+        durationSeconds: saved.durationSeconds,
+        accuracy: saved.accuracy,
+      }).then((result) => {
+        localStorage.removeItem(GUEST_SPRINT_MEDALS_KEY);
+        if (result.newlyUnlocked.length > 0) {
+          window.dispatchEvent(new CustomEvent("achievement-unlocked", { detail: result.newlyUnlocked }));
+        }
+      });
+    } catch (reason) {
+      console.error("[phrase-mix] Could not transfer guest sprint record.", {
+        code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+      });
+    }
+  }, [userId]);
+
+  const completeSprintSession = useCallback(() => {
+    if (sprintTarget === 0 || sprintCompletedRef.current) return;
+    sprintCompletedRef.current = true;
+    playerRef.current?.pause();
+
+    const words = sprintWordsRef.current;
+    const mistakes = sprintMistakesRef.current;
+    const accuracy = calculateGameAccuracy(words, mistakes);
+    const durationSeconds = Math.max(0, Math.floor((Date.now() - sprintStartedAtRef.current) / 1000));
+    const elapsedMinutes = Math.max(durationSeconds / 60, 1 / 60);
+    const pace = Math.round(words / elapsedMinutes);
+    const medalIds: string[] = ["first_sprint"];
+    if (sprintTarget === 100 && durationSeconds < 360) medalIds.push("quick_start");
+    if (sprintTarget === 100 && durationSeconds < 240) medalIds.push("turbo_100");
+    if (sprintTarget === 200 && durationSeconds < 720) medalIds.push("lightning_200");
+    if (sprintTarget === 200 && durationSeconds < 480) medalIds.push("supersonic_200");
+    if (sprintTarget === 500 && durationSeconds < 1200) medalIds.push("iron_focus");
+    if (sprintTarget === 1000 && durationSeconds < 1800) medalIds.push("legend_1k");
+
+    let isNewRecord = false;
+    if (!userId) {
+      try {
+        const raw = JSON.parse(localStorage.getItem(SPRINT_RECORDS_KEY) ?? "{}") as Record<string, number>;
+        const previous = Number(raw[String(sprintTarget)] ?? 0);
+        isNewRecord = previous === 0 || durationSeconds < previous;
+        if (isNewRecord) {
+          localStorage.setItem(SPRINT_RECORDS_KEY, JSON.stringify({ ...raw, [String(sprintTarget)]: durationSeconds }));
+        }
+        localStorage.setItem(GUEST_SPRINT_MEDALS_KEY, JSON.stringify({
+          targetWords: sprintTarget,
+          durationSeconds,
+          accuracy,
+          medalIds,
+        }));
+      } catch (reason) {
+        console.error("[phrase-mix] Could not save sprint record.", {
+          code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+        });
+      }
+    }
+
+    setSprintResult({ targetWords: sprintTarget, durationSeconds, accuracy, pace, isNewRecord, medalIds });
+
+    if (userId) {
+      void syncAchievementEvent({
+        firstSprint: true,
+        targetWords: sprintTarget,
+        durationSeconds,
+        accuracy,
+      }).then((result) => {
+        if (result.isNewSprintRecord) {
+          setSprintResult((current) => current ? { ...current, isNewRecord: true } : current);
+        }
+        trackAnalyticsEvent("sprint_completed", {
+          target_words: sprintTarget,
+          duration_seconds: durationSeconds,
+          accuracy,
+          is_new_record: result.isNewSprintRecord,
+          is_guest: false,
+        });
+        if (result.newlyUnlocked.length > 0) {
+          window.dispatchEvent(new CustomEvent("achievement-unlocked", { detail: result.newlyUnlocked }));
+        }
+      });
+    } else {
+      trackAnalyticsEvent("sprint_completed", {
+        target_words: sprintTarget,
+        duration_seconds: durationSeconds,
+        accuracy,
+        is_new_record: isNewRecord,
+        is_guest: true,
+      });
+    }
+  }, [sprintTarget, userId]);
+
+  const startSprintSession = useCallback((target: SprintTarget) => {
+    setSprintTarget(target);
+    setSprintResult(null);
+    setSprintWords(0);
+    setSprintElapsedSeconds(0);
+    setSprintRunning(false);
+    sprintCompletedRef.current = false;
+    sprintWordsRef.current = 0;
+    sprintMistakesRef.current = 0;
+    sprintStartedAtRef.current = 0;
+
+    try {
+      if (target === 0) {
+        localStorage.removeItem(SPRINT_TARGET_KEY);
+      } else {
+        localStorage.setItem(SPRINT_TARGET_KEY, String(target));
+      }
+    } catch (reason) {
+      console.error("[phrase-mix] Could not save sprint preference.", {
+        code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+      });
+    }
+
+    if (target > 0) trackAnalyticsEvent("sprint_started", { target_words: target });
+  }, []);
+
+  const ensureSprintStarted = useCallback(() => {
+    if (sprintTarget === 0 || sprintCompletedRef.current || sprintRunning) return;
+    sprintStartedAtRef.current = Date.now();
+    setSprintRunning(true);
+  }, [sprintRunning, sprintTarget]);
+
+  const startSprintTimer = useCallback(() => {
+    ensureSprintStarted();
+  }, [ensureSprintStarted]);
+
+  useEffect(() => {
+    if (sprintTarget === 0 || !sprintRunning || sprintResult) return;
+    const timeoutId = window.setTimeout(() => {
+      setSprintElapsedSeconds(Math.floor((Date.now() - sprintStartedAtRef.current) / 1000));
+    }, 1000);
+    return () => window.clearTimeout(timeoutId);
+  }, [sprintElapsedSeconds, sprintResult, sprintRunning, sprintTarget]);
 
   useEffect(() => {
     if (courseMix) {
@@ -764,6 +956,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   }, [courseMix, loadNextPhrase]);
 
   function registerWrongAnswer() {
+    ensureSprintStarted();
     setShakeKey((value) => value + 1);
     resetCurrentStreak();
     if (!nextBlank || !round) return;
@@ -778,6 +971,9 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     if (mistakeCount < 2) return;
 
     phraseMistakeCountRef.current += 1;
+    if (sprintTarget > 0 && !sprintCompletedRef.current) {
+      sprintMistakesRef.current += 1;
+    }
     if (courseMix) setCourseLiveMistakes((current) => current + 1);
     if (!courseMix) {
       mixRoundMistakesRef.current += 1;
@@ -916,9 +1112,14 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   }
 
   function registerCorrectAnswer(bankItemId?: string) {
-    if (!nextBlank || !round || loadingPhrase || mixRoundModal) return;
+    if (!nextBlank || !round || loadingPhrase || mixRoundModal || sprintResult) return;
+    ensureSprintStarted();
     setConsecutiveMistakes(0);
     phraseCorrectCountRef.current += 1;
+    if (sprintTarget > 0 && !sprintCompletedRef.current) {
+      sprintWordsRef.current += 1;
+      setSprintWords(sprintWordsRef.current);
+    }
     if (courseMix) setCourseLiveCorrect((current) => current + 1);
     if (!courseMix) {
       mixRoundWordsPassedRef.current += 1;
@@ -951,6 +1152,10 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       filledIds,
       bank: bankItemId ? round.bank.map((item) => item.id === bankItemId ? { ...item, used: true } : item) : round.bank,
     });
+    if (sprintTarget > 0 && sprintWordsRef.current >= sprintTarget) {
+      completeSprintSession();
+      return;
+    }
     if (!round.tokens.some((token) => token.hidden && !filledIds.includes(token.id))) finishPhrase(true);
   }
 
@@ -1145,6 +1350,21 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
                 />
                 <span>{t("game.phraseMix.hideStats")}</span>
               </label>
+              <label className="flex items-center gap-2">
+                <span>{t("game.phraseMix.sprint.label")}</span>
+                <select
+                  value={sprintTarget}
+                  onChange={(event) => startSprintSession(Number(event.target.value) as SprintTarget)}
+                  className="h-9 rounded-md border border-input bg-background px-2"
+                  aria-label={t("game.phraseMix.sprint.label")}
+                >
+                  <option value={0}>{t("game.phraseMix.sprint.none")}</option>
+                  <option value={100}>{t("game.phraseMix.sprint.words100")}</option>
+                  <option value={200}>{t("game.phraseMix.sprint.words200")}</option>
+                  <option value={500}>{t("game.phraseMix.sprint.words500")}</option>
+                  <option value={1000}>{t("game.phraseMix.sprint.words1000")}</option>
+                </select>
+              </label>
               <label className="flex items-center gap-2 sm:ml-auto">
                 <input
                   type="checkbox"
@@ -1191,6 +1411,25 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
           <PhraseMixFavoriteButton key={`${phrase.sourceType}:${phrase.sourceType === "media" ? phrase.songId : phrase.sourceSlug}:${phrase.isFavorite}`} sourceType={phrase.sourceType} sourceId={phrase.sourceType === "media" ? phrase.songId : phrase.sourceSlug} initialFavorite={phrase.isFavorite} />
         </> : <span className="text-muted-foreground">&nbsp;</span>}
       </div>}
+      {!courseMix && sprintTarget > 0 && (
+        <div className="grid h-10 grid-cols-[auto_minmax(40px,1fr)_auto] items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-800 px-2.5 text-xs text-neutral-100 sm:text-sm" aria-live="polite">
+          <span className="shrink-0 font-semibold tabular-nums">🏃 {sprintWords} / {sprintTarget}</span>
+          <div className="h-1.5 overflow-hidden rounded-full bg-neutral-700" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(sprintWords / sprintTarget * 100))}>
+            <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-300" style={{ width: `${Math.min(100, sprintWords / sprintTarget * 100)}%` }} />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="shrink-0 font-semibold tabular-nums">⏱ {String(Math.floor(sprintElapsedSeconds / 60)).padStart(2, "0")}:{String(sprintElapsedSeconds % 60).padStart(2, "0")}</span>
+            {!sprintRunning && (
+              <button type="button" onClick={startSprintTimer} className="h-7 rounded-md border border-neutral-600 bg-neutral-700 px-2.5 text-xs font-semibold text-neutral-100 hover:bg-neutral-600 hover:text-white">
+                {t("game.phraseMix.sprint.start")}
+              </button>
+            )}
+            <button type="button" onClick={() => startSprintSession(0)} aria-label={t("game.phraseMix.sprint.exit")} title={t("game.phraseMix.sprint.exit")} className="flex size-7 items-center justify-center rounded-md text-neutral-300 hover:bg-neutral-700 hover:text-white">
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
       {courseMix && (
         <LearningModeControls
           hideRead
@@ -1420,6 +1659,68 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       {error === "activity-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.activitySaveError")}</p>}
       {error === "onboarding-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.onboardingSaveError")}</p>}
       {error === "round-settings-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.round.settingsSaveError")}</p>}
+      {sprintResult && sprintTarget > 0 && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="phrase-mix-sprint-result-title" className="w-full max-w-sm rounded-xl border bg-card p-5 shadow-xl">
+            <h2 id="phrase-mix-sprint-result-title" className="text-lg font-semibold">{t("game.phraseMix.sprint.resultsTitle")}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{t("game.phraseMix.sprint.distance", { words: sprintResult.targetWords })}</p>
+            {sprintResult.isNewRecord && (
+              <p className="mt-2 text-sm font-semibold text-amber-600">{t("game.phraseMix.sprint.newRecord")}</p>
+            )}
+            <dl className="mt-4 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+              <div className="rounded-lg border p-2">
+                <dt className="text-xs text-muted-foreground">{t("game.phraseMix.sprint.totalTime")}</dt>
+                <dd className="mt-1 font-semibold tabular-nums">{String(Math.floor(sprintResult.durationSeconds / 60)).padStart(2, "0")}:{String(sprintResult.durationSeconds % 60).padStart(2, "0")}</dd>
+              </div>
+              <div className="rounded-lg border p-2">
+                <dt className="text-xs text-muted-foreground">{t("game.phraseMix.round.accuracy")}</dt>
+                <dd className="mt-1 font-semibold tabular-nums">{sprintResult.accuracy}%</dd>
+              </div>
+              <div className="rounded-lg border p-2">
+                <dt className="text-xs text-muted-foreground">{t("game.phraseMix.sprint.averagePace")}</dt>
+                <dd className="mt-1 font-semibold tabular-nums">{sprintResult.pace}</dd>
+              </div>
+              <div className="rounded-lg border p-2">
+                <dt className="text-xs text-muted-foreground">{t("game.phraseMix.sprint.distanceLabel")}</dt>
+                <dd className="mt-1 font-semibold tabular-nums">{sprintResult.targetWords}</dd>
+              </div>
+            </dl>
+            {!userId && sprintResult.medalIds.length > 0 && (
+              <div className="mt-3 rounded-lg border border-amber-400/30 bg-amber-500/10 p-3 text-sm">
+                <p className="font-medium">{t("game.phraseMix.sprint.guestMedalsPreview")}</p>
+                <p className="mt-1 text-muted-foreground">{sprintResult.medalIds.join(", ")}</p>
+              </div>
+            )}
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              {!userId ? (
+                <>
+                  <Button type="button" onClick={() => { window.location.href = "/auth"; }}>
+                    {t("game.phraseMix.sprint.saveAndSignIn")}
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => {
+                    const target = sprintResult.targetWords as SprintTarget;
+                    startSprintSession(target);
+                    void loadNextPhrase(phrase?.youtubeId);
+                  }}>
+                    {t("game.phraseMix.sprint.playAgain")}
+                  </Button>
+                </>
+              ) : (
+                <Button type="button" onClick={() => {
+                  const target = sprintResult.targetWords as SprintTarget;
+                  startSprintSession(target);
+                  void loadNextPhrase(phrase?.youtubeId);
+                }}>
+                  {t("game.phraseMix.sprint.playAgain")}
+                </Button>
+              )}
+              <Button type="button" variant="outline" onClick={() => startSprintSession(0)}>
+                {t("game.phraseMix.sprint.exit")}
+              </Button>
+            </div>
+          </section>
+        </div>
+      )}
       {!courseMix && mixRoundModal && (
         <PhraseMixRoundModal
           roundNumber={mixRoundModal.roundNumber}

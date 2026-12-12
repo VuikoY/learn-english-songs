@@ -6,6 +6,7 @@ import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { TranslationKey } from "@/lib/i18n/dictionary";
+import { ACHIEVEMENT_TOTAL } from "@/lib/achievements";
 
 type AchievementFilter = "all" | "unlocked" | "locked" | "secret";
 type UnlockedRow = { achievement_id: string; newly_unlocked: boolean; unlocked_at: string };
@@ -27,6 +28,13 @@ const ACHIEVEMENTS = [
   { id: "night-owl", emoji: "🦉", secret: true, kind: "secret" },
   { id: "early-bird", emoji: "🌅", secret: true, kind: "secret" },
   { id: "weekend-english", emoji: "☕", secret: true, kind: "secret" },
+  { id: "first_sprint", emoji: "🏁", secret: false, threshold: 1, kind: "sprint" },
+  { id: "quick_start", emoji: "⚡", secret: false, threshold: 360, kind: "sprint100" },
+  { id: "turbo_100", emoji: "🚀", secret: false, threshold: 240, kind: "sprint100" },
+  { id: "lightning_200", emoji: "⚡", secret: false, threshold: 720, kind: "sprint200" },
+  { id: "supersonic_200", emoji: "🚀", secret: false, threshold: 480, kind: "sprint200" },
+  { id: "iron_focus", emoji: "🧲", secret: false, threshold: 1200, kind: "sprint500" },
+  { id: "legend_1k", emoji: "👑", secret: false, threshold: 1800, kind: "sprint1000" },
 ] as const;
 
 function nameKey(id: string): TranslationKey {
@@ -39,6 +47,10 @@ function nameKey(id: string): TranslationKey {
     "word-architect": "achievements.name.wordArchitect", sniper: "achievements.name.sniper",
     sapper: "achievements.name.sapper", "night-owl": "achievements.name.nightOwl",
     "early-bird": "achievements.name.earlyBird", "weekend-english": "achievements.name.weekendEnglish",
+    first_sprint: "achievements.name.firstSprint", quick_start: "achievements.name.quickStart",
+    turbo_100: "achievements.name.turbo100", lightning_200: "achievements.name.lightning200",
+    supersonic_200: "achievements.name.supersonic200", iron_focus: "achievements.name.ironFocus",
+    legend_1k: "achievements.name.legend1k",
   };
   return names[id];
 }
@@ -53,6 +65,10 @@ function descriptionKey(id: string): TranslationKey {
     "word-architect": "achievements.desc.wordArchitect", sniper: "achievements.desc.sniper",
     sapper: "achievements.desc.sapper", "night-owl": "achievements.desc.nightOwl",
     "early-bird": "achievements.desc.earlyBird", "weekend-english": "achievements.desc.weekendEnglish",
+    first_sprint: "achievements.desc.firstSprint", quick_start: "achievements.desc.quickStart",
+    turbo_100: "achievements.desc.turbo100", lightning_200: "achievements.desc.lightning200",
+    supersonic_200: "achievements.desc.supersonic200", iron_focus: "achievements.desc.ironFocus",
+    legend_1k: "achievements.desc.legend1k",
   };
   return names[id];
 }
@@ -75,7 +91,7 @@ export default function AchievementsPage() {
     const db = getSupabaseBrowserClient();
     if (!db) { setLoaded(true); return; }
     void (async () => {
-      const [sync, words, media, collections, courses, videos, daily, catalog] = await Promise.all([
+      const [sync, words, media, collections, courses, videos, daily, catalog, sprintRecords] = await Promise.all([
         db.rpc("sync_user_achievements", { p_event: {} }),
         db.rpc("get_learning_word_totals"),
         db.from("user_media_progress").select("media_id,is_completed").eq("user_id", userId),
@@ -84,6 +100,7 @@ export default function AchievementsPage() {
         db.from("songs").select("id").eq("created_by", userId),
         db.from("user_daily_stats").select("date,words_count").eq("user_id", userId),
         db.from("songs").select("id,content_type"),
+        db.from("user_phrase_mix_sprint_records").select("target_words,best_time_seconds").eq("user_id", userId),
       ]);
       const rows = (sync.data ?? []) as unknown as UnlockedRow[];
       setUnlocked(new Map(rows.map((row) => [row.achievement_id, row.unlocked_at])));
@@ -100,6 +117,8 @@ export default function AchievementsPage() {
         row.is_completed &&
         ["movie_clip", "interview", "podcast", "shorts"].includes(contentById.get(row.media_id) ?? ""),
       ).length;
+      const sprintRows = sprintRecords.data ?? [];
+      const sprintBest = new Map(sprintRows.map((row) => [Number(row.target_words), Number(row.best_time_seconds)]));
 
       const dates = [...new Set((daily.data ?? []).map((row) => row.date))].sort();
       let longest = 0;
@@ -120,6 +139,10 @@ export default function AchievementsPage() {
         videos: videoCount,
         days: longest,
         movies: movieCount,
+        sprint100: sprintBest.get(100) ?? 0,
+        sprint200: sprintBest.get(200) ?? 0,
+        sprint500: sprintBest.get(500) ?? 0,
+        sprint1000: sprintBest.get(1000) ?? 0,
       });
       setLoaded(true);
     })();
@@ -144,6 +167,11 @@ export default function AchievementsPage() {
     if (achievement.kind === "courses") return progress.courses ?? 0;
     if (achievement.kind === "videos") return progress.videos ?? 0;
     if (achievement.kind === "lists") return progress.lists ?? 0;
+    if (achievement.kind === "sprint") return unlocked.has(achievement.id) ? 1 : 0;
+    if (achievement.kind === "sprint100") return progress.sprint100 ? Math.min(360, progress.sprint100) : 0;
+    if (achievement.kind === "sprint200") return progress.sprint200 ? Math.min(720, progress.sprint200) : 0;
+    if (achievement.kind === "sprint500") return progress.sprint500 ? Math.min(1200, progress.sprint500) : 0;
+    if (achievement.kind === "sprint1000") return progress.sprint1000 ? Math.min(1800, progress.sprint1000) : 0;
     return 0;
   }
 
@@ -154,11 +182,11 @@ export default function AchievementsPage() {
 
       <section className="mt-5 rounded-xl border bg-card p-4">
         <div className="mb-2 flex items-center justify-between text-sm">
-          <span className="font-medium">{t("achievements.opened", { unlocked: unlockedCount, total: 16 })}</span>
-          <span className="tabular-nums text-muted-foreground">{Math.round((unlockedCount / 16) * 100)}%</span>
+          <span className="font-medium">{t("achievements.opened", { unlocked: unlockedCount, total: ACHIEVEMENT_TOTAL })}</span>
+          <span className="tabular-nums text-muted-foreground">{Math.round((unlockedCount / ACHIEVEMENT_TOTAL) * 100)}%</span>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-muted">
-          <div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-rose-500 transition-[width]" style={{ width: `${(unlockedCount / 16) * 100}%` }} />
+          <div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-rose-500 transition-[width]" style={{ width: `${(unlockedCount / ACHIEVEMENT_TOTAL) * 100}%` }} />
         </div>
       </section>
 

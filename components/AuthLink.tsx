@@ -9,6 +9,7 @@ import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { PAGE_TEXT } from "@/lib/i18n/pages";
 import FavoritesNavLink from "@/components/FavoritesNavLink";
+import { ACHIEVEMENT_TOTAL } from "@/lib/achievements";
 
 export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
   const router = useRouter();
@@ -91,7 +92,7 @@ export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
       <Link href="/achievements" onClick={() => menuRef.current?.removeAttribute("open")} className="flex items-center justify-between rounded-md px-3 py-2 text-sm hover:bg-muted">
         <span>{t("nav.achievements")}</span>
         <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
-          {achievementCount === null ? "— / 16" : `${achievementCount} / 16`}
+          {achievementCount === null ? `— / ${ACHIEVEMENT_TOTAL}` : `${achievementCount} / ${ACHIEVEMENT_TOTAL}`}
         </span>
       </Link>
       <button type="button" onClick={() => void signOut()} className="block w-full rounded-md px-3 py-2 text-left text-sm text-destructive hover:bg-muted">{text.signOut}</button>

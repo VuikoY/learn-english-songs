@@ -377,15 +377,15 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       if (userId) {
         const hour = new Date().getHours();
         const day = new Date().getDay();
-        const unlocked = await syncAchievementEvent({
+        const achievementResult = await syncAchievementEvent({
           sniper: accuracy === 100 && game.mistakes === 0,
           sapper: game.mistakes === 2,
           nightOwl: hour >= 0 && hour < 4,
           earlyBird: hour >= 0 && hour < 8 && new Date().getHours() * 60 + new Date().getMinutes() < 450,
           weekendEnglish: day === 0 || day === 6,
         });
-        if (unlocked.length > 0) {
-          window.dispatchEvent(new CustomEvent("achievement-unlocked", { detail: unlocked }));
+        if (achievementResult.newlyUnlocked.length > 0) {
+          window.dispatchEvent(new CustomEvent("achievement-unlocked", { detail: achievementResult.newlyUnlocked }));
         }
       }
 

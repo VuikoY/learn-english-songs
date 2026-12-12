@@ -164,6 +164,12 @@ isOneToOne: false
                   Insert: { "all_time_best"?: number,"daily_best"?: number,"daily_date"?: string,"updated_at"?: string,"user_id": string }
                   Update: { "all_time_best"?: number,"daily_best"?: number,"daily_date"?: string,"updated_at"?: string,"user_id"?: string }
                   Relationships: []
+                },
+                "user_phrase_mix_sprint_records": {
+                  Row: { user_id: string; target_words: number; best_time_seconds: number; best_accuracy: number; updated_at: string }
+                  Insert: { user_id: string; target_words: number; best_time_seconds?: number; best_accuracy?: number; updated_at?: string }
+                  Update: { user_id?: string; target_words?: number; best_time_seconds?: number; best_accuracy?: number; updated_at?: string }
+                  Relationships: []
                 },"user_learning_activity": {
                   Row: { user_id: string; session_id: string; source: string; words_covered: number; occurred_at: string | null }
                   Insert: { user_id: string; session_id: string; source: string; words_covered: number; occurred_at?: string | null }

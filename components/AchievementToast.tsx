@@ -22,6 +22,13 @@ const NAME_KEYS: Record<string, TranslationKey> = {
   "night-owl": "achievements.name.nightOwl",
   "early-bird": "achievements.name.earlyBird",
   "weekend-english": "achievements.name.weekendEnglish",
+  first_sprint: "achievements.name.firstSprint",
+  quick_start: "achievements.name.quickStart",
+  turbo_100: "achievements.name.turbo100",
+  lightning_200: "achievements.name.lightning200",
+  supersonic_200: "achievements.name.supersonic200",
+  iron_focus: "achievements.name.ironFocus",
+  legend_1k: "achievements.name.legend1k",
 };
 
 export default function AchievementToast() {
