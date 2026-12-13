@@ -9,9 +9,12 @@ const translationCache = new Map<string, string>();
 type Props = {
   word: string;
   children: ReactNode;
+  onWordClick?: () => void;
+  hinted?: boolean;
+  descriptionId?: string;
 };
 
-export default function TranslatableWord({ word, children }: Props) {
+export default function TranslatableWord({ word, children, onWordClick, hinted = false, descriptionId }: Props) {
   const { t, sourceLanguage, targetLanguage } = useLanguage();
   const [translation, setTranslation] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -55,10 +58,14 @@ export default function TranslatableWord({ word, children }: Props) {
         type="button"
         title={label}
         aria-label={label}
+        aria-describedby={descriptionId}
         aria-expanded={Boolean(translation || error)}
         disabled={loading}
-        onClick={() => void toggleTranslation()}
-        className="relative z-20 rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        onClick={() => {
+          onWordClick?.();
+          void toggleTranslation();
+        }}
+        className={`relative z-20 rounded-sm transition-all duration-300 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${hinted ? "ring-1 ring-dashed ring-primary/60 ring-offset-2 ring-offset-card animate-pulse" : ""}`}
       >
         {children}
       </button>

@@ -740,6 +740,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
         </p>
       )}
       <PlayerControlBar
+        phraseMixLayout
         replayDisabled={!onPlayLine || (activeRecall && !activeRecallRewardReady)}
         replayLocked={activeRecall}
         onReplay={replayCurrentLine}

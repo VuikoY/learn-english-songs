@@ -101,6 +101,7 @@ const FAVORITE_SOURCES_KEY = "lingo-clips:phrase-mix-favorite-sources:v1";
 const FIRST_LETTERS_KEY = "lingo-clips:phrase-mix-first-letters:v1";
 const FIRST_LETTERS_HINT_KEY = "hint_first_letters_seen";
 const WORD_BANK_HINT_KEY = "hint_word_bank_seen";
+const WORD_CLICKED_HINT_KEY = "lingomix_word_clicked";
 const HIDE_MIX_ROUND_MODALS_KEY = "hideMixRoundModals";
 const PAUSE_MIX_ROUNDS_KEY = "lingo-clips:phrase-mix-pause-rounds:v1";
 const HIDE_STATS_KEY = "lingo-clips:phrase-mix-hide-stats:v1";
@@ -185,7 +186,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [round, setRound] = useState<Round | null>(null);
   const [consecutiveMistakes, setConsecutiveMistakes] = useState(0);
   const [loadingPhrase, setLoadingPhrase] = useState(true);
-  const [error, setError] = useState<"none" | "empty" | "load" | "save" | "activity-save" | "onboarding-save" | "round-settings-save">("none");
+  const [error, setError] = useState<"none" | "empty" | "load" | "save" | "activity-save" | "onboarding-save" | "word-click-hint-save" | "round-settings-save">("none");
   const [shakeKey, setShakeKey] = useState(0);
   const [lineTranslation, setLineTranslation] = useState<string | null>(null);
   const [lineTranslationStatus, setLineTranslationStatus] = useState<"idle" | "loading" | "error">("idle");
@@ -197,6 +198,8 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [rewardRevealed, setRewardRevealed] = useState(false);
   const [rewardReady, setRewardReady] = useState(false);
   const [wordBankHintSeen, setWordBankHintSeen] = useState(false);
+  const [wordClickHintVisible, setWordClickHintVisible] = useState(false);
+  const [wordClickHintFaded, setWordClickHintFaded] = useState(false);
   const [firstLettersHintSeen, setFirstLettersHintSeen] = useState(false);
   const [firstLettersHintVisible, setFirstLettersHintVisible] = useState(false);
   const [firstLettersHintFaded, setFirstLettersHintFaded] = useState(false);
@@ -206,6 +209,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [keyboardLayoutWarningVisible, setKeyboardLayoutWarningVisible] = useState(false);
   const [keyboardLayoutWarningFaded, setKeyboardLayoutWarningFaded] = useState(false);
   const playerRef = useRef<PlayerHandle>(null);
+  const wordClickHintSeenRef = useRef(false);
   const pausedAtBoundaryRef = useRef(false);
   const phraseRequestIdRef = useRef(0);
   const lineTranslationRequestIdRef = useRef(0);
@@ -237,6 +241,12 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const sprintCompletedRef = useRef(false);
   const onboardingDeckRef = useRef<OnboardingDeck | null>(null);
   const nextBlank = round?.tokens.find((token) => token.hidden && !round.filledIds.includes(token.id));
+  const wordClickHintTokenId = wordClickHintVisible && round
+    ? round.tokens.find((token) => {
+        const alreadyVisible = round.revealedIds.includes(token.id) || round.filledIds.includes(token.id);
+        return /^\p{L}/u.test(token.core) && (!token.hidden || alreadyVisible);
+      })?.id
+    : undefined;
   const hasOnboarding = Boolean(ONBOARDING_COLLECTION_IDS[sourceLanguage]);
   const mixRoundAccuracy = mixRoundModal?.accuracy ?? (() => {
     return calculateGameAccuracy(mixRoundWordsPassed, mixRoundMistakes);
@@ -378,12 +388,17 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         if (active) {
           setWordBankHintSeen(localStorage.getItem(WORD_BANK_HINT_KEY) === "true");
           setFirstLettersHintSeen(localStorage.getItem(FIRST_LETTERS_HINT_KEY) === "true");
+          wordClickHintSeenRef.current = localStorage.getItem(WORD_CLICKED_HINT_KEY) === "true";
+          setWordClickHintVisible(!wordClickHintSeenRef.current);
         }
       } catch (reason) {
         console.error("[phrase-mix] Could not read onboarding hints.", {
           code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
         });
-        if (active) setError("onboarding-save");
+        if (active) {
+          setWordClickHintVisible(true);
+          setError("onboarding-save");
+        }
       }
     });
     return () => { active = false; };
@@ -1105,6 +1120,21 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     }
   }, [firstLettersHintSeen]);
 
+  const markWordClicked = useCallback(() => {
+    if (wordClickHintSeenRef.current) return;
+    wordClickHintSeenRef.current = true;
+    try {
+      localStorage.setItem(WORD_CLICKED_HINT_KEY, "true");
+    } catch (reason) {
+      console.error("[phrase-mix] Could not save the word-translation hint state.", {
+        code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+      });
+      setError("word-click-hint-save");
+    }
+    setWordClickHintFaded(true);
+    window.setTimeout(() => setWordClickHintVisible(false), 300);
+  }, []);
+
   function showKeyboardLayoutWarning() {
     setKeyboardLayoutWarningVisible(true);
     setKeyboardLayoutWarningFaded(false);
@@ -1478,6 +1508,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
 
       {courseMix && (
         <PlayerControlBar
+          phraseMixLayout
           replayDisabled={!playerReady || loadingPhrase || (Boolean(phrase?.activeRecall) && !rewardReady)}
           replayLocked={Boolean(phrase?.activeRecall)}
           onReplay={replayPhrase}
@@ -1495,6 +1526,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       )}
       {!courseMix && (
         <PlayerControlBar
+          phraseMixLayout
           replayDisabled={!playerReady || loadingPhrase || Boolean(mixRoundModal)}
           replayLocked={Boolean(phrase?.activeRecall)}
           onReplay={replayPhrase}
@@ -1584,10 +1616,41 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
             <div className="relative min-w-0 flex-1">
               <p className="flex flex-wrap items-baseline gap-x-2 gap-y-3 text-xl leading-snug">
                 {round && round.tokens.map((token) => {
-                  if (!token.hidden) return <span key={token.id}>{token.raw}</span>;
-                  if (round.revealedIds.includes(token.id)) return <span key={token.id} className="font-semibold text-amber-700 dark:text-amber-300"><TranslatableWord key={`${phrase.lineIndex}:${token.id}:${token.core}:${targetLanguage}`} word={token.core}>{token.raw}</TranslatableWord></span>;
-                  if (round.filledIds.includes(token.id)) return <span key={token.id} className="font-semibold text-emerald-700 dark:text-emerald-300"><TranslatableWord key={`${phrase.lineIndex}:${token.id}:${token.core}:${targetLanguage}`} word={token.core}>{token.raw}</TranslatableWord></span>;
-                  return <span key={token.id}>{token.leading}<span role="img" aria-label={t("game.hiddenWord")} className="inline-flex min-w-8 items-center justify-center px-1 text-center leading-none text-foreground" style={{ width: `${Math.min(Math.max(token.core.length, 2), 14)}ch` }}>{phrase.gameMode === "first-letter" ? maskWord(token.core) : "___"}</span>{token.trailing}</span>;
+                  const wasRevealed = round.revealedIds.includes(token.id);
+                  const wasFilled = round.filledIds.includes(token.id);
+                  if (token.hidden && !wasRevealed && !wasFilled) {
+                    return <span key={token.id}>{token.leading}<span role="img" aria-label={t("game.hiddenWord")} className="inline-flex min-w-8 items-center justify-center px-1 text-center leading-none text-foreground" style={{ width: `${Math.min(Math.max(token.core.length, 2), 14)}ch` }}>{phrase.gameMode === "first-letter" ? maskWord(token.core) : "___"}</span>{token.trailing}</span>;
+                  }
+                  const isHinted = token.id === wordClickHintTokenId;
+                  const descriptionId = "phrase-mix-word-click-hint";
+                  const word = (
+                    <TranslatableWord
+                      key={`${phrase.lineIndex}:${token.id}:${token.core}:${targetLanguage}`}
+                      word={token.core}
+                      onWordClick={markWordClicked}
+                      hinted={isHinted && !wordClickHintFaded}
+                      descriptionId={isHinted && wordClickHintVisible ? descriptionId : undefined}
+                    >
+                      {token.raw}
+                    </TranslatableWord>
+                  );
+                  return (
+                    <span
+                      key={token.id}
+                      className={`relative inline-block ${wasRevealed ? "font-semibold text-amber-700 dark:text-amber-300" : wasFilled ? "font-semibold text-emerald-700 dark:text-emerald-300" : ""}`}
+                    >
+                      {isHinted && wordClickHintVisible && (
+                        <span
+                          id={descriptionId}
+                          role="tooltip"
+                          className={`pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md border border-primary/30 bg-popover px-2 py-1 text-xs font-medium text-popover-foreground shadow-sm transition-opacity duration-300 ${wordClickHintFaded ? "opacity-0" : "opacity-100"}`}
+                        >
+                          {t("game.phraseMix.wordClickHint")}
+                        </span>
+                      )}
+                      {word}
+                    </span>
+                  );
                 })}
               </p>
               {!userId && !loadingPhrase && !wordBankHintSeen && phrase.onboardingLanguage && phrase.gameMode === "fill-blanks" && round?.filledIds.length === 0 && (
@@ -1658,6 +1721,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       {(error === "save" || statsError) && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.saveError")}</p>}
       {error === "activity-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.activitySaveError")}</p>}
       {error === "onboarding-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.onboardingSaveError")}</p>}
+      {error === "word-click-hint-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.wordClickHintSaveError")}</p>}
       {error === "round-settings-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.round.settingsSaveError")}</p>}
       {sprintResult && sprintTarget > 0 && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4">
