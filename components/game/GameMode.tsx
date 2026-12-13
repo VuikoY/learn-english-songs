@@ -599,6 +599,20 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     letterHandlerRef.current = handleLetter;
   });
 
+  const lastNumberShortcutRef = useRef<{ key: "1" | "2"; time: number } | null>(null);
+  const handleNumberShortcut = useCallback((key: "1" | "2") => {
+    const now = Date.now();
+    const lastShortcut = lastNumberShortcutRef.current;
+    if (lastShortcut?.key === key && now - lastShortcut.time < 100) return;
+    lastNumberShortcutRef.current = { key, time: now };
+
+    if (key === "1") {
+      if (currentLine && onPlayLine && (!activeRecall || activeRecallRewardReady)) replayCurrentLine();
+    } else if (currentLine) {
+      toggleLineTranslation();
+    }
+  }, [activeRecall, activeRecallRewardReady, currentLine, onPlayLine, replayCurrentLine, toggleLineTranslation]);
+
   const isGamePlaying = phase === "playing" && active && !transcriptEditOpen;
   useEffect(() => {
     if (!isGamePlaying) return;
@@ -611,11 +625,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       if (event.key === "1" || event.key === "2") {
         event.preventDefault();
         event.stopPropagation();
-        if (event.key === "1") {
-          if (currentLine && onPlayLine && (!activeRecall || activeRecallRewardReady)) replayCurrentLine();
-        } else if (currentLine) {
-          toggleLineTranslation();
-        }
+        handleNumberShortcut(event.key);
         return;
       }
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
@@ -649,7 +659,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [activeRecall, activeRecallRewardReady, currentLine, effectiveSettings.mode, goPrevious, isGamePlaying, onPlayLine, position, replayCurrentLine, toggleLineTranslation]);
+  }, [activeRecall, activeRecallRewardReady, currentLine, effectiveSettings.mode, goPrevious, handleNumberShortcut, isGamePlaying, onPlayLine, position, replayCurrentLine, toggleLineTranslation]);
 
   // ---------- Shake animation for incorrect answers ----------
   // Use the Web Animations API instead of CSS keyframes.
@@ -846,11 +856,21 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
               spellCheck={false}
               inputMode="text"
               value=""
+              onBeforeInput={(event) => {
+                const data = (event.nativeEvent as InputEvent).data;
+                if (data !== "1" && data !== "2") return;
+                event.preventDefault();
+                event.stopPropagation();
+                handleNumberShortcut(data);
+              }}
               onChange={(event) => {
                 const input = event.currentTarget;
                 const typed = input.value;
                 input.value = "";
-                for (const letter of Array.from(typed)) letterHandlerRef.current(letter);
+                for (const letter of Array.from(typed)) {
+                  if (letter === "1" || letter === "2") handleNumberShortcut(letter);
+                  else letterHandlerRef.current(letter);
+                }
               }}
               onKeyDown={(event) => {
                 if (event.key !== "Backspace" && event.key !== "Enter" && event.key !== "Tab") return;

@@ -1230,6 +1230,20 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     letterHandlerRef.current = handleLetter;
   });
 
+  const lastNumberShortcutRef = useRef<{ key: "1" | "2"; time: number } | null>(null);
+  const handleNumberShortcut = useCallback((key: "1" | "2") => {
+    const now = Date.now();
+    const lastShortcut = lastNumberShortcutRef.current;
+    if (lastShortcut?.key === key && now - lastShortcut.time < 100) return;
+    lastNumberShortcutRef.current = { key, time: now };
+
+    if (key === "1") {
+      if (phrase && playerReady && (!phrase.activeRecall || rewardReady)) replayPhrase();
+    } else if (phrase && !phrase.activeRecall) {
+      toggleTranslation();
+    }
+  }, [phrase, playerReady, replayPhrase, rewardReady, toggleTranslation]);
+
   useEffect(() => {
     if (loadingPhrase || !round || transcriptEditOpen || mixRoundModal) return;
     function onKeyDown(event: KeyboardEvent) {
@@ -1240,11 +1254,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       if (event.key === "1" || event.key === "2") {
         event.preventDefault();
         event.stopPropagation();
-        if (event.key === "1") {
-          if (phrase && playerReady && (!phrase.activeRecall || rewardReady)) replayPhrase();
-        } else if (phrase && !phrase.activeRecall) {
-          toggleTranslation();
-        }
+        handleNumberShortcut(event.key);
         return;
       }
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
@@ -1267,7 +1277,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     }
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [loadingPhrase, mixRoundModal, nextBlank, phrase, playerReady, rewardReady, transcriptEditOpen, replayPhrase, round, toggleTranslation]);
+  }, [handleNumberShortcut, loadingPhrase, mixRoundModal, nextBlank, phrase, playerReady, rewardReady, transcriptEditOpen, replayPhrase, round, toggleTranslation]);
 
   useEffect(() => {
     if (shakeKey === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -1679,11 +1689,21 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
                   spellCheck={false}
                   inputMode="text"
                   value=""
+                  onBeforeInput={(event) => {
+                    const data = (event.nativeEvent as InputEvent).data;
+                    if (data !== "1" && data !== "2") return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    handleNumberShortcut(data);
+                  }}
                   onChange={(event) => {
                     const input = event.currentTarget;
                     const typed = input.value.normalize("NFC");
                     input.value = "";
-                    for (const letter of Array.from(typed)) letterHandlerRef.current(letter);
+                    for (const letter of Array.from(typed)) {
+                      if (letter === "1" || letter === "2") handleNumberShortcut(letter);
+                      else letterHandlerRef.current(letter);
+                    }
                   }}
                   onFocus={() => setIsInputFocused(true)}
                   onBlur={() => setIsInputFocused(false)}
