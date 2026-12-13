@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpDown, Globe, Loader2, LockKeyhole } from "lucide-react";
+import { Globe, Loader2, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -20,6 +20,19 @@ type Props = {
   phraseMixLayout?: boolean;
   onTranslation: () => void;
 };
+
+function emphasizeShortcut(text: string, shortcut: "1" | "2") {
+  const index = text.indexOf(shortcut);
+  if (index === -1) return text;
+
+  return (
+    <>
+      {text.slice(0, index)}
+      <strong className="font-bold text-foreground">{shortcut}</strong>
+      {text.slice(index + shortcut.length)}
+    </>
+  );
+}
 
 export default function PlayerControlBar({
   replayDisabled = false,
@@ -66,14 +79,12 @@ export default function PlayerControlBar({
         >
           {phraseMixLayout ? (
             <>
-              {replayLocked
-                ? <LockKeyhole className="hidden size-4 shrink-0 md:inline-flex" aria-hidden="true" />
-                : <ArrowUpDown className="hidden size-4 shrink-0 md:inline-flex" aria-hidden="true" />}
+              {replayLocked && <LockKeyhole className="hidden size-4 shrink-0 md:inline-flex" aria-hidden="true" />}
               {t("game.phraseMix.listen")}
             </>
           ) : (
             <>
-              {replayLocked ? <LockKeyhole className="size-4 shrink-0" aria-hidden="true" /> : <ArrowUpDown className="size-4 shrink-0" aria-hidden="true" />}
+              {replayLocked && <LockKeyhole className="size-4 shrink-0" aria-hidden="true" />}
               <span className="hidden sm:inline">{t("game.replay")}</span>
             </>
           )}
@@ -126,10 +137,7 @@ export default function PlayerControlBar({
           onClick={onTranslation}
         >
           {phraseMixLayout ? (
-            <>
-              <span className="hidden md:inline" aria-hidden="true">→</span>
-              {t("game.phraseMix.translateLabel")}
-            </>
+            t("game.phraseMix.translateLabel")
           ) : (
             <>
               <span className="hidden sm:inline">{t("game.phraseMix.translateLabel")}</span>
@@ -141,10 +149,10 @@ export default function PlayerControlBar({
         </Button>
       </div>
       {phraseMixLayout && (
-        <div className="mt-1 hidden grid-cols-[auto_minmax(180px,1fr)_auto] gap-2 px-3 md:grid">
-          <span className="hidden items-center text-[10px] leading-none uppercase tracking-wider text-muted-foreground md:flex">{t("game.phraseMix.replayHint")}</span>
-          <span aria-hidden="true" />
-          <span className="hidden items-center text-[10px] leading-none uppercase tracking-wider text-muted-foreground md:flex">{t("game.phraseMix.translationHint")}</span>
+        <div className="mt-1 grid grid-cols-2 gap-2 text-[8px] leading-tight uppercase tracking-tight text-muted-foreground md:grid-cols-[auto_minmax(180px,1fr)_auto]">
+          <span className="min-w-0">{emphasizeShortcut(t("game.phraseMix.replayHint"), "1")}</span>
+          <span aria-hidden="true" className="hidden md:block" />
+          <span className="min-w-0 text-right">{emphasizeShortcut(t("game.phraseMix.translationHint"), "2")}</span>
         </div>
       )}
     </div>

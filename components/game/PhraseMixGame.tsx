@@ -1235,6 +1235,18 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     function onKeyDown(event: KeyboardEvent) {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
+      if (target?.closest('[role="dialog"], [aria-modal="true"]')) return;
+      if (target instanceof HTMLInputElement && target.type === "search") return;
+      if (event.key === "1" || event.key === "2") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "1") {
+          if (phrase && playerReady && (!phrase.activeRecall || rewardReady)) replayPhrase();
+        } else if (phrase && !phrase.activeRecall) {
+          toggleTranslation();
+        }
+        return;
+      }
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
       if (event.key === "ArrowRight") {
         if (!phrase || phrase.activeRecall) return;
@@ -1253,9 +1265,9 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       event.preventDefault();
       letterHandlerRef.current(event.key);
     }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [loadingPhrase, mixRoundModal, nextBlank, phrase, playerReady, transcriptEditOpen, replayPhrase, round, toggleTranslation]);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [loadingPhrase, mixRoundModal, nextBlank, phrase, playerReady, rewardReady, transcriptEditOpen, replayPhrase, round, toggleTranslation]);
 
   useEffect(() => {
     if (shakeKey === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;

@@ -606,6 +606,18 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     function onKeyDown(event: KeyboardEvent) {
       if (event.ctrlKey || event.metaKey || event.altKey) return; // Leave browser shortcuts available.
       const target = event.target as HTMLElement | null;
+      if (target?.closest('[role="dialog"], [aria-modal="true"]')) return;
+      if (target instanceof HTMLInputElement && target.type === "search") return;
+      if (event.key === "1" || event.key === "2") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "1") {
+          if (currentLine && onPlayLine && (!activeRecall || activeRecallRewardReady)) replayCurrentLine();
+        } else if (currentLine) {
+          toggleLineTranslation();
+        }
+        return;
+      }
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
         return; // Typing into a field does not count as a game answer.
       }
@@ -635,8 +647,8 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       letterHandlerRef.current(event.key);
     }
 
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [activeRecall, activeRecallRewardReady, currentLine, effectiveSettings.mode, goPrevious, isGamePlaying, onPlayLine, position, replayCurrentLine, toggleLineTranslation]);
 
   // ---------- Shake animation for incorrect answers ----------
