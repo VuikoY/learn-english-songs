@@ -156,6 +156,7 @@ export async function GET(request: Request) {
     ? params.get("favoriteCollections") === "true"
     : legacyOnlyFavorites;
   const excludeVideoId = params.get("excludeVideoId");
+  const strictExclude = params.get("strictExclude") === "true";
   const sourceType = params.get("sourceType");
   if (!isLearningLanguage(language) || (sourceType !== null && sourceType !== "media" && sourceType !== "collection") || (excludeVideoId !== null && !/^[\w-]{11}$/u.test(excludeVideoId))) {
     return NextResponse.json({ error: "INVALID_INPUT" }, { status: 400 });
@@ -175,7 +176,7 @@ export async function GET(request: Request) {
   }
 
   let phrase = data?.[0];
-  if (!phrase && excludeVideoId) {
+  if (!phrase && excludeVideoId && !strictExclude) {
     const { data: fallback, error: fallbackError } = await db.rpc("get_random_phrase_mix_line", {
       p_language: language,
       p_favorite_media: favoriteMedia,

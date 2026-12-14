@@ -50,7 +50,7 @@ export async function GET(request: Request) {
     const publicCollections = (data ?? []).filter((collection) => !onboardingIds.has(collection.id));
     const publicCollectionIds = publicCollections.map((collection) => collection.id);
     const { data: previewItems, error: previewError } = publicCollectionIds.length > 0
-      ? await db.from("collection_items").select("collection_id,video_id,line_text").in("collection_id", publicCollectionIds).order("created_at", { ascending: true })
+      ? await db.from("collection_items").select("collection_id,video_id,line_text").in("collection_id", publicCollectionIds).is("broken_at", null).order("created_at", { ascending: true })
       : { data: [], error: null };
     if (previewError) {
       console.error("[api/word-collections] Could not load collection previews", { code: previewError.code });

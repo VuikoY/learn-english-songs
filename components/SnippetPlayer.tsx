@@ -3,6 +3,8 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import YouTube, { type YouTubeEvent, type YouTubeProps, type YouTubePlayer as YTPlayer } from "react-youtube";
 import { AUDIO_END_BUFFER_SECONDS, AUDIO_START_BUFFER_SECONDS } from "@/lib/lyricTiming";
+import { isReportableYouTubeError, reportBrokenVideo } from "@/lib/reportBrokenVideo";
+import { useLanguage } from "@/context/LanguageContext";
 
 export type SnippetPlayerHandle = {
   replay: () => void;
@@ -22,6 +24,7 @@ type Props = {
   onPlayingChange: (isPlaying: boolean) => void;
   onEnded: () => void;
   onError: () => void;
+  onPlayerError?: (errorCode: number) => boolean;
 };
 
 const STATE_ENDED = 0;
@@ -29,9 +32,10 @@ const STATE_PLAYING = 1;
 const POLL_INTERVAL_MS = 100;
 
 const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPlayer(
-  { itemId, videoId, startTime, endTime, autoPlay = true, onTimeUpdate, onPlayingChange, onEnded, onError },
+  { itemId, videoId, startTime, endTime, autoPlay = true, onTimeUpdate, onPlayingChange, onEnded, onError, onPlayerError },
   ref,
 ) {
+  const { t } = useLanguage();
   const bufferedStartTime = Math.max(0, startTime - AUDIO_START_BUFFER_SECONDS);
   const bufferedEndTime = endTime + AUDIO_END_BUFFER_SECONDS;
   const playerRef = useRef<YTPlayer | null>(null);
@@ -40,13 +44,16 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
   const onEndedRef = useRef(onEnded);
   const onTimeUpdateRef = useRef(onTimeUpdate);
   const onErrorRef = useRef(onError);
+  const onPlayerErrorRef = useRef(onPlayerError);
   const previewEndTimeRef = useRef<number | null>(null);
   const previewingLineRef = useRef(false);
   const rangeFinishedRef = useRef<(() => void) | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [unavailableError, setUnavailableError] = useState(false);
   onEndedRef.current = onEnded;
   onTimeUpdateRef.current = onTimeUpdate;
   onErrorRef.current = onError;
+  onPlayerErrorRef.current = onPlayerError;
 
   const finishSnippet = useCallback(() => {
     if (endedRef.current) return;
@@ -70,6 +77,7 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
 
   const loadSnippet = useCallback((player: YTPlayer) => {
     endedRef.current = false;
+    setUnavailableError(false);
     previewEndTimeRef.current = null;
     previewingLineRef.current = false;
     rangeFinishedRef.current = null;
@@ -159,11 +167,15 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
 
   function handlePlayerError(event: YouTubeEvent<number>) {
     console.error("[SnippetPlayer] YouTube player error", { videoId, code: event.data });
+    reportBrokenVideo(videoId, event.data);
+    if (isReportableYouTubeError(event.data)) setUnavailableError(true);
+    if (onPlayerErrorRef.current?.(event.data)) return;
     onErrorRef.current();
   }
 
   function handleStateChange(event: YouTubeEvent<number>) {
     setIsPlaying(event.data === STATE_PLAYING);
+    if (event.data === STATE_PLAYING) setUnavailableError(false);
     onPlayingChange(event.data === STATE_PLAYING);
     if (event.data === STATE_ENDED) finishSnippet();
   }
@@ -182,7 +194,7 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
   };
 
   return (
-    <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
+    <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
       <YouTube
         className="h-full w-full"
         iframeClassName="h-full w-full"
@@ -191,6 +203,11 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
         onStateChange={handleStateChange}
         onError={handlePlayerError}
       />
+      {unavailableError && (
+        <div role="status" className="absolute inset-0 flex items-center justify-center bg-black/90 px-6 text-center text-sm text-white">
+          {t("game.videoUnavailablePlayer")}
+        </div>
+      )}
     </div>
   );
 });

@@ -23,6 +23,7 @@ import PlayerControlBar from "@/components/game/PlayerControlBar";
 import { calculateGameAccuracy } from "@/lib/game/accuracy";
 import { syncAchievementEvent } from "@/lib/achievements";
 import { trackAnalyticsEvent } from "@/lib/analytics";
+import { isReportableYouTubeError } from "@/lib/reportBrokenVideo";
 import {
   loadOnboardingCollection,
   ONBOARDING_COLLECTION_IDS,
@@ -117,6 +118,11 @@ type OnboardingDeck = {
   remaining: CollectionLearningItem[];
 };
 
+type PhraseMixToast =
+  | { type: "round"; completedRound: number; nextRound: number }
+  | { type: "video-unavailable" }
+  | { type: "skip-limit" };
+
 function maskWord(word: string): string {
   return Array.from(word, (character) => /['’]/u.test(character) ? character : "\u2022").join("");
 }
@@ -160,6 +166,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [mixRoundMistakes, setMixRoundMistakes] = useState(0);
   const [courseLiveCorrect, setCourseLiveCorrect] = useState(0);
   const [courseLiveMistakes, setCourseLiveMistakes] = useState(0);
+  const [courseSkipPaused, setCourseSkipPaused] = useState(false);
   const [hideMixRoundModals, setHideMixRoundModals] = useState(false);
   const [pauseMixRounds, setPauseMixRounds] = useState(true);
   const [hideStats, setHideStats] = useState(false);
@@ -178,7 +185,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     medalIds: string[];
   } | null>(null);
   const [mixRoundModal, setMixRoundModal] = useState<{ roundNumber: number; accuracy: number; wordsPassed: number } | null>(null);
-  const [mixRoundToast, setMixRoundToast] = useState<{ completedRound: number; nextRound: number } | null>(null);
+  const [mixToast, setMixToast] = useState<PhraseMixToast | null>(null);
   const firstLettersPreferenceRef = useRef(false);
   const activeRecallModeRef = useRef(false);
   const [favoritesPreferenceLoaded, setFavoritesPreferenceLoaded] = useState(false);
@@ -223,6 +230,9 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const activityWordsCoveredRef = useRef(0);
   const activitySyncedWordsRef = useRef(0);
   const activitySavedRef = useRef(false);
+  const consecutiveSkipsRef = useRef(0);
+  const handledUnavailablePlayerRef = useRef<string | null>(null);
+  const unavailableVideoIdsRef = useRef(new Set<string>());
   const autoPlayedPhraseRef = useRef<string | null>(null);
   const courseRoundKeyRef = useRef<string | null>(null);
   const courseIndexRef = useRef(0);
@@ -364,10 +374,10 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   }, []);
 
   useEffect(() => {
-    if (!mixRoundToast) return;
-    const timeoutId = window.setTimeout(() => setMixRoundToast(null), 3000);
+    if (!mixToast) return;
+    const timeoutId = window.setTimeout(() => setMixToast(null), 3000);
     return () => window.clearTimeout(timeoutId);
-  }, [mixRoundToast]);
+  }, [mixToast]);
 
   useEffect(() => {
     if (!favoritesPreferenceLoaded) return;
@@ -448,7 +458,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     };
   }, [userId]);
 
-  const loadNextPhrase = useCallback(async (excludedVideoId?: string): Promise<Phrase | null> => {
+  const loadNextPhrase = useCallback(async (excludedVideoId?: string, strictExclude = false): Promise<Phrase | null> => {
     const requestId = ++phraseRequestIdRef.current;
     lineTranslationRequestIdRef.current += 1;
     setLoadingPhrase(true);
@@ -522,20 +532,23 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
 
           const collection = deck.collection;
           if (collection?.items.length) {
-            const itemIds = new Set(collection.items.map((item) => item.id));
+            const availableItems = collection.items.filter((item) => !unavailableVideoIdsRef.current.has(item.youtubeId));
+            const itemIds = new Set(availableItems.map((item) => item.id));
             const completedItemIds = progress.completedItemIds.filter((id) => itemIds.has(id));
             if (completedItemIds.length !== progress.completedItemIds.length) {
               writeOnboardingProgress(sourceLanguage, { completedItemIds, isCompleted: false });
             }
-            const target = Math.min(5, collection.items.length);
+            const target = Math.min(5, availableItems.length);
             if (completedItemIds.length >= target) {
               writeOnboardingProgress(sourceLanguage, { completedItemIds, isCompleted: true });
               deck.remaining = [];
             } else {
               const completed = new Set(completedItemIds);
-              let remaining = deck.remaining.filter((item) => !completed.has(item.id));
+              let remaining = deck.remaining.filter((item) =>
+                !completed.has(item.id) && !unavailableVideoIdsRef.current.has(item.youtubeId),
+              );
               if (remaining.length === 0) {
-                remaining = selectOnboardingSession(collection.items, completedItemIds);
+                remaining = selectOnboardingSession(availableItems, completedItemIds);
               }
               const [item, ...nextItems] = remaining;
               deck.remaining = nextItems;
@@ -564,7 +577,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
                   activeRecall: false,
                   gameMode: onboardingGameMode,
                   onboardingLanguage: sourceLanguage,
-                  onboardingItemCount: collection.items.length,
+                  onboardingItemCount: availableItems.length,
                 };
                 phraseCorrectCountRef.current = 0;
                 phraseMistakeCountRef.current = 0;
@@ -593,7 +606,10 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       let response: Response | null = null;
       let result: { phrase?: Phrase; error?: string } = {};
       for (const sourceType of sourceOrder) {
-        for (const excludeId of excludedVideoId ? [excludedVideoId, ""] : [""]) {
+        const excludeIds = excludedVideoId
+          ? strictExclude ? [excludedVideoId] : [excludedVideoId, ""]
+          : [""];
+        for (const excludeId of excludeIds) {
           const params = new URLSearchParams({
             action: "next",
             language: sourceLanguage,
@@ -602,6 +618,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
             sourceType,
           });
           if (excludeId) params.set("excludeVideoId", excludeId);
+          if (strictExclude) params.set("strictExclude", "true");
           response = await fetch(`/api/phrase-mix?${params.toString()}`, { cache: "no-store" });
           result = await response.json() as { phrase?: Phrase; error?: string };
           if (response.ok && result.phrase) break;
@@ -662,7 +679,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     mixRoundCompletedPhrasesRef.current = 0;
     mixRoundWordsPassedRef.current = 0;
     mixRoundMistakesRef.current = 0;
-    setMixRoundToast(showToast ? { completedRound, nextRound } : null);
+    setMixToast(showToast ? { type: "round", completedRound, nextRound } : null);
     void loadNextPhrase(excludedVideoId);
   }, [loadNextPhrase]);
 
@@ -888,6 +905,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       const roundKey = `${courseMix.slug}:${courseMix.round}`;
       if (courseRoundKeyRef.current === roundKey) return;
       courseRoundKeyRef.current = roundKey;
+      setCourseSkipPaused(false);
       courseIndexRef.current = courseMix.position;
       courseResultsRef.current = [...courseMix.initialResults];
       courseRoundDoneRef.current = false;
@@ -903,6 +921,9 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     }
     if (authLoading || statsLoading || !favoritesPreferenceLoaded || autoStartRef.current) return;
     autoStartRef.current = true;
+    consecutiveSkipsRef.current = 0;
+    handledUnavailablePlayerRef.current = null;
+    unavailableVideoIdsRef.current.clear();
     activitySessionIdRef.current = createSessionId();
     activityWordsCoveredRef.current = 0;
     activitySyncedWordsRef.current = 0;
@@ -945,7 +966,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     }
   }, []);
 
-  const recordCoursePhrase = useCallback(() => {
+  const recordCoursePhrase = useCallback((skipped = false) => {
     if (!courseMix || !phrase || courseLastRecordedIndexRef.current === courseIndexRef.current) return;
     const correct = phraseCorrectCountRef.current;
     const mistakes = phraseMistakeCountRef.current;
@@ -953,7 +974,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     const result: CourseMixPhraseResult = {
       phraseId: phrase.collectionItemId ?? phrase.songId,
       accuracy: calculateGameAccuracy(correct, mistakes),
-      skipped: false,
+      skipped,
       correct,
       attempts,
       durationMs: Date.now() - phraseStartedAtRef.current,
@@ -967,8 +988,50 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const advanceCoursePhrase = useCallback(() => {
     if (!courseMix) return;
     courseIndexRef.current += 1;
+    while (
+      courseIndexRef.current < courseMix.phrases.length &&
+      unavailableVideoIdsRef.current.has(courseMix.phrases[courseIndexRef.current].youtubeId)
+    ) {
+      const index = courseIndexRef.current;
+      const item = courseMix.phrases[index];
+      const result: CourseMixPhraseResult = {
+        phraseId: item.id,
+        accuracy: 0,
+        skipped: true,
+        correct: 0,
+        attempts: 0,
+        durationMs: 0,
+      };
+      courseResultsRef.current.push(result);
+      courseMix.onPhraseComplete(result, index);
+      courseIndexRef.current += 1;
+    }
+    setCourseSkipPaused(false);
     void loadNextPhrase();
   }, [courseMix, loadNextPhrase]);
+
+  const handlePlayerError = useCallback((errorCode: number): boolean => {
+    if (!phrase || !isReportableYouTubeError(errorCode)) return false;
+
+    const playerKey = `${phraseInstanceId}:${phrase.youtubeId}`;
+    if (handledUnavailablePlayerRef.current === playerKey) return true;
+    handledUnavailablePlayerRef.current = playerKey;
+    unavailableVideoIdsRef.current.add(phrase.youtubeId);
+
+    const consecutiveSkips = consecutiveSkipsRef.current + 1;
+    consecutiveSkipsRef.current = consecutiveSkips;
+    setMixToast({ type: consecutiveSkips >= 3 ? "skip-limit" : "video-unavailable" });
+
+    if (consecutiveSkips >= 3) {
+      if (courseMix) setCourseSkipPaused(true);
+    } else if (courseMix) {
+      recordCoursePhrase(true);
+      advanceCoursePhrase();
+    } else {
+      void loadNextPhrase(phrase.youtubeId, true);
+    }
+    return true;
+  }, [advanceCoursePhrase, courseMix, loadNextPhrase, phrase, phraseInstanceId, recordCoursePhrase]);
 
   function registerWrongAnswer() {
     ensureSprintStarted();
@@ -1294,7 +1357,14 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       videoId={phrase.youtubeId}
       autoPlay={false}
       onReady={() => setPlayerReady(true)}
+      onPlayerError={handlePlayerError}
       onTimeUpdate={handleTimeUpdate}
+      onPlayingChange={(isPlaying) => {
+        if (isPlaying) {
+          consecutiveSkipsRef.current = 0;
+          handledUnavailablePlayerRef.current = null;
+        }
+      }}
     />
   ) : (
     <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black" aria-busy={loadingPhrase}>
@@ -1447,9 +1517,13 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
           </div>
         </div>
       )}
-      {!courseMix && mixRoundToast && (
+      {mixToast && (!courseMix || (!courseSkipPaused && mixToast.type !== "round")) && (
         <p role="status" aria-live="polite" className="fixed bottom-4 left-1/2 z-40 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-lg border border-primary/30 bg-card px-4 py-3 text-center text-sm text-foreground shadow-lg">
-          {t("game.phraseMix.round.toast", { roundNumber: mixRoundToast.completedRound, nextRound: mixRoundToast.nextRound })}
+          {mixToast.type === "round"
+            ? t("game.phraseMix.round.toast", { roundNumber: mixToast.completedRound, nextRound: mixToast.nextRound })
+            : t(mixToast.type === "video-unavailable"
+              ? "game.videoUnavailable"
+              : "game.skipLimit")}
         </p>
       )}
       {!courseMix && <div className="flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100" aria-live="polite">
@@ -1518,6 +1592,17 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       )}
       <div className="relative">
         {videoPlayer}
+        {courseMix && courseSkipPaused && (
+          <div role="status" className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-xl bg-black/90 px-6 text-center text-sm text-white">
+            <p>{t("game.skipLimit")}</p>
+            <Button type="button" size="sm" onClick={() => {
+              recordCoursePhrase(true);
+              advanceCoursePhrase();
+            }}>
+              {t("game.phraseMix.skip")}
+            </Button>
+          </div>
+        )}
         {phrase?.activeRecall && (
           <div className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-xl bg-zinc-950/75 px-6 text-center text-white backdrop-blur-sm transition-opacity duration-500 ${rewardRevealed ? "pointer-events-none opacity-0" : "opacity-100"}`} role="status" aria-hidden={rewardRevealed}>
             <LockKeyhole className="size-9 text-primary" aria-hidden="true" />

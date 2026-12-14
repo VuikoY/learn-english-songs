@@ -33,9 +33,9 @@ export type Database = {
               Relationships: [{ foreignKeyName: "user_course_progress_course_id_fkey"; columns: ["course_id"]; isOneToOne: false; referencedRelation: "courses"; referencedColumns: ["id"] }]
             }
             "collection_items": {
-              Row: { id: string; collection_id: string; user_id: string; song_id: string | null; video_id: string | null; video_title: string | null; source_language: string; line_text: string; start_time: number; end_time: number; created_at: string }
-              Insert: { id?: string; collection_id: string; user_id: string; song_id?: string | null; video_id?: string | null; video_title?: string | null; source_language?: string; line_text: string; start_time: number; end_time: number; created_at?: string }
-              Update: { id?: string; collection_id?: string; user_id?: string; song_id?: string | null; video_id?: string | null; video_title?: string | null; source_language?: string; line_text?: string; start_time?: number; end_time?: number; created_at?: string }
+              Row: { id: string; collection_id: string; user_id: string; song_id: string | null; video_id: string | null; video_title: string | null; source_language: string; line_text: string; start_time: number; end_time: number; broken_at: string | null; created_at: string }
+              Insert: { id?: string; collection_id: string; user_id: string; song_id?: string | null; video_id?: string | null; video_title?: string | null; source_language?: string; line_text: string; start_time: number; end_time: number; broken_at?: string | null; created_at?: string }
+              Update: { id?: string; collection_id?: string; user_id?: string; song_id?: string | null; video_id?: string | null; video_title?: string | null; source_language?: string; line_text?: string; start_time?: number; end_time?: number; broken_at?: string | null; created_at?: string }
               Relationships: [
                 { foreignKeyName: "collection_items_collection_id_fkey"; columns: ["collection_id"]; isOneToOne: false; referencedRelation: "word_collections"; referencedColumns: ["id"] },
                 { foreignKeyName: "collection_items_song_id_fkey"; columns: ["song_id"]; isOneToOne: false; referencedRelation: "songs"; referencedColumns: ["id"] }
@@ -77,14 +77,14 @@ isOneToOne: false
                   ]
                 },"songs": {
                   Row: {
-                    "artist": string | null,"content_type": string,"created_at": string,"created_by": string | null,"difficulty": string,"genre": string,"id": string,"is_public": boolean,"language": string,"raw_title": string | null,"thumbnail_url": string | null,"title": string,"youtube_id": string
+                    "artist": string | null,"broken_at": string | null,"content_type": string,"created_at": string,"created_by": string | null,"difficulty": string,"genre": string,"id": string,"is_public": boolean,"language": string,"raw_title": string | null,"thumbnail_url": string | null,"title": string,"youtube_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "artist"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title": string,"youtube_id": string
+                    "artist"?: string | null,"broken_at"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title": string,"youtube_id": string
                   }
                   Update: {
-                    "artist"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title"?: string,"youtube_id"?: string
+                    "artist"?: string | null,"broken_at"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title"?: string,"youtube_id"?: string
                   }
                   Relationships: [
                     
@@ -247,6 +247,10 @@ isOneToOne: false
             "get_random_phrase_mix_line": {
               Args: { p_language: string; p_favorite_media: boolean; p_favorite_collections: boolean; p_excluded_video_id?: string | null; p_source_type?: string | null }
               Returns: { song_id: string | null; collection_item_id: string | null; youtube_id: string; title: string; artist: string | null; line_index: number | null; line_text: string; start_time: number; duration: number; source_type: string; source_title: string; source_slug: string; is_public: boolean | null }[]
+            }
+            "report_broken_phrase_mix_video": {
+              Args: { p_video_id: string }
+              Returns: number
             }
             "get_public_word_collections": {
               Args: { p_language?: string | null; p_search?: string | null; p_limit?: number }

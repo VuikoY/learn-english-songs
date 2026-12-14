@@ -114,6 +114,7 @@ export async function GET(request: Request) {
     .from("collection_items")
     .select("video_id,video_title,line_text,start_time,end_time")
     .eq("source_language", language)
+    .is("broken_at", null)
     .ilike("line_text", `%${phrase.replace(/[\\%_]/gu, "\\$&")}%`)
     .not("video_id", "is", null)
     .not("video_title", "is", null)
@@ -145,6 +146,7 @@ export async function GET(request: Request) {
     .from("songs")
     .select("id,youtube_id,title,transcripts!inner(lines_json)")
     .eq("language", language)
+    .is("broken_at", null)
     .limit(1_000);
   if (songError) {
     console.error("[api/snippet-search] Project transcript lookup failed", { code: songError.code });

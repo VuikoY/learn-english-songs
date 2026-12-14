@@ -15,6 +15,7 @@ import { DIFFICULTIES, type Difficulty, type GameSettings } from "@/types/game";
 import type { LyricLine } from "@/lib/types";
 import type { TranscriptEditContext, TranscriptEditSave } from "@/components/TranscriptTimingEditor";
 import { useAuthState } from "@/context/AuthContext";
+import { isReportableYouTubeError } from "@/lib/reportBrokenVideo";
 
 export type CollectionLearningItem = {
   id: string;
@@ -88,10 +89,13 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
   const [hasPlaybackStarted, setHasPlaybackStarted] = useState(false);
   const [clipEnded, setClipEnded] = useState(false);
   const [playerError, setPlayerError] = useState(false);
+  const [unavailableNotice, setUnavailableNotice] = useState<"video" | "end" | "limit" | null>(null);
   const [autoPlay, setAutoPlay] = useState(false);
   const [gameProgress, setGameProgress] = useState({ current: 0, total: 0 });
   const [gameStartRequest, setGameStartRequest] = useState(0);
   const playerRef = useRef<SnippetPlayerHandle>(null);
+  const consecutiveUnavailableRef = useRef(0);
+  const unavailableVideoIdsRef = useRef(new Set<string>());
 
   useEffect(() => {
     if (view === "read") setView("play");
@@ -209,6 +213,7 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
     setAutoPlay(true);
     setClipEnded(false);
     setPlayerError(false);
+    setUnavailableNotice(null);
     setCurrentTime(line.start);
     if (nextPosition === position) {
       playerRef.current?.replay();
@@ -294,10 +299,39 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
 
   const onPlayingChange = useCallback((isPlaying: boolean) => {
     if (isPlaying) {
+      consecutiveUnavailableRef.current = 0;
+      setUnavailableNotice(null);
       setHasPlaybackStarted(true);
       setAutoPlay(true);
     }
   }, []);
+
+  const handleSnippetPlayerError = useCallback((itemPosition: number, errorCode: number) => {
+    if (!isReportableYouTubeError(errorCode)) return false;
+
+    const videoId = timeline[itemPosition]?.item.youtubeId;
+    if (!videoId) return false;
+    unavailableVideoIdsRef.current.add(videoId);
+    consecutiveUnavailableRef.current += 1;
+    if (consecutiveUnavailableRef.current >= 3) {
+      setUnavailableNotice("limit");
+      return true;
+    }
+
+    const nextPosition = timeline.findIndex((entry, index) =>
+      index > itemPosition && !unavailableVideoIdsRef.current.has(entry.item.youtubeId),
+    );
+    if (nextPosition >= 0) {
+      playLine(timeline[nextPosition].line.start, nextPosition);
+      if (trainingMode === "active-recall") {
+        setGameStartRequest((request) => request + 1);
+      }
+      setUnavailableNotice("video");
+    } else {
+      setUnavailableNotice("end");
+    }
+    return true;
+  }, [playLine, timeline, trainingMode]);
 
   const updateGameProgress = useCallback((current: number, total: number) => {
     setGameProgress((previous) =>
@@ -351,7 +385,13 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
             onPlayingChange={onPlayingChange}
             onEnded={() => handleClipEnded(position)}
             onError={() => setPlayerError(true)}
+            onPlayerError={(errorCode) => handleSnippetPlayerError(position, errorCode)}
           />
+          {unavailableNotice && unavailableNotice !== "video" && (
+            <div role="status" className="absolute inset-0 z-20 flex items-center justify-center rounded-xl bg-black/90 px-6 text-center text-sm text-white">
+              {unavailableNotice === "limit" ? t("game.skipLimit") : t("collections.videoUnavailable")}
+            </div>
+          )}
           {trainingMode === "active-recall" && (
             <div className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-xl bg-zinc-950/75 px-6 text-center text-white backdrop-blur-sm transition-opacity duration-500 ${rewardRevealedLineIndex === position ? "pointer-events-none opacity-0" : "opacity-100"}`} role="status" aria-hidden={rewardRevealedLineIndex === position}>
               <LockKeyhole className="size-9 text-primary" aria-hidden="true" />
@@ -362,6 +402,15 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
       </div>
       <TrainingStatsBar />
       {playerError && <p role="alert" className="text-sm text-destructive">{t("collections.playerError")}</p>}
+      {unavailableNotice && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {unavailableNotice === "limit"
+            ? t("game.skipLimit")
+            : unavailableNotice === "end"
+              ? t("collections.videoUnavailable")
+              : t("game.videoUnavailable")}
+        </p>
+      )}
 
       <div className={view === "read" ? "mx-auto w-full lg:w-[85%]" : "hidden"}>
         <InteractiveLyrics

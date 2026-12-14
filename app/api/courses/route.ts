@@ -61,7 +61,7 @@ export async function GET(request: Request) {
   }
   const collectionTitles = new Map((collections ?? []).map((collection) => [collection.id, collection.title]));
   const { data: collectionItems, error: itemError } = collectionIds.length
-    ? await db.from("collection_items").select("collection_id,line_text,video_id,song_id,created_at").in("collection_id", collectionIds).order("created_at", { ascending: true })
+    ? await db.from("collection_items").select("collection_id,line_text,video_id,song_id,created_at").in("collection_id", collectionIds).is("broken_at", null).order("created_at", { ascending: true })
     : { data: [], error: null };
   if (itemError) {
     console.error("[api/courses] Could not load course collection counts", { code: itemError.code });
@@ -86,7 +86,7 @@ export async function GET(request: Request) {
     }
   }
   const { data: songs, error: songsError } = songIds.size
-    ? await db.from("songs").select("id,youtube_id,thumbnail_url").in("id", [...songIds])
+    ? await db.from("songs").select("id,youtube_id,thumbnail_url").in("id", [...songIds]).is("broken_at", null)
     : { data: [], error: null };
   if (songsError) {
     console.error("[api/courses] Could not load course collection thumbnails", { code: songsError.code });

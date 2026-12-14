@@ -44,6 +44,7 @@ function SongPageContent() {
   const [songDbId, setSongDbId] = useState<string | null>(null);
   const [songOwnerId, setSongOwnerId] = useState<string | null>(null);
   const [mediaTitle, setMediaTitle] = useState(lyricsTitle);
+  const [videoUnavailable, setVideoUnavailable] = useState(false);
   const [view, setView] = usePersistentState<View>(
     "lingo-clips:active-view",
     "read",
@@ -89,7 +90,15 @@ function SongPageContent() {
     playerRef.current?.pause();
   }, []);
   const handlePlayingChange = useCallback((isPlaying: boolean) => {
-    if (isPlaying) setHasPlaybackStarted(true);
+    if (isPlaying) {
+      setHasPlaybackStarted(true);
+      setVideoUnavailable(false);
+    }
+  }, []);
+  const handlePlayerError = useCallback((errorCode: number) => {
+    if (errorCode !== 100 && errorCode !== 101 && errorCode !== 150) return false;
+    setVideoUnavailable(true);
+    return true;
   }, []);
   function playFrom(seconds: number) {
     playerRef.current?.seekTo(seconds);
@@ -185,6 +194,7 @@ function SongPageContent() {
         <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("media.trainingSubtitle")}</p>
       </header>
       {error && <p role="alert" className="mx-auto mb-3 w-full text-sm text-destructive lg:w-[65%]">{error}</p>}
+      {videoUnavailable && <p role="status" className="mx-auto mb-3 w-full text-sm text-muted-foreground lg:w-[65%]">{t("media.videoUnavailable")}</p>}
 
       <div className="mx-auto mt-1 flex w-full flex-col gap-3 lg:w-[65%]">
         <LearningModeControls
@@ -201,7 +211,7 @@ function SongPageContent() {
           <p className="text-right text-xs text-muted-foreground" aria-live="polite">
             {t("game.line", { ...gameProgress, current: view === "read" ? readLinePosition : gameProgress.current })}
           </p>
-          <YouTubePlayer key={videoId} ref={playerRef} videoId={videoId} onTimeUpdate={setCurrentTime} onPlayingChange={handlePlayingChange} />
+          <YouTubePlayer key={videoId} ref={playerRef} videoId={videoId} onTimeUpdate={setCurrentTime} onPlayingChange={handlePlayingChange} onPlayerError={handlePlayerError} />
         </div>
         <TrainingStatsBar />
 

@@ -11,6 +11,8 @@ import {
 } from "react";
 import YouTube, { type YouTubeEvent, type YouTubePlayer as YTPlayer } from "react-youtube";
 import { AUDIO_END_BUFFER_SECONDS, AUDIO_START_BUFFER_SECONDS } from "@/lib/lyricTiming";
+import { isReportableYouTubeError, reportBrokenVideo } from "@/lib/reportBrokenVideo";
+import { useLanguage } from "@/context/LanguageContext";
 
 /**
  * Methods exposed to the parent component through a ref:
@@ -30,6 +32,8 @@ type Props = {
   videoId: string;
   autoPlay?: boolean;
   onReady?: () => void;
+  /** Return true when the parent handles an error and the player overlay should stay hidden. */
+  onPlayerError?: (errorCode: number) => boolean;
   /** Called about four times per second while the video is playing. */
   onTimeUpdate?: (seconds: number) => void;
   /** Called when playback starts (true) or pauses (false). */
@@ -68,15 +72,17 @@ function readPlayerValue<T>(player: YTPlayer, read: () => T, fallback: T): T {
 }
 
 const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
-  { videoId, autoPlay = false, onReady, onTimeUpdate, onPlayingChange },
+  { videoId, autoPlay = false, onReady, onPlayerError, onTimeUpdate, onPlayingChange },
   ref,
 ) {
+  const { t } = useLanguage();
   // Store the YouTube player instance when it becomes ready.
   const playerRef = useRef<YTPlayer | null>(null);
   const rangeEndRef = useRef<number | null>(null);
   const rangeFinishedRef = useRef<(() => void) | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playerError, setPlayerError] = useState<number | null>(null);
+  const [handledPlayerError, setHandledPlayerError] = useState(false);
 
   const runPlayerCommand = useCallback((player: YTPlayer, command: () => void, attempt = 0): boolean => {
     try {
@@ -185,6 +191,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
   const handleReady = (event: YouTubeEvent) => {
     playerRef.current = event.target;
     setPlayerError(null);
+    setHandledPlayerError(false);
     onReady?.();
     if (autoPlay) {
       runPlayerCommand(event.target, () => {
@@ -195,6 +202,16 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
 
   const handleError = (event: YouTubeEvent<number>) => {
     console.error("[YouTubePlayer] YouTube player error", { videoId, code: event.data });
+    if (isReportableYouTubeError(event.data)) reportBrokenVideo(videoId, event.data);
+    if (onPlayerError?.(event.data)) {
+      setPlayerError(null);
+      setHandledPlayerError(true);
+      return;
+    }
+    if (isReportableYouTubeError(event.data)) {
+      setPlayerError(event.data);
+      return;
+    }
     setPlayerError(event.data);
   };
 
@@ -202,6 +219,10 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
   const handleStateChange = async (event: YouTubeEvent<number>) => {
     const playing = event.data === STATE_PLAYING;
     setIsPlaying(playing);
+    if (playing) {
+      setPlayerError(null);
+      setHandledPlayerError(false);
+    }
     onPlayingChange?.(playing);
 
     if (event.data === STATE_ENDED && rangeEndRef.current !== null) {
@@ -246,12 +267,13 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
         onStateChange={handleStateChange}
         onError={handleError}
       />
+      {handledPlayerError && <div className="absolute inset-0 bg-black" aria-hidden="true" />}
       {playerError !== null && (
-        <p role="alert" className="absolute inset-x-0 bottom-0 bg-black/90 px-4 py-3 text-sm text-white">
-          {playerError === 150 || playerError === 101
-            ? `YouTube error ${playerError}: this video cannot be embedded. Please replace its video ID.`
-            : `YouTube could not play this video (error ${playerError}). Please try another video.`}
-        </p>
+        isReportableYouTubeError(playerError)
+          ? <div role="status" className="absolute inset-0 flex items-center justify-center bg-black/90 px-6 text-center text-sm text-white">{t("game.videoUnavailablePlayer")}</div>
+          : <p role="alert" className="absolute inset-x-0 bottom-0 bg-black/90 px-4 py-3 text-sm text-white">
+            {`YouTube could not play this video (error ${playerError}). Please try another video.`}
+          </p>
       )}
     </div>
   );

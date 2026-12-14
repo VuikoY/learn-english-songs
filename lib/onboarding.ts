@@ -79,18 +79,20 @@ export async function loadOnboardingCollection(
     .from("collection_items")
     .select("id,song_id,video_id,video_title,line_text,start_time,end_time")
     .eq("collection_id", collectionId)
+    .is("broken_at", null)
     .order("created_at", { ascending: true });
   if (itemError) throw new Error("ONBOARDING_COLLECTION_LOAD_FAILED");
 
   const songIds = [...new Set((itemRows ?? []).flatMap((item) => item.song_id ? [item.song_id] : []))];
   const { data: songRows, error: songError } = songIds.length > 0
-    ? await db.from("songs").select("id,youtube_id,title,created_by,transcripts(lines_json)").in("id", songIds)
+    ? await db.from("songs").select("id,youtube_id,title,created_by,broken_at,transcripts(lines_json)").in("id", songIds)
     : { data: [], error: null };
   if (songError) throw new Error("ONBOARDING_COLLECTION_LOAD_FAILED");
 
   const songsById = new Map((songRows ?? []).map((song) => [song.id, song]));
   const items = (itemRows ?? []).flatMap((item): CollectionLearningItem[] => {
     const song = item.song_id ? songsById.get(item.song_id) : undefined;
+    if (song?.broken_at) return [];
     const youtubeId = song?.youtube_id ?? item.video_id;
     const songTitle = song?.title ?? item.video_title;
     if (!youtubeId || !songTitle || !item.line_text.trim()) return [];

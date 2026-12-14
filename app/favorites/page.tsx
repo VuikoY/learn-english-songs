@@ -76,7 +76,7 @@ export default function FavoritesPage() {
       }
       const { data: songRows, error: songError } = mediaIds.length > 0
         ? await db.from("songs").select("id,youtube_id,title,thumbnail_url,language,genre,difficulty,content_type")
-          .in("id", mediaIds).eq("language", sourceLanguage)
+          .in("id", mediaIds).eq("language", sourceLanguage).is("broken_at", null)
         : { data: [], error: null };
       if (songError) throw songError;
       const songsById = new Map(((songRows ?? []) as unknown as CatalogSong[]).map((song) => [song.id, song]));
@@ -113,7 +113,7 @@ export default function FavoritesPage() {
       const visibleCollectionIds = (collectionRows ?? []).map((collection) => collection.id);
       const { data: itemRows, error: itemError } = visibleCollectionIds.length > 0
         ? await db.from("collection_items").select("collection_id,video_id,line_text")
-          .in("collection_id", visibleCollectionIds).order("created_at", { ascending: true })
+          .in("collection_id", visibleCollectionIds).is("broken_at", null).order("created_at", { ascending: true })
         : { data: [], error: null };
       if (itemError) throw itemError;
       const wordCounts = new Map<string, number>();

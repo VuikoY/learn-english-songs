@@ -29,7 +29,7 @@ export default function SongCatalog({ songs }: { songs: CatalogSong[] }) {
     const db = getSupabaseBrowserClient();
     if (!db) return;
     let active = true;
-    let query = db.from("songs").select("id,youtube_id,title,thumbnail_url,language,genre,difficulty,content_type").eq("is_public", true);
+    let query = db.from("songs").select("id,youtube_id,title,thumbnail_url,language,genre,difficulty,content_type").eq("is_public", true).is("broken_at", null);
     if (contentType !== "all") query = query.eq("content_type", contentType);
     void query.order("created_at", { ascending: false }).then(async ({ data, error }) => {
       if (!active) return;
