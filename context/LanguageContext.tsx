@@ -55,7 +55,19 @@ function persistLanguageSettings(settings: LanguageSettings) {
   document.cookie = `${LANGUAGE_SETTINGS_COOKIE}=${encodeURIComponent(JSON.stringify(settings))}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
 }
 
-export function LanguageProvider({ children, initialSettings }: { children: ReactNode; initialSettings: LanguageSettings }) {
+export function LanguageProvider({
+  children,
+  initialSettings,
+  hasSavedSettings,
+  hasSavedUiLanguage,
+  countryCode,
+}: {
+  children: ReactNode;
+  initialSettings: LanguageSettings;
+  hasSavedSettings: boolean;
+  hasSavedUiLanguage: boolean;
+  countryCode?: string;
+}) {
   const { userId, loading: authLoading } = useAuthState();
   const [settings, setSettings] = useState<LanguageSettings>(() => getInitialLanguages({ savedSettings: initialSettings }));
   const settingsRef = useRef(settings);
@@ -82,7 +94,13 @@ export function LanguageProvider({ children, initialSettings }: { children: Reac
             localStorage.setItem(GUEST_KEY, JSON.stringify(guest));
           } else {
             const savedGuest = readGuestSettings();
-            guest = savedGuest ?? initialSettings;
+            guest = savedGuest ?? (hasSavedSettings
+              ? initialSettings
+              : getInitialLanguages({
+                browserLanguage: navigator.language,
+                countryCode,
+                savedSettings: hasSavedUiLanguage ? { uiLanguage: initialSettings.uiLanguage } : undefined,
+              }));
           }
         } catch { /* Storage may be unavailable. */ }
         if (active) { setSettings(guest); setHydratedUserId(null); }
@@ -127,7 +145,7 @@ export function LanguageProvider({ children, initialSettings }: { children: Reac
     };
     void hydrate();
     return () => { active = false; };
-  }, [authLoading, hydratedUserId, initialSettings, userId]);
+  }, [authLoading, countryCode, hasSavedSettings, hasSavedUiLanguage, hydratedUserId, initialSettings, userId]);
 
   // Guest preferences live only in localStorage. Signed-in preferences live only in Supabase.
   useEffect(() => {

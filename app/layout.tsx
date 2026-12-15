@@ -35,10 +35,15 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const cookieStore = await cookies();
   const requestHeaders = await headers();
+  const countryCode = requestHeaders.get("x-vercel-ip-country")
+    ?? requestHeaders.get("cf-ipcountry")
+    ?? requestHeaders.get("x-country-code")
+    ?? undefined;
   const initialSettings = getInitialLanguages({
     settingsCookie: cookieStore.get(LANGUAGE_SETTINGS_COOKIE)?.value,
     uiLanguageCookie: cookieStore.get(UI_LANGUAGE_COOKIE)?.value,
     acceptLanguage: requestHeaders.get("accept-language") ?? undefined,
+    countryCode,
   });
   const initialUiLanguage = initialSettings.uiLanguage;
 
@@ -49,7 +54,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Providers initialSettings={initialSettings}>
+        <Providers
+          initialSettings={initialSettings}
+          hasSavedSettings={Boolean(cookieStore.get(LANGUAGE_SETTINGS_COOKIE)?.value)}
+          hasSavedUiLanguage={Boolean(cookieStore.get(UI_LANGUAGE_COOKIE)?.value)}
+          countryCode={countryCode}
+        >
           <Header />
           {children}
         </Providers>

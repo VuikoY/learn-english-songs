@@ -127,6 +127,7 @@ const ru = {
   "lang.ui": "Язык интерфейса",
   "lang.target": "Родной язык",
   "lang.source": "Язык, который я изучаю",
+  "lang.switcherHint": "Язык изучения и перевода — нажмите, чтобы изменить",
 
   "game.mode.label": "Режим игры",
   "game.mode.fillBlanks": "Собрать фразу",
@@ -709,6 +710,7 @@ const en: Dictionary = {
   "lang.ui": "Interface language",
   "lang.target": "Native language",
   "lang.source": "Language I’m learning",
+  "lang.switcherHint": "Learning and translation languages — click to change",
 
   "game.mode.label": "Game mode",
   "game.mode.fillBlanks": "Build the sentence",
@@ -1288,6 +1290,7 @@ const pl: Dictionary = {
   "lang.ui": "Język interfejsu",
   "lang.target": "Język ojczysty",
   "lang.source": "Język, którego się uczę",
+  "lang.switcherHint": "Język nauki i tłumaczenia — kliknij, aby zmienić",
 
   "game.mode.label": "Tryb gry",
   "game.mode.fillBlanks": "Ułóż zdanie",
@@ -1867,6 +1870,7 @@ const es: Dictionary = {
   "lang.ui": "Idioma de la interfaz",
   "lang.target": "Lengua materna",
   "lang.source": "Idioma que estoy aprendiendo",
+  "lang.switcherHint": "Idiomas de aprendizaje y traducción: haz clic para cambiarlos",
 
   "game.mode.label": "Modo de juego",
   "game.mode.fillBlanks": "Forma la frase",
@@ -2502,7 +2506,7 @@ const uk: Dictionary = {
   "collections.noSnippetsFound": "Фрагментів із цією фразою не знайдено.",
   "collections.minimumPublic": "Для публікації колекції потрібно щонайменше 3 фраз.",
   "collections.phraseCount": "Фраз: {count}",
-  "lang.settings": "Мови", "lang.ui": "Мова інтерфейсу", "lang.target": "Рідна мова", "lang.source": "Мова, яку я вивчаю",
+  "lang.settings": "Мови", "lang.ui": "Мова інтерфейсу", "lang.target": "Рідна мова", "lang.source": "Мова, яку я вивчаю", "lang.switcherHint": "Мова вивчення та перекладу — натисніть, щоб змінити",
   "game.mode.label": "Режим гри", "game.mode.fillBlanks": "Скласти фразу", "game.mode.fillBlanks.desc": "Обирайте слова з набору в правильному порядку", "game.mode.firstLetter": "Перша літера", "game.mode.firstLetter.desc": "Натисніть першу літеру наступного слова", "game.mode.firstLetter.activeRecallDisabled": "У режимі «З перекладу» доступне лише складання з набору слів",
   "game.tryAgain": "Спробувати ще раз",
   "game.phraseMix.settings": "Налаштування",

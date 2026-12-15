@@ -9,11 +9,28 @@ import type { LanguageSettings } from "@/types/game";
 import AchievementToast from "@/components/AchievementToast";
 import PostHogProvider from "@/components/PostHogProvider";
 
-export default function Providers({ children, initialSettings }: { children: ReactNode; initialSettings: LanguageSettings }) {
+export default function Providers({
+  children,
+  initialSettings,
+  hasSavedSettings,
+  hasSavedUiLanguage,
+  countryCode,
+}: {
+  children: ReactNode;
+  initialSettings: LanguageSettings;
+  hasSavedSettings: boolean;
+  hasSavedUiLanguage: boolean;
+  countryCode?: string;
+}) {
   return (
     <AuthProvider>
       <PostHogProvider />
-      <LanguageProvider initialSettings={initialSettings}>
+      <LanguageProvider
+        initialSettings={initialSettings}
+        hasSavedSettings={hasSavedSettings}
+        hasSavedUiLanguage={hasSavedUiLanguage}
+        countryCode={countryCode}
+      >
         <DailyWordCounterProvider>
           <TrainingStatsProvider>
             {children}

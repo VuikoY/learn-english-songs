@@ -1,11 +1,36 @@
 // components/LanguageSwitcher.tsx
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { useAuthState } from "@/context/AuthContext";
 import { LANGUAGE_CODES, LEARNING_LANGUAGE_CODES, LANGUAGES, isLanguage, type Language } from "@/types/game";
 import LanguageFlag from "@/components/LanguageFlag";
+
+const HINT_SEEN_KEY = "lingo-clips:language-switcher-hint-seen";
+const HINT_SEEN_EVENT = "lingo-language-switcher-hint-seen";
+
+function subscribeToHintSeen(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(HINT_SEEN_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(HINT_SEEN_EVENT, onStoreChange);
+  };
+}
+
+function isHintSeen() {
+  try {
+    return localStorage.getItem(HINT_SEEN_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function getServerHintDismissal() {
+  return true;
+}
 
 type FieldProps = {
   id: string;
@@ -63,6 +88,10 @@ function LanguageField({ id, label, value, onChange, options = LANGUAGE_CODES }:
 
 export default function LanguageSwitcher() {
   const menuRef = useRef<HTMLDetailsElement>(null);
+  const { userId, loading: authLoading } = useAuthState();
+  const [dismissedInThisView, setDismissedInThisView] = useState(false);
+  const hintSeen = useSyncExternalStore(subscribeToHintSeen, isHintSeen, getServerHintDismissal);
+  const showHint = !authLoading && !userId && !hintSeen && !dismissedInThisView;
   const {
     t,
     uiLanguage,
@@ -72,6 +101,21 @@ export default function LanguageSwitcher() {
     setTargetLanguage,
     setSourceLanguage,
   } = useLanguage();
+
+  useEffect(() => {
+    if (!showHint) return;
+    try {
+      localStorage.setItem(HINT_SEEN_KEY, "true");
+    } catch { /* The tooltip can still be dismissed for this visit. */ }
+  }, [showHint]);
+
+  function dismissHint() {
+    setDismissedInThisView(true);
+    try {
+      localStorage.setItem(HINT_SEEN_KEY, "true");
+    } catch { /* The hint remains dismissed for the current view. */ }
+    window.dispatchEvent(new Event(HINT_SEEN_EVENT));
+  }
 
   useEffect(() => {
     function handlePointerDown(event: PointerEvent) {
@@ -93,33 +137,50 @@ export default function LanguageSwitcher() {
   }, []);
 
   return (
-    // The native details element provides disclosure behavior without JavaScript.
-    <details ref={menuRef} className="relative shrink-0">
-      <summary className="flex h-8 cursor-pointer list-none items-center rounded-md px-1 text-sm hover:bg-muted [&::-webkit-details-marker]:hidden">
-        <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
-          <LanguageFlag code={targetLanguage} />
-          <span aria-hidden="true">→</span>
-          <LanguageFlag code={sourceLanguage} />
-        </span>
-        <span className="sr-only">{t("lang.settings")}: {LANGUAGES[targetLanguage].nativeName} → {LANGUAGES[sourceLanguage].nativeName}</span>
-      </summary>
+    <div className="relative shrink-0">
+      {/* The native details element provides disclosure behavior without JavaScript. */}
+      <details ref={menuRef} className="relative shrink-0">
+        <summary
+          aria-describedby={showHint ? "language-switcher-hint" : undefined}
+          onClick={dismissHint}
+          className="flex h-8 cursor-pointer list-none items-center gap-0.5 rounded-md border border-border bg-background/50 px-1.5 text-sm outline-none hover:border-primary/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
+        >
+          <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
+            <LanguageFlag code={targetLanguage} />
+            <span aria-hidden="true">→</span>
+            <LanguageFlag code={sourceLanguage} />
+          </span>
+          <ChevronDown className="size-3 text-muted-foreground" aria-hidden="true" />
+          <span className="sr-only">{t("lang.settings")}: {LANGUAGES[targetLanguage].nativeName} → {LANGUAGES[sourceLanguage].nativeName}</span>
+        </summary>
 
-      <div className="fixed left-3 right-3 top-12 z-50 mx-auto w-auto max-w-xs space-y-3 rounded-xl border bg-background p-3 shadow-lg sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64">
-        <LanguageField
-          id="lang-target"
-          label={t("lang.target")}
-          value={targetLanguage}
-          onChange={setTargetLanguage}
-        />
-        <LanguageField
-          id="lang-source"
-          label={t("lang.source")}
-          value={sourceLanguage}
-          onChange={(language) => { if (language === "en" || language === "pl") setSourceLanguage(language); }}
-          options={LEARNING_LANGUAGE_CODES}
-        />
-        <LanguageField id="lang-ui" label={t("lang.ui")} value={uiLanguage} onChange={setUiLanguage} />
-      </div>
-    </details>
+        <div className="fixed left-3 right-3 top-12 z-50 mx-auto w-auto max-w-xs space-y-3 rounded-xl border bg-background p-3 shadow-lg sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64">
+          <LanguageField
+            id="lang-target"
+            label={t("lang.target")}
+            value={targetLanguage}
+            onChange={setTargetLanguage}
+          />
+          <LanguageField
+            id="lang-source"
+            label={t("lang.source")}
+            value={sourceLanguage}
+            onChange={(language) => { if (language === "en" || language === "pl") setSourceLanguage(language); }}
+            options={LEARNING_LANGUAGE_CODES}
+          />
+          <LanguageField id="lang-ui" label={t("lang.ui")} value={uiLanguage} onChange={setUiLanguage} />
+        </div>
+      </details>
+
+      {showHint && (
+        <span
+          id="language-switcher-hint"
+          role="tooltip"
+          className="pointer-events-none absolute right-0 top-full z-[80] mt-2 w-64 rounded-md border bg-background px-3 py-2 text-xs leading-snug text-foreground shadow-lg"
+        >
+          {t("lang.switcherHint")}
+        </span>
+      )}
+    </div>
   );
 }
