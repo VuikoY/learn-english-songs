@@ -806,7 +806,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
           onSaved={onLineSaved}
         />
         <div className="relative min-w-0 flex-1">
-          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-3 text-xl leading-snug">
+          <p className="flex flex-wrap items-baseline gap-x-[14px] gap-y-3 text-xl leading-snug">
             {round.tokens.map((token) => {
               // 1) This word is not hidden; show it as-is.
               if (!token.hidden) {
@@ -835,8 +835,10 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
                   <span
                     role="img"
                     aria-label={t("game.hiddenWord")}
-                    style={{ width: `${Math.min(Math.max(token.core.length, 2), 14)}ch` }}
-                    className="inline-flex min-w-8 items-center justify-center px-1 text-center leading-none text-foreground"
+                    style={effectiveSettings.mode === "first-letter"
+                      ? undefined
+                      : { width: `${Math.min(Math.max(token.core.length, 2), 14)}ch` }}
+                    className={`inline-flex items-center justify-center text-center leading-none text-foreground ${effectiveSettings.mode === "first-letter" ? "" : "min-w-8 px-1"}`}
                   >
                     {effectiveSettings.mode === "first-letter" ? maskWordPreservingApostrophes(token.core) : "___"}
                   </span>

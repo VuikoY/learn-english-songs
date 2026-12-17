@@ -18,6 +18,8 @@ type Props = {
   translationExpanded?: boolean;
   translationDisabled?: boolean;
   phraseMixLayout?: boolean;
+  compactMobile?: boolean;
+  onActionPointerDown?: () => void;
   onTranslation: () => void;
 };
 
@@ -48,6 +50,8 @@ export default function PlayerControlBar({
   translationExpanded = false,
   translationDisabled = false,
   phraseMixLayout = false,
+  compactMobile = false,
+  onActionPointerDown,
   onTranslation,
 }: Props) {
   const { t } = useLanguage();
@@ -63,11 +67,14 @@ export default function PlayerControlBar({
       : t("lyrics.translateLine");
 
   return (
-    <div className={phraseMixLayout ? "w-full !mb-1" : "w-full"}>
-      <div className={`flex w-full items-center justify-between gap-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-2 py-1.5 text-neutral-100 ${phraseMixLayout ? "md:grid md:grid-cols-[auto_minmax(180px,1fr)_auto] md:px-3" : "sm:grid sm:grid-cols-[auto_minmax(180px,1fr)_auto] sm:px-3"}`}>
+    <div className={phraseMixLayout
+      ? `w-full ${compactMobile ? "md:!mb-1 max-md:-mt-1 max-md:mb-[-8px]" : "!mb-1"}`
+      : "w-full"}
+    >
+      <div className={`flex w-full items-center justify-between gap-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-2 py-1.5 text-neutral-100 ${compactMobile ? "max-md:py-0.5" : ""} ${phraseMixLayout ? "md:grid md:grid-cols-[auto_minmax(180px,1fr)_auto] md:px-3" : "sm:grid sm:grid-cols-[auto_minmax(180px,1fr)_auto] sm:px-3"}`}>
         <Button
           className={phraseMixLayout
-            ? "h-9 min-h-[36px] gap-1.5 whitespace-nowrap px-2 text-white hover:text-white md:h-8 md:min-h-0 md:px-3"
+            ? `h-9 min-h-[36px] gap-1.5 whitespace-nowrap px-2 text-white hover:text-white md:h-8 md:min-h-0 md:px-3 ${compactMobile ? "max-md:h-8 max-md:min-h-8" : ""}`
             : "h-9 min-h-[36px] min-w-[36px] w-9 gap-0 whitespace-nowrap px-0 text-white hover:text-white sm:h-8 sm:min-h-0 sm:min-w-0 sm:w-fit sm:gap-1.5 sm:px-3"}
           type="button"
           size="sm"
@@ -75,6 +82,11 @@ export default function PlayerControlBar({
           disabled={replayDisabled || replayLocked}
           title={replayTitle}
           aria-label={replayTitle}
+          onPointerDown={(event) => {
+            if (!onActionPointerDown) return;
+            event.preventDefault();
+            onActionPointerDown();
+          }}
           onClick={onReplay}
         >
           {phraseMixLayout ? (
@@ -125,7 +137,7 @@ export default function PlayerControlBar({
 
         <Button
           className={phraseMixLayout
-            ? "h-9 min-h-[36px] gap-1.5 whitespace-nowrap px-2 text-white hover:text-white md:h-8 md:min-h-0 md:px-3"
+            ? `h-9 min-h-[36px] gap-1.5 whitespace-nowrap px-2 text-white hover:text-white md:h-8 md:min-h-0 md:px-3 ${compactMobile ? "max-md:h-8 max-md:min-h-8" : ""}`
             : "h-9 min-h-[36px] min-w-[36px] w-9 gap-0 whitespace-nowrap px-0 text-white hover:text-white sm:h-8 sm:min-h-0 sm:min-w-0 sm:w-auto sm:gap-1.5 sm:px-3"}
           type="button"
           size="sm"
@@ -134,6 +146,11 @@ export default function PlayerControlBar({
           aria-label={translationTitle}
           aria-expanded={translationExpanded}
           disabled={translationDisabled || translationLoading}
+          onPointerDown={(event) => {
+            if (!onActionPointerDown) return;
+            event.preventDefault();
+            onActionPointerDown();
+          }}
           onClick={onTranslation}
         >
           {phraseMixLayout ? (
