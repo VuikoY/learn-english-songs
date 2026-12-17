@@ -2,6 +2,7 @@
 
 import { Globe, Loader2, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TodayWordsLink } from "@/components/game/TrainingStatsBar";
 import { useLanguage } from "@/context/LanguageContext";
 
 type Props = {
@@ -74,7 +75,7 @@ export default function PlayerControlBar({
       <div className={`flex w-full items-center justify-between gap-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-2 py-1.5 text-neutral-100 ${compactMobile ? "max-md:py-0.5" : ""} ${phraseMixLayout ? "md:grid md:grid-cols-[auto_minmax(180px,1fr)_auto] md:px-3" : "sm:grid sm:grid-cols-[auto_minmax(180px,1fr)_auto] sm:px-3"}`}>
         <Button
           className={phraseMixLayout
-            ? `h-9 min-h-[36px] gap-1.5 whitespace-nowrap px-2 text-white hover:text-white md:h-8 md:min-h-0 md:px-3 ${compactMobile ? "max-md:h-8 max-md:min-h-8" : ""}`
+            ? `h-9 min-h-[36px] gap-1.5 whitespace-nowrap px-2 text-white hover:text-white md:h-8 md:min-h-0 md:px-3 ${compactMobile ? "max-md:order-1 max-md:h-8 max-md:min-h-8" : ""}`
             : "h-9 min-h-[36px] min-w-[36px] w-9 gap-0 whitespace-nowrap px-0 text-white hover:text-white sm:h-8 sm:min-h-0 sm:min-w-0 sm:w-fit sm:gap-1.5 sm:px-3"}
           type="button"
           size="sm"
@@ -137,7 +138,7 @@ export default function PlayerControlBar({
 
         <Button
           className={phraseMixLayout
-            ? `h-9 min-h-[36px] gap-1.5 whitespace-nowrap px-2 text-white hover:text-white md:h-8 md:min-h-0 md:px-3 ${compactMobile ? "max-md:h-8 max-md:min-h-8" : ""}`
+            ? `h-9 min-h-[36px] gap-1.5 whitespace-nowrap px-2 text-white hover:text-white md:h-8 md:min-h-0 md:px-3 ${compactMobile ? "max-md:order-3 max-md:h-8 max-md:min-h-8" : ""}`
             : "h-9 min-h-[36px] min-w-[36px] w-9 gap-0 whitespace-nowrap px-0 text-white hover:text-white sm:h-8 sm:min-h-0 sm:min-w-0 sm:w-auto sm:gap-1.5 sm:px-3"}
           type="button"
           size="sm"
@@ -164,6 +165,7 @@ export default function PlayerControlBar({
             </>
           )}
         </Button>
+        {phraseMixLayout && compactMobile && <TodayWordsLink compact />}
       </div>
       {phraseMixLayout && (
         <div className="mt-1 grid grid-cols-2 gap-2 text-[8px] leading-tight uppercase tracking-tight text-muted-foreground md:grid-cols-[auto_minmax(180px,1fr)_auto]">

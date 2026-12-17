@@ -219,6 +219,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const inputRef = useRef<HTMLInputElement>(null);
   const gameSectionRef = useRef<HTMLElement>(null);
   const keyboardBaseHeightRef = useRef<number | null>(null);
+  const inputFocusScrollTimeoutRef = useRef<number | null>(null);
   const [inputViewportHeight, setInputViewportHeight] = useState<number | null>(null);
   const wordClickHintSeenRef = useRef(false);
   const pausedAtBoundaryRef = useRef(false);
@@ -284,7 +285,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const courseMixProgressPercent = courseMixTotalWords > 0
     ? courseMixCompletedWords / courseMixTotalWords * 100
     : 0;
-  const compactMobileLayout = !courseMix && (compactView || isInputFocused);
+  const compactMobileLayout = !courseMix && compactView;
   const keyboardViewportHeight = compactMobileLayout && isInputFocused ? inputViewportHeight : null;
 
   useEffect(() => {
@@ -326,24 +327,42 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     queueMicrotask(() => {
       try {
         const savedCompactView = localStorage.getItem(COMPACT_VIEW_KEY);
-        const defaultCompactView = window.matchMedia("(max-width: 767px)").matches;
-        if (active) {
-          setCompactView(savedCompactView === "true"
-            ? true
-            : savedCompactView === "false"
-              ? false
-              : defaultCompactView);
-        }
+        if (active) setCompactView(savedCompactView === "true");
       } catch (reason) {
         console.error("[phrase-mix] Could not read the compact view preference.", {
           code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
         });
-        if (active) setCompactView(window.matchMedia("(max-width: 767px)").matches);
+        if (active) setCompactView(false);
       }
       if (active) setCompactViewPreferenceLoaded(true);
     });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!isInputFocused) return;
+
+    const scrollToTop = () => {
+      if (inputFocusScrollTimeoutRef.current !== null) {
+        window.clearTimeout(inputFocusScrollTimeoutRef.current);
+      }
+      inputFocusScrollTimeoutRef.current = window.setTimeout(() => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        inputFocusScrollTimeoutRef.current = null;
+      }, 200);
+    };
+
+    scrollToTop();
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", scrollToTop);
+    return () => {
+      viewport?.removeEventListener("resize", scrollToTop);
+      if (inputFocusScrollTimeoutRef.current !== null) {
+        window.clearTimeout(inputFocusScrollTimeoutRef.current);
+        inputFocusScrollTimeoutRef.current = null;
+      }
+    };
+  }, [isInputFocused]);
 
   useEffect(() => {
     if (!loadingPhrase && phrase?.activeRecall) {
@@ -1480,15 +1499,15 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         : { height: `${keyboardViewportHeight}px`, overflowY: "auto" }}
       aria-busy={loadingPhrase}
     >
-      <header className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 ${compactMobileLayout ? "order-[30] md:order-none" : ""}`}>
-        <h1 className="col-start-1 row-start-1 text-left text-xl font-bold tracking-tight sm:text-2xl">{courseMix?.title ?? t("game.phraseMix.title")}</h1>
-        <p className="col-start-1 row-start-2 hidden text-left text-sm leading-relaxed text-muted-foreground sm:block">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
+      <header className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 ${compactMobileLayout ? "order-[50] md:order-none" : ""}`}>
+        <h1 className={`col-start-1 row-start-1 text-left text-xl font-bold tracking-tight sm:text-2xl ${compactMobileLayout ? "max-md:hidden" : ""}`}>{courseMix?.title ?? t("game.phraseMix.title")}</h1>
+        <p className={`col-start-1 row-start-2 hidden text-left text-sm leading-relaxed text-muted-foreground sm:block ${compactMobileLayout ? "max-md:hidden" : ""}`}>{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
         {!courseMix && (
           <Button
             type="button"
             size="sm"
             variant="outline"
-            className="col-start-2 row-start-1 h-8 shrink-0 gap-1.5 px-2.5"
+            className={`row-start-1 h-8 shrink-0 gap-1.5 px-2.5 ${compactMobileLayout ? "col-start-1 max-md:col-span-2 max-md:w-full" : "col-start-2"}`}
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen((open) => !open)}
           >
@@ -1498,7 +1517,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         )}
       </header>
       {!courseMix && (
-        <div className={`grid overflow-hidden transition-[grid-template-rows,opacity] duration-300 ${compactMobileLayout ? "order-[31] md:order-none" : ""} ${filtersOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+        <div className={`grid overflow-hidden transition-[grid-template-rows,opacity] duration-300 ${compactMobileLayout ? "order-[51] md:order-none" : ""} ${filtersOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
           <div className="min-h-0">
             <div className="flex flex-col gap-2 rounded-xl border bg-card p-3 text-sm sm:flex-row sm:items-center sm:gap-4">
               <label className="flex items-center gap-2">
@@ -1595,7 +1614,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
               : "game.skipLimit")}
         </p>
       )}
-      {!courseMix && <div className={`flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100 ${compactMobileLayout ? "order-[32] md:order-none" : ""}`} aria-live="polite">
+      {!courseMix && <div className={`flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100 ${compactMobileLayout ? "max-md:hidden md:order-none" : ""}`} aria-live="polite">
         {phrase ? <>
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-xs font-medium text-zinc-200">{t(phrase.sourceType === "collection" ? "favorites.collectionBadge" : "favorites.mediaBadge")}</span>
@@ -1680,7 +1699,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         )}
       </div>
 
-      <div className={`${compactMobileLayout ? "order-[33] md:order-none" : ""}`}>
+      <div className={compactMobileLayout ? "max-md:hidden" : ""}>
         <TrainingStatsBar />
       </div>
 
