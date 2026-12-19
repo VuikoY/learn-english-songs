@@ -30,15 +30,14 @@ export function TodayWordsLink({ compact = false }: TodayWordsLinkProps) {
       title={`${detailsTitle}: ${formattedWordsToday}`}
       aria-label={`${detailsTitle}: ${formattedWordsToday}`}
       className={compact
-        ? "max-md:order-2 max-md:flex max-md:min-w-0 max-md:flex-col max-md:items-center max-md:justify-center max-md:rounded-lg max-md:transition-colors max-md:hover:bg-white/10 max-md:focus-visible:outline-none max-md:focus-visible:ring-2 max-md:focus-visible:ring-orange-400 md:hidden"
+        ? "flex size-9 shrink-0 flex-col items-center justify-center rounded border border-neutral-800 bg-neutral-900 text-neutral-100 transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 md:hidden"
         : "min-w-0 cursor-pointer rounded-lg transition-colors duration-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400"}
     >
       {compact ? (
         <>
-          <p className="max-md:truncate max-md:text-[10px] max-md:leading-tight max-md:text-neutral-300">{todayLabel}</p>
-          <p className="max-md:flex max-md:items-center max-md:justify-center max-md:gap-1" aria-live="polite">
-            <Flame key={increaseId} aria-hidden="true" className={`size-3 shrink-0 fill-yellow-400 text-yellow-500${increaseId ? " daily-counter-flash" : ""}`} />
-            <span className="text-[10px] font-semibold tabular-nums">{formattedWordsToday}</span>
+          <p className="max-w-full truncate text-[7px] leading-tight text-neutral-300">{todayLabel}</p>
+          <p className="mt-0.5 flex items-center justify-center" aria-live="polite">
+            <span className="text-[8px] font-semibold tabular-nums">{formattedWordsToday}</span>
           </p>
         </>
       ) : (
@@ -57,6 +56,22 @@ export function TodayWordsLink({ compact = false }: TodayWordsLinkProps) {
         </>
       )}
     </Link>
+  );
+}
+
+export function CompactStreakBadge() {
+  const { currentStreak } = useTrainingStats();
+  const { t } = useLanguage();
+
+  return (
+    <div
+      className="flex size-9 shrink-0 flex-col items-center justify-center rounded border border-neutral-800 bg-neutral-900 px-0.5 text-center text-neutral-100"
+      title={`${t("game.phraseMix.currentStreak")}: ${currentStreak}`}
+      aria-label={`${t("game.phraseMix.currentStreak")}: ${currentStreak}`}
+    >
+      <span className="max-w-full truncate text-[7px] font-medium leading-tight text-neutral-300">{t("game.phraseMix.compactStreak")}</span>
+      <span className="text-[8px] font-semibold tabular-nums">{currentStreak}</span>
+    </div>
   );
 }
 

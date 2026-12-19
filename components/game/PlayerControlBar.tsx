@@ -2,7 +2,7 @@
 
 import { Globe, Loader2, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { TodayWordsLink } from "@/components/game/TrainingStatsBar";
+import { CompactStreakBadge, TodayWordsLink } from "@/components/game/TrainingStatsBar";
 import { useLanguage } from "@/context/LanguageContext";
 
 type Props = {
@@ -22,6 +22,7 @@ type Props = {
   compactMobile?: boolean;
   onActionPointerDown?: () => void;
   onTranslation: () => void;
+  compactRail?: "left" | "right";
 };
 
 function emphasizeShortcut(text: string, shortcut: "1" | "2") {
@@ -54,6 +55,7 @@ export default function PlayerControlBar({
   compactMobile = false,
   onActionPointerDown,
   onTranslation,
+  compactRail,
 }: Props) {
   const { t } = useLanguage();
   const replayTitle = phraseMixLayout
@@ -67,9 +69,44 @@ export default function PlayerControlBar({
       ? t("lyrics.translationHide")
       : t("lyrics.translateLine");
 
+  if (compactRail) {
+    const isReplayRail = compactRail === "left";
+    const compactLabel = isReplayRail ? t("game.phraseMix.listen") : t("game.phraseMix.translateLabel");
+    return (
+      <div className="grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)_36px] gap-0.5 max-md:w-9">
+        <Button
+          className="flex h-full w-9 flex-col justify-center gap-1 whitespace-normal border border-neutral-800 bg-neutral-900 px-0.5 py-1.5 text-center text-white hover:bg-neutral-800 hover:text-white"
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={isReplayRail ? replayDisabled || replayLocked : translationDisabled || translationLoading}
+          title={isReplayRail ? replayTitle : translationTitle}
+          aria-label={isReplayRail ? replayTitle : translationTitle}
+          aria-expanded={isReplayRail ? undefined : translationExpanded}
+          onPointerDown={(event) => {
+            if (!onActionPointerDown) return;
+            event.preventDefault();
+            onActionPointerDown();
+          }}
+          onClick={isReplayRail ? onReplay : onTranslation}
+        >
+          <strong className="text-xs font-normal leading-none" aria-hidden="true">{isReplayRail ? "1" : "2"}</strong>
+          <span className="flex flex-col items-center text-[9px] font-normal leading-[0.95]" aria-hidden="true">
+            {Array.from(compactLabel).map((letter, index) => (
+              <span key={`${letter}-${index}`}>{letter}</span>
+            ))}
+          </span>
+        </Button>
+        <div className="flex h-9 items-end">
+          {isReplayRail ? <TodayWordsLink compact /> : <CompactStreakBadge />}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={phraseMixLayout
-      ? `w-full ${compactMobile ? "md:!mb-1 max-md:-mt-1 max-md:mb-[-8px]" : "!mb-1"}`
+      ? `w-full ${compactMobile ? "hidden md:block md:!mb-1" : "!mb-1"}`
       : "w-full"}
     >
       <div className={`flex w-full items-center justify-between gap-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-2 py-1.5 text-neutral-100 ${compactMobile ? "max-md:py-0.5" : ""} ${phraseMixLayout ? "md:grid md:grid-cols-[auto_minmax(180px,1fr)_auto] md:px-3" : "sm:grid sm:grid-cols-[auto_minmax(180px,1fr)_auto] sm:px-3"}`}>
@@ -167,7 +204,7 @@ export default function PlayerControlBar({
         </Button>
         {phraseMixLayout && compactMobile && <TodayWordsLink compact />}
       </div>
-      {phraseMixLayout && (
+      {phraseMixLayout && !compactMobile && (
         <div className="mt-1 grid grid-cols-2 gap-2 text-[8px] leading-tight uppercase tracking-tight text-muted-foreground md:grid-cols-[auto_minmax(180px,1fr)_auto]">
           <span className="min-w-0">{emphasizeShortcut(t("game.phraseMix.replayHint"), "1")}</span>
           <span aria-hidden="true" className="hidden md:block" />

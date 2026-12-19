@@ -9,14 +9,15 @@ type Props = {
   /** Called when a word is selected; the parent validates the answer. */
   onPick: (item: BankItem) => void;
   disabled?: boolean;
+  compact?: boolean;
 };
 
-export default function WordBank({ items, onPick, disabled = false }: Props) {
+export default function WordBank({ items, onPick, disabled = false, compact = false }: Props) {
   const { t } = useLanguage();
 
   return (
-    <div className="rounded-xl border bg-card/95 p-3 shadow-lg backdrop-blur">
-      <p className="mb-2 text-xs font-medium text-muted-foreground">{t("game.wordBank")}</p>
+    <div className="rounded-xl border bg-card/95 p-2 shadow-lg backdrop-blur">
+      {!compact && <p className="mb-2 text-xs font-medium text-muted-foreground">{t("game.wordBank")}</p>}
 
       <div className="flex flex-wrap gap-2">
         {items.map((item) => (

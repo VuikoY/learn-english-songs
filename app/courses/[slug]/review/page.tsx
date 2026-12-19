@@ -417,7 +417,7 @@ export default function CourseReviewPage() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-3 px-4 pb-5 pt-3 sm:pt-5">
+    <main className="mx-auto w-full max-w-6xl space-y-3 px-1 pb-5 pt-3 sm:px-4 sm:pt-5">
       {items.length === 0 ? (
         <section>
           <h1 className="text-xl font-bold sm:text-2xl">{course.title}</h1>
