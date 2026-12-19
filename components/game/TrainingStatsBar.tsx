@@ -15,7 +15,7 @@ export function TodayWordsLink({ compact = false }: TodayWordsLinkProps) {
   const { userId } = useAuthState();
   const { wordsToday, increaseId } = useDailyWordCounter();
   const { t, uiLanguage } = useLanguage();
-  const todayLabel = uiLanguage === "uk" ? "Сьогодні" : uiLanguage === "en" ? "Today" : t("game.phraseMix.wordsToday");
+  const todayLabel = compact ? t("game.phraseMix.compactToday") : t("game.phraseMix.wordsToday");
   const detailsTitle = uiLanguage === "uk" ? "Переглянути детальну статистику"
     : uiLanguage === "en" ? "View detailed statistics"
       : uiLanguage === "ru" ? "Посмотреть подробную статистику"

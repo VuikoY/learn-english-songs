@@ -1,9 +1,10 @@
 "use client";
 
-import { Globe, Loader2, LockKeyhole } from "lucide-react";
+import { ArrowDown, Globe, Loader2, LockKeyhole, RotateCw, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CompactStreakBadge, TodayWordsLink } from "@/components/game/TrainingStatsBar";
 import { useLanguage } from "@/context/LanguageContext";
+import LanguageFlag from "@/components/LanguageFlag";
 
 type Props = {
   replayDisabled?: boolean;
@@ -57,7 +58,7 @@ export default function PlayerControlBar({
   onTranslation,
   compactRail,
 }: Props) {
-  const { t } = useLanguage();
+  const { t, sourceLanguage, targetLanguage } = useLanguage();
   const replayTitle = phraseMixLayout
     ? t("game.phraseMix.listen")
     : replayLocked
@@ -71,7 +72,6 @@ export default function PlayerControlBar({
 
   if (compactRail) {
     const isReplayRail = compactRail === "left";
-    const compactLabel = isReplayRail ? t("game.phraseMix.listen") : t("game.phraseMix.translateLabel");
     return (
       <div className="grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)_36px] gap-0.5 max-md:w-9">
         <Button
@@ -90,12 +90,21 @@ export default function PlayerControlBar({
           }}
           onClick={isReplayRail ? onReplay : onTranslation}
         >
-          <strong className="text-xs font-normal leading-none" aria-hidden="true">{isReplayRail ? "1" : "2"}</strong>
-          <span className="flex flex-col items-center text-[9px] font-normal leading-[0.95]" aria-hidden="true">
-            {Array.from(compactLabel).map((letter, index) => (
-              <span key={`${letter}-${index}`}>{letter}</span>
-            ))}
-          </span>
+          {isReplayRail ? (
+            <span className="flex flex-col items-center gap-1" aria-hidden="true">
+              <strong className="text-xs font-normal leading-none">1</strong>
+              <Volume2 className="size-4" />
+              <span className="h-0.5 w-5 rounded-full bg-current" />
+              <RotateCw className="size-3.5" />
+            </span>
+          ) : (
+            <span className="flex flex-col items-center gap-0.5" aria-hidden="true">
+              <strong className="mb-0.5 text-xs font-normal leading-none">2</strong>
+              <LanguageFlag code={sourceLanguage} />
+              <ArrowDown className="size-3" />
+              <LanguageFlag code={targetLanguage} />
+            </span>
+          )}
         </Button>
         <div className="flex h-9 items-end">
           {isReplayRail ? <TodayWordsLink compact /> : <CompactStreakBadge />}
