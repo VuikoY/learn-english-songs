@@ -17,9 +17,9 @@ export default function WordBank({ items, onPick, disabled = false, compact = fa
 
   return (
     <div className="rounded-xl border bg-card/95 p-2 shadow-lg backdrop-blur">
-      {!compact && <p className="mb-2 text-xs font-medium text-muted-foreground">{t("game.wordBank")}</p>}
+      <p className={`mb-2 text-center text-xs font-medium text-muted-foreground ${compact ? "hidden md:block" : ""}`}>{t("game.wordBank")}</p>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         {items.map((item) => (
           <button
             key={item.id}

@@ -788,7 +788,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
               <Button type="button" variant="outline" size="sm" onClick={() => void showLineTranslation()}>{t("game.tryAgain")}</Button>
             </div>
           )}
-          {currentLineTranslation && <p className="text-xl font-semibold leading-snug text-foreground sm:text-2xl">{currentLineTranslation}</p>}
+          {currentLineTranslation && <p className="text-center text-xl font-semibold leading-snug text-foreground sm:text-2xl">{currentLineTranslation}</p>}
         </div>
       )}
 
@@ -806,7 +806,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
           onSaved={onLineSaved}
         />
         <div className="relative min-w-0 flex-1">
-          <p className="flex flex-wrap items-baseline gap-x-[14px] gap-y-3 text-xl leading-snug">
+          <p className="flex flex-wrap items-baseline justify-center gap-x-[14px] gap-y-3 text-center text-xl leading-snug">
             {round.tokens.map((token) => {
               // 1) This word is not hidden; show it as-is.
               if (!token.hidden) {
@@ -885,7 +885,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
         </div>
         </div>
         {!activeRecall && expandedTranslationKey === currentTranslationKey && (
-          <div className="mt-3 rounded bg-muted/50 px-3 py-2 text-sm text-muted-foreground" aria-live="polite">
+          <div className="mt-3 rounded bg-muted/50 px-3 py-2 text-center text-sm text-muted-foreground" aria-live="polite">
             {lineTranslationStates[currentTranslationKey] === "loading" && t("lyrics.translationLoading")}
             {lineTranslationStates[currentTranslationKey] === "error" && (
               <p role="alert" className="text-destructive">

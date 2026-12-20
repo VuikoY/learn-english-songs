@@ -1473,7 +1473,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   return (
     <section
       ref={gameSectionRef}
-      className={`flex flex-col ${compactMobileLayout ? "gap-0.5 max-md:gap-0.5" : "gap-3"} ${courseMix ? "mx-auto w-full lg:w-[65%]" : ""}`}
+      className={`flex flex-col gap-3 ${compactMobileLayout ? "max-md:gap-0.5" : ""} ${courseMix ? "mx-auto w-full lg:w-[65%]" : ""}`}
       style={keyboardViewportHeight === null
         ? undefined
         : { height: `${keyboardViewportHeight}px`, overflowY: "auto" }}
@@ -1481,13 +1481,13 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     >
       <header className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 ${compactMobileLayout ? "order-[50] md:order-none" : ""}`}>
         <h1 className="col-start-1 row-start-1 text-left text-xl font-bold tracking-tight sm:text-2xl">{courseMix?.title ?? t("game.phraseMix.title")}</h1>
-        <p className="col-start-1 row-start-2 text-left text-sm leading-relaxed text-muted-foreground">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
+        <p className="col-start-1 row-start-2 hidden text-left text-sm leading-relaxed text-muted-foreground sm:block max-md:block">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
         {!courseMix && (
           <Button
             type="button"
             size="sm"
             variant="outline"
-            className={`row-start-1 h-8 shrink-0 gap-1.5 px-2.5 ${compactMobileLayout ? "col-start-1 max-md:hidden" : "col-start-2"}`}
+            className="row-start-1 hidden h-8 w-fit shrink-0 justify-self-end gap-1.5 px-2.5 md:col-start-2 md:inline-flex"
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen((open) => !open)}
           >
@@ -1787,7 +1787,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         <div className="rounded-xl border border-primary/40 bg-primary/10 px-2 py-1 text-center" aria-live="polite">
           {lineTranslationStatus === "loading" && <p className="text-sm text-muted-foreground">{t("lyrics.translationLoading")}</p>}
           {lineTranslationStatus === "error" && <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{lineTranslationError}</p><Button type="button" size="sm" variant="outline" onClick={() => void showLineTranslation()}>{t("game.tryAgain")}</Button></div>}
-          {lineTranslation && <p className="text-lg font-semibold leading-snug text-foreground sm:text-xl">{lineTranslation}</p>}
+          {lineTranslation && <p className="text-center text-lg font-semibold leading-snug text-foreground sm:text-xl">{lineTranslation}</p>}
         </div>
       )}
 
@@ -1853,7 +1853,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
             <div className="relative min-w-0 flex-1">
               {phrase && (
                 <>
-              <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-lg leading-snug">
+              <p className="flex flex-wrap items-baseline justify-center gap-x-1.5 gap-y-1 text-center text-lg leading-snug">
                 {round && round.tokens.map((token) => {
                   const wasRevealed = round.revealedIds.includes(token.id);
                   const wasFilled = round.filledIds.includes(token.id);
@@ -1898,7 +1898,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
                 })}
               </p>
               {!userId && !loadingPhrase && !wordBankHintSeen && phrase.onboardingLanguage && phrase.gameMode === "fill-blanks" && round?.filledIds.length === 0 && (
-                <p className={`mt-2 text-sm text-muted-foreground/75 ${compactMobileLayout ? "max-md:hidden" : ""}`}>{t("game.phraseMix.wordBankHint")}</p>
+                <p className={`mt-2 text-center text-sm text-muted-foreground/75 ${compactMobileLayout ? "max-md:hidden" : ""}`}>{t("game.phraseMix.wordBankHint")}</p>
               )}
               </>
               )}
@@ -1959,7 +1959,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
             </p>
           )}
           {translationExpanded && !phrase.activeRecall && (
-            <div className="mt-3 rounded bg-muted/50 px-1 py-0 text-sm text-muted-foreground" aria-live="polite">
+            <div className="mt-3 rounded bg-muted/50 px-1 py-0 text-center text-sm text-muted-foreground" aria-live="polite">
               {lineTranslationStatus === "loading" && t("lyrics.translationLoading")}
               {lineTranslationStatus === "error" && <p role="alert" className="text-destructive">{lineTranslationError}</p>}
               {lineTranslation && <p>{lineTranslation}</p>}
@@ -1970,7 +1970,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       </div>
 
       {phrase?.gameMode === "fill-blanks" && round && (
-        <WordBank compact={compactMobileLayout} items={round.bank} onPick={handlePickWord} disabled={loadingPhrase || (phrase.activeRecall && !playerReady)} />
+        <WordBank compact items={round.bank} onPick={handlePickWord} disabled={loadingPhrase || (phrase.activeRecall && !playerReady)} />
       )}
 
       {!courseMix && <div className="hidden max-md:block"><TrainingStatsBar hideToday /></div>}
