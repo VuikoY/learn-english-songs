@@ -1,10 +1,9 @@
 "use client";
 
-import { ArrowDown, Globe, Loader2, LockKeyhole, RotateCw, Volume2 } from "lucide-react";
+import { Globe, Languages, Loader2, LockKeyhole, RotateCw, Settings, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CompactStreakBadge, TodayWordsLink } from "@/components/game/TrainingStatsBar";
+import { TodayWordsLink } from "@/components/game/TrainingStatsBar";
 import { useLanguage } from "@/context/LanguageContext";
-import LanguageFlag from "@/components/LanguageFlag";
 
 type Props = {
   replayDisabled?: boolean;
@@ -24,6 +23,8 @@ type Props = {
   onActionPointerDown?: () => void;
   onTranslation: () => void;
   compactRail?: "left" | "right";
+  onCompactSettings?: () => void;
+  compactSettingsExpanded?: boolean;
 };
 
 function emphasizeShortcut(text: string, shortcut: "1" | "2") {
@@ -57,6 +58,8 @@ export default function PlayerControlBar({
   onActionPointerDown,
   onTranslation,
   compactRail,
+  onCompactSettings,
+  compactSettingsExpanded = false,
 }: Props) {
   const { t, sourceLanguage, targetLanguage } = useLanguage();
   const replayTitle = phraseMixLayout
@@ -100,14 +103,16 @@ export default function PlayerControlBar({
           ) : (
             <span className="flex flex-col items-center gap-0.5" aria-hidden="true">
               <strong className="mb-0.5 text-xs font-normal leading-none">2</strong>
-              <LanguageFlag code={sourceLanguage} />
-              <ArrowDown className="size-3" />
-              <LanguageFlag code={targetLanguage} />
+              <Languages className="size-4" />
             </span>
           )}
         </Button>
         <div className="flex h-9 items-end">
-          {isReplayRail ? <TodayWordsLink compact /> : <CompactStreakBadge />}
+          {isReplayRail ? <TodayWordsLink compact /> : (
+            <Button type="button" size="sm" variant="ghost" className="size-9 min-h-9 w-9 rounded border border-neutral-800 bg-neutral-900 p-0 text-neutral-100 hover:bg-neutral-800 hover:text-white" aria-label={t("game.phraseMix.settings")} title={t("game.phraseMix.settings")} aria-expanded={compactSettingsExpanded} onClick={onCompactSettings}>
+              <Settings className="size-4" aria-hidden="true" />
+            </Button>
+          )}
         </div>
       </div>
     );

@@ -75,13 +75,13 @@ export function CompactStreakBadge() {
   );
 }
 
-export default function TrainingStatsBar() {
+export default function TrainingStatsBar({ hideToday = false }: { hideToday?: boolean }) {
   const { currentStreak, dailyBest, allTimeBest, recordFlash } = useTrainingStats();
   const { t } = useLanguage();
 
   return (
-    <div className="grid w-full grid-cols-4 gap-0.5 rounded-xl border border-neutral-800 bg-neutral-900/80 px-1.5 py-1.5 text-center text-[10px] leading-tight text-neutral-100 sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm">
-      <TodayWordsLink />
+    <div className={`grid w-full ${hideToday ? "grid-cols-3" : "grid-cols-4"} gap-0.5 rounded-xl border border-neutral-800 bg-neutral-900/80 px-1.5 py-1.5 text-center text-[10px] leading-tight text-neutral-100 sm:gap-3 sm:px-4 sm:py-2.5 sm:text-sm`}>
+      {!hideToday && <TodayWordsLink />}
       <Stat label={t("game.phraseMix.currentStreak")} value={currentStreak} icon={<Flame aria-hidden="true" className="size-3 sm:hidden" />} />
       <Stat label={t("game.phraseMix.dailyBest")} value={dailyBest} icon={<Trophy aria-hidden="true" className="size-3 sm:hidden" />} highlight={recordFlash} />
       <Stat label={t("game.phraseMix.allTimeBest")} value={allTimeBest} icon={<Medal aria-hidden="true" className="size-3 sm:hidden" />} highlight={recordFlash} />

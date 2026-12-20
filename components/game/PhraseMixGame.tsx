@@ -105,7 +105,6 @@ const WORD_BANK_HINT_KEY = "hint_word_bank_seen";
 const WORD_CLICKED_HINT_KEY = "lingomix_word_clicked";
 const HIDE_MIX_ROUND_MODALS_KEY = "hideMixRoundModals";
 const PAUSE_MIX_ROUNDS_KEY = "lingo-clips:phrase-mix-pause-rounds:v1";
-const COMPACT_VIEW_KEY = "lingo-clips:phrase-mix-hide-stats:v1";
 const SPRINT_TARGET_KEY = "lingo-clips:phrase-mix-sprint-target:v2";
 const SPRINT_RECORDS_KEY = "lingo-clips:phrase-mix-sprint-records:v2";
 const GUEST_SPRINT_MEDALS_KEY = "lingo-clips:phrase-mix-guest-sprint-medals:v2";
@@ -169,8 +168,6 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [courseSkipPaused, setCourseSkipPaused] = useState(false);
   const [hideMixRoundModals, setHideMixRoundModals] = useState(false);
   const [pauseMixRounds, setPauseMixRounds] = useState(true);
-  const [compactView, setCompactView] = useState(false);
-  const [compactViewPreferenceLoaded, setCompactViewPreferenceLoaded] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [sprintTarget, setSprintTarget] = useState<SprintTarget>(0);
   const [sprintWords, setSprintWords] = useState(0);
@@ -285,7 +282,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const courseMixProgressPercent = courseMixTotalWords > 0
     ? courseMixCompletedWords / courseMixTotalWords * 100
     : 0;
-  const compactMobileLayout = !courseMix && compactView;
+  const compactMobileLayout = !courseMix;
   const keyboardViewportHeight = compactMobileLayout && isInputFocused ? inputViewportHeight : null;
 
   useEffect(() => {
@@ -318,23 +315,6 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         // Keep the default when browser storage is unavailable.
       }
       if (active) setFavoritesPreferenceLoaded(true);
-    });
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    queueMicrotask(() => {
-      try {
-        const savedCompactView = localStorage.getItem(COMPACT_VIEW_KEY);
-        if (active) setCompactView(savedCompactView === "true");
-      } catch (reason) {
-        console.error("[phrase-mix] Could not read the compact view preference.", {
-          code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
-        });
-        if (active) setCompactView(false);
-      }
-      if (active) setCompactViewPreferenceLoaded(true);
     });
     return () => { active = false; };
   }, []);
@@ -1500,14 +1480,14 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       aria-busy={loadingPhrase}
     >
       <header className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 ${compactMobileLayout ? "order-[50] md:order-none" : ""}`}>
-        <h1 className={`col-start-1 row-start-1 text-left text-xl font-bold tracking-tight sm:text-2xl ${compactMobileLayout ? "max-md:hidden" : ""}`}>{courseMix?.title ?? t("game.phraseMix.title")}</h1>
-        <p className={`col-start-1 row-start-2 hidden text-left text-sm leading-relaxed text-muted-foreground sm:block ${compactMobileLayout ? "max-md:hidden" : ""}`}>{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
+        <h1 className="col-start-1 row-start-1 text-left text-xl font-bold tracking-tight sm:text-2xl">{courseMix?.title ?? t("game.phraseMix.title")}</h1>
+        <p className="col-start-1 row-start-2 text-left text-sm leading-relaxed text-muted-foreground">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
         {!courseMix && (
           <Button
             type="button"
             size="sm"
             variant="outline"
-            className={`row-start-1 h-8 shrink-0 gap-1.5 px-2.5 ${compactMobileLayout ? "col-start-1 max-md:col-span-2 max-md:w-full" : "col-start-2"}`}
+            className={`row-start-1 h-8 shrink-0 gap-1.5 px-2.5 ${compactMobileLayout ? "col-start-1 max-md:hidden" : "col-start-2"}`}
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen((open) => !open)}
           >
@@ -1539,26 +1519,6 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
                   className="size-4 accent-primary"
                 />
                 <span>❤️ {t("game.phraseMix.favoriteCollections")}</span>
-              </label>
-              <label className="flex items-center gap-2 md:hidden">
-                <input
-                  type="checkbox"
-                  checked={compactView}
-                  disabled={!compactViewPreferenceLoaded}
-                  onChange={(event) => {
-                    const enabled = event.target.checked;
-                    setCompactView(enabled);
-                    try {
-                      localStorage.setItem(COMPACT_VIEW_KEY, String(enabled));
-                    } catch (reason) {
-                      console.error("[phrase-mix] Could not save the compact view preference.", {
-                        code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
-                      });
-                    }
-                  }}
-                  className="size-4 accent-primary"
-                />
-                <span>{t("game.phraseMix.compactView")}</span>
               </label>
               <label className="flex items-center gap-2">
                 <span>{t("game.phraseMix.sprint.label")}</span>
@@ -1614,7 +1574,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
               : "game.skipLimit")}
         </p>
       )}
-      {!courseMix && <div className={`flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100 ${compactMobileLayout ? "max-md:hidden md:order-none" : ""}`} aria-live="polite">
+      {!courseMix && <div className={`flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100 ${compactMobileLayout ? "order-[52] md:order-none" : ""}`} aria-live="polite">
         {phrase ? <>
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-xs font-medium text-zinc-200">{t(phrase.sourceType === "collection" ? "favorites.collectionBadge" : "favorites.mediaBadge")}</span>
@@ -1737,6 +1697,8 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
             phraseMixLayout
             compactMobile
             compactRail="right"
+            onCompactSettings={() => setFiltersOpen((open) => !open)}
+            compactSettingsExpanded={filtersOpen}
             replayDisabled={!playerReady || loadingPhrase || Boolean(mixRoundModal)}
             replayLocked={Boolean(phrase?.activeRecall)}
             accuracy={mixRoundAccuracy}
@@ -2010,6 +1972,8 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       {phrase?.gameMode === "fill-blanks" && round && (
         <WordBank compact={compactMobileLayout} items={round.bank} onPick={handlePickWord} disabled={loadingPhrase || (phrase.activeRecall && !playerReady)} />
       )}
+
+      {!courseMix && <div className="hidden max-md:block"><TrainingStatsBar hideToday /></div>}
 
       {!phrase && loadingPhrase && <p className="flex items-center justify-center gap-2 rounded-xl border bg-card p-5 text-sm text-muted-foreground" role="status"><Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("game.phraseMix.next")}</p>}
       {phrase && loadingPhrase && <span className="sr-only" role="status">{t("game.phraseMix.next")}</span>}
