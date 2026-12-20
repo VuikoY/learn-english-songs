@@ -1480,8 +1480,8 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       aria-busy={loadingPhrase}
     >
       <header className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 ${compactMobileLayout ? "order-[50] md:order-none" : ""}`}>
-        <h1 className="col-start-1 row-start-1 text-left text-xl font-bold tracking-tight sm:text-2xl">{courseMix?.title ?? t("game.phraseMix.title")}</h1>
-        <p className="col-start-1 row-start-2 hidden text-left text-sm leading-relaxed text-muted-foreground sm:block max-md:block">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
+        <h1 className="col-start-1 row-start-1 text-left text-xl font-bold tracking-tight max-md:text-center sm:text-2xl">{courseMix?.title ?? t("game.phraseMix.title")}</h1>
+        <p className="col-start-1 row-start-2 hidden text-left text-sm leading-relaxed text-muted-foreground sm:block max-md:block max-md:text-center">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
         {!courseMix && (
           <Button
             type="button"
