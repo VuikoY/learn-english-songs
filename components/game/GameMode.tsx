@@ -595,6 +595,11 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     }
   }
 
+  const pickWordHandlerRef = useRef(handlePickWord);
+  useEffect(() => {
+    pickWordHandlerRef.current = handlePickWord;
+  });
+
   // ---------- Physical keyboard support for first-letter mode ----------
 
   // Subscribe once; the ref always points to the latest handleLetter callback.
@@ -619,12 +624,12 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
 
   const isGamePlaying = phase === "playing" && active && !transcriptEditOpen;
   useEffect(() => {
-    if (!isGamePlaying) return;
+    if (!isGamePlaying && effectiveSettings.mode !== "fill-blanks") return;
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.ctrlKey || event.metaKey || event.altKey) return; // Leave browser shortcuts available.
       const target = event.target as HTMLElement | null;
-      if (target?.closest('[role="dialog"], [aria-modal="true"]')) return;
+      if (target?.closest('[role="dialog"], [aria-modal="true"]') && !(activeRecall && effectiveSettings.mode === "fill-blanks")) return;
       if (target instanceof HTMLInputElement && target.type === "search") return;
       if (event.key === "1" || event.key === "2") {
         event.preventDefault();
@@ -632,7 +637,8 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
         handleNumberShortcut(event.key);
         return;
       }
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+        && !(activeRecall && effectiveSettings.mode === "fill-blanks")) {
         return; // Typing into a field does not count as a game answer.
       }
       if (event.key === "ArrowLeft") {
@@ -654,8 +660,17 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
         replayCurrentLine();
         return;
       }
-      if (effectiveSettings.mode !== "first-letter") return;
       if (event.key.length !== 1 || !/\p{L}/u.test(event.key)) return;
+
+      if (effectiveSettings.mode === "fill-blanks") {
+        if (!round || !nextBlank || normalizeLetter(event.key) !== normalizeLetter(firstLetterOf(nextBlank))) return;
+        const correctItem = round.bank.find((item) => !item.used && sameWord(item.text, nextBlank.core));
+        if (!correctItem) return;
+        event.preventDefault();
+        pickWordHandlerRef.current(correctItem);
+        return;
+      }
+      if (effectiveSettings.mode !== "first-letter") return;
 
       event.preventDefault();
       letterHandlerRef.current(event.key);
@@ -663,7 +678,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [activeRecall, activeRecallRewardReady, currentLine, effectiveSettings.mode, goPrevious, handleNumberShortcut, isGamePlaying, onPlayLine, position, replayCurrentLine, toggleLineTranslation]);
+  }, [activeRecall, activeRecallRewardReady, currentLine, effectiveSettings.mode, goPrevious, handleNumberShortcut, isGamePlaying, nextBlank, onPlayLine, position, replayCurrentLine, round, toggleLineTranslation]);
 
   // ---------- Shake animation for incorrect answers ----------
   // Use the Web Animations API instead of CSS keyframes.
@@ -799,6 +814,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       {/* Song line. The ref is used for the shake animation. */}
       <div ref={lineRef} className="rounded-xl border bg-card p-5">
         <div className="flex items-start gap-3">
+        <div className="hidden sm:block">
         <TranscriptTimingModal
           context={lineEditContext}
           onPause={() => onPause?.()}
@@ -820,8 +836,9 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
             onLineSaved?.(save);
           }}
         />
+        </div>
         <div className="relative min-w-0 flex-1">
-          <p className="flex flex-wrap items-baseline justify-center gap-x-[14px] gap-y-3 text-center text-xl leading-snug">
+          <p className={`flex flex-wrap items-baseline justify-center gap-x-[14px] gap-y-3 text-center text-xl leading-snug ${effectiveSettings.mode === "fill-blanks" ? "sm:gap-x-1" : "sm:gap-x-[28px]"}`}>
             {round.tokens.map((token) => {
               // 1) This word is not hidden; show it as-is.
               if (!token.hidden) {
@@ -853,7 +870,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
                     style={effectiveSettings.mode === "first-letter"
                       ? undefined
                       : { width: `${Math.min(Math.max(token.core.length, 2), 14)}ch` }}
-                    className={`inline-flex items-center justify-center text-center leading-none text-foreground ${effectiveSettings.mode === "first-letter" ? "" : "min-w-8 px-1"}`}
+                    className={`inline-flex items-center justify-center text-center leading-none text-foreground ${effectiveSettings.mode === "first-letter" ? "" : "word-blank min-w-8 px-1"}`}
                   >
                     {effectiveSettings.mode === "first-letter" ? maskWordPreservingApostrophes(token.core) : "___"}
                   </span>

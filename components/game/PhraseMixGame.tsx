@@ -1349,6 +1349,11 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     registerCorrectAnswer(item.id);
   }
 
+  const pickWordHandlerRef = useRef(handlePickWord);
+  useEffect(() => {
+    pickWordHandlerRef.current = handlePickWord;
+  });
+
   const focusListeningInput = useCallback(() => {
     if (!phrase || phrase.activeRecall || phrase.gameMode !== "first-letter") return;
     inputRef.current?.focus({ preventScroll: true });
@@ -1378,7 +1383,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     function onKeyDown(event: KeyboardEvent) {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest('[role="dialog"], [aria-modal="true"]')) return;
+      if (target?.closest('[role="dialog"], [aria-modal="true"]') && !(phrase?.activeRecall && phrase.gameMode === "fill-blanks")) return;
       if (target instanceof HTMLInputElement && target.type === "search") return;
       if (event.key === "1" || event.key === "2") {
         event.preventDefault();
@@ -1386,7 +1391,8 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         handleNumberShortcut(event.key);
         return;
       }
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+        && !(phrase?.activeRecall && phrase.gameMode === "fill-blanks")) return;
       if (event.key === "ArrowRight") {
         if (!phrase || phrase.activeRecall) return;
         event.preventDefault();
@@ -1399,8 +1405,15 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         replayPhrase();
         return;
       }
-      if (phrase?.gameMode === "fill-blanks") return;
       if (event.key.length !== 1 || !/\p{L}/u.test(event.key)) return;
+      if (phrase?.gameMode === "fill-blanks") {
+        if (!round || !nextBlank || normalizeLetter(event.key) !== normalizeLetter(firstLetterOf(nextBlank))) return;
+        const correctItem = round.bank.find((item) => !item.used && sameWord(item.text, nextBlank.core));
+        if (!correctItem) return;
+        event.preventDefault();
+        pickWordHandlerRef.current(correctItem);
+        return;
+      }
       event.preventDefault();
       letterHandlerRef.current(event.key);
     }
@@ -1797,7 +1810,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
 
       <div
         ref={phraseRef}
-        className={`rounded-xl border bg-card px-3 py-1 sm:px-5 sm:py-1 ${phrase ? "" : "hidden"} ${showInputFocusHint ? "max-sm:border-primary/60 max-sm:ring-1 max-sm:ring-primary/30 [@media(pointer:coarse)]:border-primary/60 [@media(pointer:coarse)]:ring-1 [@media(pointer:coarse)]:ring-primary/30" : ""}`}
+        className={`rounded-xl border bg-card px-3 py-1 sm:p-4 ${phrase ? "" : "hidden"} ${showInputFocusHint ? "max-sm:border-primary/60 max-sm:ring-1 max-sm:ring-primary/30 [@media(pointer:coarse)]:border-primary/60 [@media(pointer:coarse)]:ring-1 [@media(pointer:coarse)]:ring-primary/30" : ""}`}
       >
           {showFirstLettersHint && (
             <div ref={firstLettersHintBannerRef} className={`mb-4 flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2.5 text-sm text-foreground transition-opacity duration-200 ${firstLettersHintFaded ? "opacity-0" : "opacity-100"}`} role="status" aria-live="polite">
@@ -1807,7 +1820,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
             </div>
           )}
           <div className="flex items-start gap-3">
-            {phrase && <div className={compactMobileLayout ? "hidden md:block" : ""}><TranscriptTimingModal
+            {phrase && <div className={compactMobileLayout ? "hidden md:block" : "hidden sm:block"}><TranscriptTimingModal
               context={lineEditContext}
               onPause={() => playerRef.current?.pause()}
               onOpenChange={setTranscriptEditOpen}
@@ -1861,7 +1874,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
             <div className="relative min-w-0 flex-1">
               {phrase && (
                 <>
-              <p className="flex flex-wrap items-baseline justify-center gap-x-1.5 gap-y-1 text-center text-lg leading-snug">
+              <p className="flex flex-wrap items-baseline justify-center gap-x-1.5 gap-y-1 text-center text-lg leading-snug sm:gap-x-[24px]">
                 {round && round.tokens.map((token) => {
                   const wasRevealed = round.revealedIds.includes(token.id);
                   const wasFilled = round.filledIds.includes(token.id);
@@ -1869,7 +1882,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
                     return <span key={token.id}>{token.leading}<span
                       role="img"
                       aria-label={t("game.hiddenWord")}
-                      className={`inline-flex items-center justify-center text-center leading-none text-foreground ${phrase.gameMode === "first-letter" ? "" : "min-w-8 px-1"}`}
+                      className={`inline-flex items-center justify-center text-center leading-none text-foreground ${phrase.gameMode === "first-letter" ? "" : "word-blank min-w-8 px-1"}`}
                       style={phrase.gameMode === "first-letter" ? undefined : { width: `${Math.min(Math.max(token.core.length, 2), 14)}ch` }}
                     >{phrase.gameMode === "first-letter" ? maskWord(token.core) : "___"}</span>{token.trailing}</span>;
                   }

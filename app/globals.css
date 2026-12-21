@@ -114,6 +114,18 @@ body {
   animation: daily-counter-flash 420ms ease-in-out;
 }
 
+@media (min-width: 40rem) {
+  .word-blank {
+    width: 3.5ch !important;
+    min-width: 0;
+    padding-inline: 0;
+  }
+}
+
+.phrase-mix-desktop-controls {
+  margin-bottom: -0.5rem !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .daily-counter-flash {
     animation: none;

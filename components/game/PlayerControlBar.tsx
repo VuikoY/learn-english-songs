@@ -120,7 +120,7 @@ export default function PlayerControlBar({
 
   return (
     <div className={phraseMixLayout
-      ? `w-full ${compactMobile ? "hidden md:block md:!mb-1" : "!mb-1"}`
+      ? `w-full ${compactMobile ? "phrase-mix-desktop-controls hidden md:block" : "!mb-1"}`
       : "w-full"}
     >
       <div className={`flex w-full items-center justify-between gap-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-2 py-1.5 text-neutral-100 ${compactMobile ? "max-md:py-0.5" : ""} ${phraseMixLayout ? "md:grid md:grid-cols-[auto_minmax(180px,1fr)_auto] md:px-3" : "sm:grid sm:grid-cols-[auto_minmax(180px,1fr)_auto] sm:px-3"}`}>
@@ -218,8 +218,8 @@ export default function PlayerControlBar({
         </Button>
         {phraseMixLayout && compactMobile && <TodayWordsLink compact />}
       </div>
-      {phraseMixLayout && !compactMobile && (
-        <div className="mt-1 grid grid-cols-2 gap-2 text-[8px] leading-tight uppercase tracking-tight text-muted-foreground md:grid-cols-[auto_minmax(180px,1fr)_auto]">
+      {phraseMixLayout && (
+        <div className="mt-1 hidden grid-cols-2 gap-2 text-[8px] leading-tight uppercase tracking-tight text-muted-foreground sm:grid md:grid-cols-[auto_minmax(180px,1fr)_auto]">
           <span className="min-w-0">{emphasizeShortcut(t("game.phraseMix.replayHint"), "1")}</span>
           <span aria-hidden="true" className="hidden md:block" />
           <span className="min-w-0 text-right">{emphasizeShortcut(t("game.phraseMix.translationHint"), "2")}</span>
