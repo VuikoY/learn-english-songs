@@ -807,7 +807,18 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
             else onPlayLine?.(seconds, lineIndex);
           }}
           onOpenChange={setTranscriptEditOpen}
-          onSaved={onLineSaved}
+          onSaved={(save) => {
+            const savedLine = save.collectionItemId
+              ? save.updates[0]?.line
+              : save.updates.find((update) => update.lineIndex === round?.lineIndex)?.line;
+            const savedTranslation = savedLine?.translations?.[targetLanguage];
+            if (savedLine && savedTranslation) {
+              const savedKey = `${sourceLanguage}:${targetLanguage}:${round?.lineIndex}:${savedLine.text}`;
+              setLineTranslations((previous) => ({ ...previous, [savedKey]: savedTranslation }));
+              setCachedLineTranslations((previous) => ({ ...previous, [savedKey]: true }));
+            }
+            onLineSaved?.(save);
+          }}
         />
         <div className="relative min-w-0 flex-1">
           <p className="flex flex-wrap items-baseline justify-center gap-x-[14px] gap-y-3 text-center text-xl leading-snug">

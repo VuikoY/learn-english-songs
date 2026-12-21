@@ -218,7 +218,18 @@ export default function InteractiveLyrics({
                       onOpenChange={(isOpen) => setEditingLineIndex((current) =>
                         isOpen ? index : current === index ? null : current,
                       )}
-                      onSaved={onLineSaved}
+                      onSaved={(save) => {
+                        const savedLine = save.collectionItemId
+                          ? save.updates[0]?.line
+                          : save.updates.find((update) => update.lineIndex === index)?.line;
+                        const savedTranslation = savedLine?.translations?.[targetLanguage];
+                        if (savedLine && savedTranslation) {
+                          const savedId = lineId(savedLine, index, langKey);
+                          setLineTranslations((previous) => ({ ...previous, [savedId]: savedTranslation }));
+                          setCachedLineTranslations((previous) => ({ ...previous, [savedId]: true }));
+                        }
+                        onLineSaved?.(save);
+                      }}
                     />
                   )}
                   <Button

@@ -249,7 +249,7 @@ export function TranscriptTimingEditor({ videoId, lines, onLinesChange, compact 
 type SaveStatus = "idle" | "saving" | "invalid" | "error" | "sign-in" | "not-found";
 
 export default function TranscriptTimingModal({ context, onPause, onPlayLine, onOpenChange, onSaved }: TranscriptModalProps) {
-  const { t } = useLanguage();
+  const { t, targetLanguage } = useLanguage();
   const [open, setOpen] = useState(false);
   const [activeContext, setActiveContext] = useState<TranscriptEditContext>();
   const [draftLines, setDraftLines] = useState<LyricLine[]>([]);
@@ -300,6 +300,14 @@ export default function TranscriptTimingModal({ context, onPause, onPlayLine, on
       }
       setStatus("saving");
       try {
+        const translation = line.translations?.[targetLanguage]?.trim();
+        if (translation && activeContext.collectionId && activeContext.collectionItemId) {
+          const translationResponse = await fetch(`/api/word-collections/${encodeURIComponent(activeContext.collectionId)}/items`, {
+            method: "PATCH", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ itemId: activeContext.collectionItemId, translation, targetLang: targetLanguage }),
+          });
+          if (!translationResponse.ok) { setStatus("error"); return; }
+        }
         const response = await fetch(`/api/word-collections/${encodeURIComponent(activeContext.collectionId)}/items`, {
           method: "PATCH", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ itemId: activeContext.collectionItemId, lineText: line.text, startTime: line.start, endTime: line.start + line.duration }),

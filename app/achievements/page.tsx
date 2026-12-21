@@ -89,7 +89,10 @@ export default function AchievementsPage() {
   useEffect(() => {
     if (loading || !userId) return;
     const db = getSupabaseBrowserClient();
-    if (!db) { setLoaded(true); return; }
+    if (!db) {
+      void Promise.resolve().then(() => setLoaded(true));
+      return;
+    }
     void (async () => {
       const [sync, words, media, collections, courses, videos, daily, catalog, sprintRecords] = await Promise.all([
         db.rpc("sync_user_achievements", { p_event: {} }),

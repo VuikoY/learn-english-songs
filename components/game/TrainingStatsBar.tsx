@@ -59,22 +59,6 @@ export function TodayWordsLink({ compact = false }: TodayWordsLinkProps) {
   );
 }
 
-export function CompactStreakBadge() {
-  const { currentStreak } = useTrainingStats();
-  const { t } = useLanguage();
-
-  return (
-    <div
-      className="flex size-9 shrink-0 flex-col items-center justify-center rounded border border-neutral-800 bg-neutral-900 px-0.5 text-center text-neutral-100"
-      title={`${t("game.phraseMix.currentStreak")}: ${currentStreak}`}
-      aria-label={`${t("game.phraseMix.currentStreak")}: ${currentStreak}`}
-    >
-      <span className="max-w-full truncate text-[7px] font-medium leading-tight text-neutral-300">{t("game.phraseMix.compactStreak")}</span>
-      <span className="text-[8px] font-semibold tabular-nums">{currentStreak}</span>
-    </div>
-  );
-}
-
 export default function TrainingStatsBar({ hideToday = false }: { hideToday?: boolean }) {
   const { currentStreak, dailyBest, allTimeBest, recordFlash } = useTrainingStats();
   const { t } = useLanguage();

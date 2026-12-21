@@ -35,10 +35,7 @@ export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
   }, []);
 
   useEffect(() => {
-    if (!userId) {
-      setAchievementCount(null);
-      return;
-    }
+    if (!userId) return;
     const controller = new AbortController();
     void (async () => {
       try {
@@ -92,7 +89,7 @@ export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
       <Link href="/achievements" onClick={() => menuRef.current?.removeAttribute("open")} className="flex items-center justify-between rounded-md px-3 py-2 text-sm hover:bg-muted">
         <span>{t("nav.achievements")}</span>
         <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
-          {achievementCount === null ? `— / ${ACHIEVEMENT_TOTAL}` : `${achievementCount} / ${ACHIEVEMENT_TOTAL}`}
+          {!userId || achievementCount === null ? `— / ${ACHIEVEMENT_TOTAL}` : `${achievementCount} / ${ACHIEVEMENT_TOTAL}`}
         </span>
       </Link>
       <button type="button" onClick={() => void signOut()} className="block w-full rounded-md px-3 py-2 text-left text-sm text-destructive hover:bg-muted">{text.signOut}</button>

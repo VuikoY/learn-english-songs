@@ -1829,6 +1829,9 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
                 const nextLine = save.lines?.[currentLineIndex + 1]
                   ?? save.updates.find(({ lineIndex }) => lineIndex === phrase.lineIndex + 1)?.line;
                 if (!updatedLine) return;
+                const savedTranslation = updatedLine.translations?.[targetLanguage];
+                setLineTranslation(savedTranslation ?? null);
+                setLineTranslationCached(Boolean(savedTranslation));
                 setPhrase({ ...phrase, ...(save.lines ? { lines: save.lines } : {}), lineIndex: currentLineIndex, text: updatedLine.text, start: updatedLine.start, duration: updatedLine.duration });
                 setHasEnteredFirstLetter(false);
                 setRound(buildRound(
