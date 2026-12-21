@@ -1,6 +1,6 @@
 # Learn English with Songs
 
-Next.js app for learning English through song subtitles, on-demand word and line translations, AI explanations, vocabulary practice and learning progress.
+Next.js app for learning English through song subtitles, on-demand word and line translations, AI explanations, vocabulary practice and learning progress. Line translations are cached in each transcript's `lines_json` and can be corrected from the media subtitle editor or a saved collection snippet; corrections replace the cached translation for that target language.
 
 ## Local setup
 

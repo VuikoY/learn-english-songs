@@ -130,6 +130,7 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
       if (!userId || !item.collectionOwner || !item.collectionId) return undefined;
       return {
         songId: item.songId,
+        videoId: item.youtubeId,
         lineIndex: 0,
         line: {
           text: item.lineText,
@@ -145,6 +146,7 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
     if (!sourceLine) return undefined;
     return {
       songId: item.songId,
+      videoId: item.youtubeId,
       lines: item.sourceLines,
       lineIndex: item.sourceLineIndex,
       line: sourceLine,

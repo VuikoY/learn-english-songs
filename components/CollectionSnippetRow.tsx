@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { Copy, Globe, Loader2, Play, Trash2 } from "lucide-react";
+import { Check, Copy, Languages, Loader2, Play, Trash2 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
 export type EditableCollectionSnippet = {
@@ -16,6 +16,7 @@ export type EditableCollectionSnippet = {
 
 type Props = {
   snippet: EditableCollectionSnippet;
+  collectionId?: string;
   onChange: (snippet: EditableCollectionSnippet) => void;
   onPlay: (snippet: EditableCollectionSnippet) => void;
   onRemove?: () => void;
@@ -35,6 +36,7 @@ function roundDuration(value: number): number {
 
 export default function CollectionSnippetRow({
   snippet,
+  collectionId,
   onChange,
   onPlay,
   onRemove,
@@ -44,9 +46,11 @@ export default function CollectionSnippetRow({
   disabled = false,
 }: Props) {
   const { sourceLanguage, targetLanguage, t } = useLanguage();
-  const [translation, setTranslation] = useState<{ expanded: boolean; loading: boolean; text?: string; error?: string }>({ expanded: false, loading: false });
+  const [translation, setTranslation] = useState<{ expanded: boolean; loading: boolean; text?: string; error?: string; cached?: boolean }>({ expanded: false, loading: false });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [translationDraft, setTranslationDraft] = useState("");
+  const [translationSaving, setTranslationSaving] = useState(false);
   const hoveredRef = useRef(false);
   const toggleTranslationRef = useRef<() => void>(() => undefined);
 
@@ -85,11 +89,11 @@ export default function CollectionSnippetRow({
       const response = await fetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: snippet.text, sourceLang: sourceLanguage, targetLang: targetLanguage }),
+        body: JSON.stringify({ text: snippet.text, sourceLang: sourceLanguage, targetLang: targetLanguage, videoId: snippet.videoId }),
       });
       const result: unknown = await response.json().catch(() => null);
       const payload = typeof result === "object" && result !== null
-        ? result as { translation?: unknown; error?: unknown }
+        ? result as { translation?: unknown; error?: unknown; cached?: unknown }
         : null;
       if (!response.ok || typeof payload?.translation !== "string" || !payload.translation.trim()) {
         const code = typeof payload?.error === "string" ? payload.error : "";
@@ -99,7 +103,8 @@ export default function CollectionSnippetRow({
         setTranslation({ expanded: true, loading: false, error });
         return;
       }
-      setTranslation({ expanded: true, loading: false, text: payload.translation as string });
+      setTranslation({ expanded: true, loading: false, text: payload.translation as string, cached: payload.cached === true });
+      setTranslationDraft(payload.translation as string);
     } catch {
       setTranslation({ expanded: true, loading: false, error: t("lyrics.translationError") });
     }
@@ -212,13 +217,13 @@ export default function CollectionSnippetRow({
           disabled={translation.loading || disabled}
           className="order-6 flex size-8 items-center justify-center rounded-md border hover:bg-muted disabled:opacity-50 sm:order-8"
         >
-          {translation.loading ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}
+          {translation.loading ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Languages className="size-4" aria-hidden="true" />}
         </button>
       </div>
       {translation.expanded && (
         <div className="mt-1 rounded bg-muted/50 px-2 py-1.5 text-sm text-muted-foreground" aria-live="polite">
           {translation.error && <p role="alert" className="text-destructive">{translation.error}</p>}
-          {translation.text}
+          {collectionId && <div className="mt-2 flex gap-2"><input aria-label={t("lyrics.translateLine")} value={translationDraft || translation.text || ""} onChange={(event) => setTranslationDraft(event.target.value)} className={`h-8 min-w-0 flex-1 rounded border bg-background px-2 ${translation.cached ? "text-green-700 dark:text-green-400" : "text-foreground"}`}/><button type="button" disabled={translationSaving || !translationDraft.trim()} className="inline-flex h-8 items-center gap-1 rounded border px-2 text-foreground disabled:opacity-50" onClick={() => { void (async () => { setTranslationSaving(true); try { const response = await fetch(`/api/word-collections/${encodeURIComponent(collectionId)}/items`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId: snippet.id, translation: translationDraft, targetLang: targetLanguage }) }); if (!response.ok) throw new Error("save_failed"); setTranslation({ expanded: true, loading: false, text: translationDraft.trim(), cached: true }); } catch { setSaveError(true); } finally { setTranslationSaving(false); } })(); }}>{translationSaving ? <Loader2 className="size-4 animate-spin" aria-hidden="true"/> : <Check className="size-4" aria-hidden="true"/>}{t("collections.saveTranslation")}</button></div>}
         </div>
       )}
       {saveError && <p role="alert" className="mt-1 text-xs text-destructive">{t("collections.snippetUpdateError")}</p>}

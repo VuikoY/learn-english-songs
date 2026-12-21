@@ -883,6 +883,7 @@ export default function MyCollectionsPage() {
                           {(snippets[collection.id] ?? []).map((snippet) => (
                             <li key={snippet.id}>
                               <CollectionSnippetRow
+                                collectionId={collection.id}
                                 snippet={{
                                   id: snippet.id,
                                   videoId: snippet.videoId,

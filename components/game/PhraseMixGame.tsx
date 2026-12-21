@@ -15,7 +15,7 @@ import LearningModeControls from "@/components/LearningModeControls";
 import { buildRound, buildWordPool, countHideableWords, firstLetterOf, normalizeLetter, sameWord } from "@/lib/game/buildRound";
 import { AUDIO_END_BUFFER_SECONDS } from "@/lib/lyricTiming";
 import { queueLearningActivitySave } from "@/lib/learningActivity";
-import { requestTranslation } from "@/lib/translation";
+import { requestTranslationWithCache } from "@/lib/translation";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
 import { useTrainingStats } from "@/context/TrainingStatsContext";
 import PhraseMixRoundModal from "@/components/game/PhraseMixRoundModal";
@@ -193,6 +193,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [error, setError] = useState<"none" | "empty" | "load" | "save" | "activity-save" | "onboarding-save" | "word-click-hint-save" | "round-settings-save">("none");
   const [shakeKey, setShakeKey] = useState(0);
   const [lineTranslation, setLineTranslation] = useState<string | null>(null);
+  const [lineTranslationCached, setLineTranslationCached] = useState(false);
   const [lineTranslationStatus, setLineTranslationStatus] = useState<"idle" | "loading" | "error">("idle");
   const [lineTranslationError, setLineTranslationError] = useState("");
   const [translationExpanded, setTranslationExpanded] = useState(false);
@@ -519,6 +520,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     playerRef.current?.pause();
     pausedAtBoundaryRef.current = false;
     setLineTranslation(null);
+    setLineTranslationCached(false);
     setLineTranslationStatus("idle");
     setLineTranslationError("");
     setTranslationExpanded(false);
@@ -1177,7 +1179,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
     setLineTranslationStatus("loading");
     setLineTranslationError("");
     try {
-      const translation = await requestTranslation({
+      const result = await requestTranslationWithCache({
         text: phrase.text,
         sourceLang: sourceLanguage,
         targetLang: targetLanguage,
@@ -1185,7 +1187,8 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         lineIndex: phrase.lineIndex,
       });
       if (requestId !== lineTranslationRequestIdRef.current) return;
-      setLineTranslation(translation);
+      setLineTranslation(result.translation);
+      setLineTranslationCached(result.cached);
       setLineTranslationStatus("idle");
     } catch (reason) {
       if (requestId !== lineTranslationRequestIdRef.current) return;
@@ -1436,6 +1439,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   );
   const lineEditContext: TranscriptEditContext | undefined = phrase ? {
     songId: phrase.songId,
+    videoId: phrase.youtubeId,
     lines: phrase.lines,
     canEdit: phrase.canEdit,
     ...(phrase.sourceType === "collection" ? { collectionId: phrase.sourceSlug, collectionItemId: phrase.collectionItemId } : {}),
@@ -1787,7 +1791,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
         <div className="rounded-xl border border-primary/40 bg-primary/10 px-2 py-1 text-center" aria-live="polite">
           {lineTranslationStatus === "loading" && <p className="text-sm text-muted-foreground">{t("lyrics.translationLoading")}</p>}
           {lineTranslationStatus === "error" && <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{lineTranslationError}</p><Button type="button" size="sm" variant="outline" onClick={() => void showLineTranslation()}>{t("game.tryAgain")}</Button></div>}
-          {lineTranslation && <p className="text-center text-lg font-semibold leading-snug text-foreground sm:text-xl">{lineTranslation}</p>}
+          {lineTranslation && <p className={`text-center text-lg font-semibold leading-snug sm:text-xl ${lineTranslationCached ? "text-green-700 dark:text-green-400" : "text-foreground"}`}>{lineTranslation}</p>}
         </div>
       )}
 
@@ -1837,6 +1841,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
                 if (updatedLine.text !== phrase.text) {
                   lineTranslationRequestIdRef.current += 1;
                   setLineTranslation(null);
+                  setLineTranslationCached(false);
                   setLineTranslationStatus("idle");
                   setLineTranslationError("");
                   setTranslationExpanded(false);
@@ -1962,7 +1967,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
             <div className="mt-3 rounded bg-muted/50 px-1 py-0 text-center text-sm text-muted-foreground" aria-live="polite">
               {lineTranslationStatus === "loading" && t("lyrics.translationLoading")}
               {lineTranslationStatus === "error" && <p role="alert" className="text-destructive">{lineTranslationError}</p>}
-              {lineTranslation && <p>{lineTranslation}</p>}
+              {lineTranslation && <p className={lineTranslationCached ? "text-green-700 dark:text-green-400" : undefined}>{lineTranslation}</p>}
             </div>
           )}
             </>

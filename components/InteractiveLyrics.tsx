@@ -2,11 +2,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Globe, Loader2, Maximize2, Minimize2, Play } from "lucide-react";
+import { Languages, Loader2, Maximize2, Minimize2, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
 import type { LyricLine } from "@/lib/types";
-import { requestTranslation } from "@/lib/translation";
+import { requestTranslation, requestTranslationWithCache } from "@/lib/translation";
 import TranscriptTimingModal, { type TranscriptEditContext, type TranscriptEditSave } from "@/components/TranscriptTimingEditor";
 
 type Props = {
@@ -55,6 +55,7 @@ export default function InteractiveLyrics({
   onLineSaved,
 }: Props) {
   const [lineTranslations, setLineTranslations] = useState<Record<string, string>>({});
+  const [cachedLineTranslations, setCachedLineTranslations] = useState<Record<string, boolean>>({});
   const [lineTranslationStates, setLineTranslationStates] = useState<Record<string, TranslationState>>({});
   const [expandedTranslations, setExpandedTranslations] = useState<Record<string, boolean>>({});
   const [wordTranslations, setWordTranslations] = useState<Map<string, string>>(() => new Map());
@@ -131,13 +132,14 @@ export default function InteractiveLyrics({
 
     setLineTranslationStates((previous) => ({ ...previous, [id]: { kind: "loading" } }));
     try {
-      const translation = await requestTranslation({
+      const result = await requestTranslationWithCache({
         text: line.text,
         sourceLang: sourceLanguage,
         targetLang: targetLanguage,
-        ...(!getLineYoutubeId && youtubeId ? { videoId: youtubeId, lineIndex: index } : {}),
+        ...((getLineYoutubeId?.(index) ?? youtubeId) ? { videoId: getLineYoutubeId?.(index) ?? youtubeId, lineIndex: index } : {}),
       });
-      setLineTranslations((previous) => ({ ...previous, [id]: translation }));
+      setLineTranslations((previous) => ({ ...previous, [id]: result.translation }));
+      setCachedLineTranslations((previous) => ({ ...previous, [id]: result.cached }));
       setLineTranslationStates((previous) => {
         const next = { ...previous };
         delete next[id];
@@ -182,6 +184,7 @@ export default function InteractiveLyrics({
           );
           const translationState = lineTranslationStates[id];
           const lineTranslation = line.translations?.[targetLanguage] ?? lineTranslations[id];
+          const lineTranslationCached = Boolean(line.translations?.[targetLanguage] || cachedLineTranslations[id]);
           const showWordLookup = wordLookup?.lineIndex === index && wordLookup.targetLanguage === targetLanguage;
           const elapsed = Math.max(0, Math.min(currentTime - line.start, line.duration));
           const progress = isCurrent && line.duration > 0
@@ -189,6 +192,7 @@ export default function InteractiveLyrics({
             : 0;
           const editContext = getLineEditContext?.(index) ?? (songId ? {
             songId,
+            videoId: getLineYoutubeId?.(index) ?? youtubeId,
             lines,
             lineIndex: index,
             line,
@@ -289,7 +293,7 @@ export default function InteractiveLyrics({
                 >
                   {translationState?.kind === "loading"
                     ? <Loader2 className="size-4 animate-spin" aria-hidden="true"/>
-                    : <Globe className="size-4" aria-hidden="true"/>}
+                    : <Languages className="size-4" aria-hidden="true"/>}
                 </Button>
               </div>
 
@@ -299,7 +303,7 @@ export default function InteractiveLyrics({
                   {translationState?.kind === "error" && (
                     <p role="alert" className="text-destructive">{translationState.message}</p>
                   )}
-                  {lineTranslation && <p>{lineTranslation}</p>}
+                  {lineTranslation && <p className={lineTranslationCached ? "text-green-700 dark:text-green-400" : undefined}>{lineTranslation}</p>}
                 </div>
               )}
 

@@ -24,7 +24,7 @@ import type { LyricLine } from "@/lib/types";
 import TranscriptTimingModal, { type TranscriptEditContext, type TranscriptEditSave } from "@/components/TranscriptTimingEditor";
 import { AUDIO_END_BUFFER_SECONDS } from "@/lib/lyricTiming";
 import { queueLearningActivitySave, type LearningActivitySource } from "@/lib/learningActivity";
-import { requestTranslation } from "@/lib/translation";
+import { requestTranslationWithCache } from "@/lib/translation";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
 import { useTrainingStats } from "@/context/TrainingStatsContext";
 import { calculateGameAccuracy } from "@/lib/game/accuracy";
@@ -85,6 +85,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   const { recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
   const activitySource = learningActivitySource ?? (songId ? "media" : "collection");
   const [lineTranslations, setLineTranslations] = useState<Record<string, string>>({});
+  const [cachedLineTranslations, setCachedLineTranslations] = useState<Record<string, boolean>>({});
   const [lineTranslationStates, setLineTranslationStates] = useState<Record<string, "loading" | "error">>({});
   const [lineTranslationErrors, setLineTranslationErrors] = useState<Record<string, string>>({});
   const [expandedTranslationKey, setExpandedTranslationKey] = useState<string | null>(null);
@@ -188,9 +189,11 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   const currentLineTranslation = currentLine
     ? currentLine.translations?.[targetLanguage] ?? lineTranslations[currentTranslationKey]
     : undefined;
+  const currentLineTranslationCached = Boolean(currentLine?.translations?.[targetLanguage] || cachedLineTranslations[currentTranslationKey]);
   const lineEditContext = round && currentLine
     ? getLineEditContext?.(round.lineIndex) ?? (songId ? {
       songId,
+      videoId: getLineYoutubeId?.(round.lineIndex) ?? youtubeId,
       lines,
       lineIndex: round.lineIndex,
       line: currentLine,
@@ -240,13 +243,14 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
 
     setLineTranslationStates((previous) => ({ ...previous, [currentTranslationKey]: "loading" }));
     try {
-      const translation = await requestTranslation({
+      const result = await requestTranslationWithCache({
         text: currentLine.text,
         sourceLang: sourceLanguage,
         targetLang: targetLanguage,
-        ...(!getLineYoutubeId && youtubeId ? { videoId: youtubeId, lineIndex: round.lineIndex } : {}),
+        ...((getLineYoutubeId?.(round.lineIndex) ?? youtubeId) ? { videoId: getLineYoutubeId?.(round.lineIndex) ?? youtubeId, lineIndex: round.lineIndex } : {}),
       });
-      setLineTranslations((previous) => ({ ...previous, [currentTranslationKey]: translation }));
+      setLineTranslations((previous) => ({ ...previous, [currentTranslationKey]: result.translation }));
+      setCachedLineTranslations((previous) => ({ ...previous, [currentTranslationKey]: result.cached }));
       setLineTranslationErrors((previous) => {
         const next = { ...previous };
         delete next[currentTranslationKey];
@@ -788,7 +792,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
               <Button type="button" variant="outline" size="sm" onClick={() => void showLineTranslation()}>{t("game.tryAgain")}</Button>
             </div>
           )}
-          {currentLineTranslation && <p className="text-center text-xl font-semibold leading-snug text-foreground sm:text-2xl">{currentLineTranslation}</p>}
+          {currentLineTranslation && <p className={`text-center text-xl font-semibold leading-snug sm:text-2xl ${currentLineTranslationCached ? "text-green-700 dark:text-green-400" : "text-foreground"}`}>{currentLineTranslation}</p>}
         </div>
       )}
 
@@ -892,7 +896,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
                 {lineTranslationErrors[currentTranslationKey] ?? t("lyrics.translationError")}
               </p>
             )}
-            {currentLineTranslation && <p>{currentLineTranslation}</p>}
+            {currentLineTranslation && <p className={currentLineTranslationCached ? "text-green-700 dark:text-green-400" : undefined}>{currentLineTranslation}</p>}
           </div>
         )}
       </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Globe, Languages, Loader2, LockKeyhole, RotateCw, Settings, Volume2 } from "lucide-react";
+import { Languages, Loader2, LockKeyhole, RotateCw, Settings, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TodayWordsLink } from "@/components/game/TrainingStatsBar";
 import { useLanguage } from "@/context/LanguageContext";
@@ -212,7 +212,7 @@ export default function PlayerControlBar({
               <span className="hidden sm:inline">{t("game.phraseMix.translateLabel")}</span>
               {translationLoading
                 ? <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                : <Globe className="size-4 shrink-0" aria-hidden="true" />}
+                : <Languages className="size-4 shrink-0" aria-hidden="true" />}
             </>
           )}
         </Button>

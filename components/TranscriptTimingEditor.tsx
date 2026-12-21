@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Combine, Edit, Globe, Loader2, Plus, RefreshCw, Split, Trash2 } from "lucide-react";
+import { Combine, Edit, Languages, Loader2, Plus, RefreshCw, Split, Trash2 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import type { LyricLine } from "@/lib/types";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 
 export type TranscriptEditContext = {
   songId: string;
+  videoId?: string;
   lineIndex: number;
   line: LyricLine;
   previousLineIndex?: number;
@@ -57,7 +58,7 @@ export function TranscriptTimingEditor({ videoId, lines, onLinesChange, compact 
   const selectedPauseTargetRef = useRef<{ lineIndex: number; endTime: number } | null>(null);
   const { t, sourceLanguage, targetLanguage } = useLanguage();
   const [currentTime, setCurrentTime] = useState(0);
-  const [lineTranslations, setLineTranslations] = useState<Record<string, { loading: boolean; expanded: boolean; translation?: string; error?: string }>>({});
+  const [lineTranslations, setLineTranslations] = useState<Record<string, { loading: boolean; expanded: boolean; translation?: string; error?: string; cached?: boolean }>>({});
   const translateLineRef = useRef<(index: number) => void>(() => undefined);
   const [emptyLineInputs, setEmptyLineInputs] = useState<Record<number, { start?: boolean; duration?: boolean }>>({});
   const handleTimeUpdate = useCallback((seconds: number) => {
@@ -107,11 +108,11 @@ export function TranscriptTimingEditor({ videoId, lines, onLinesChange, compact 
       const response = await fetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: line.text, sourceLang: sourceLanguage, targetLang: targetLanguage }),
+        body: JSON.stringify({ text: line.text, sourceLang: sourceLanguage, targetLang: targetLanguage, videoId, lineIndex: index }),
       });
       const result: unknown = await response.json().catch(() => null);
       const payload = typeof result === "object" && result !== null
-        ? result as { translation?: unknown; error?: unknown }
+        ? result as { translation?: unknown; error?: unknown; cached?: unknown }
         : null;
       if (!response.ok || typeof payload?.translation !== "string" || !payload.translation.trim()) {
         const code = typeof payload?.error === "string" ? payload.error : "";
@@ -123,7 +124,7 @@ export function TranscriptTimingEditor({ videoId, lines, onLinesChange, compact 
         setLineTranslations((current) => ({ ...current, [key]: { loading: false, expanded: true, error: errorMessage } }));
         return;
       }
-      setLineTranslations((current) => ({ ...current, [key]: { loading: false, expanded: true, translation: payload.translation as string } }));
+      setLineTranslations((current) => ({ ...current, [key]: { loading: false, expanded: true, translation: payload.translation as string, cached: payload.cached === true } }));
     } catch (error) {
       console.error("[dashboard] Could not translate an edited subtitle line.", {
         errorType: error instanceof Error ? error.name : "UnknownError",
@@ -225,14 +226,14 @@ export function TranscriptTimingEditor({ videoId, lines, onLinesChange, compact 
                       onLinesChange(lines.filter((_, i) => i !== index));
                       if (activeLineIndex !== undefined) onActiveLineIndexChange?.(activeLineIndex === index ? Math.max(0, index - 1) : activeLineIndex > index ? activeLineIndex - 1 : activeLineIndex);
                     }}><Trash2 aria-hidden="true" size={16} /></button>
-                    <button type="button" disabled={translation?.loading} className="flex h-8 shrink-0 items-center justify-center rounded border p-1.5 hover:bg-muted disabled:opacity-50" title={translation?.loading ? t("lyrics.translationLoading") : translation?.expanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={translation?.loading ? t("lyrics.translationLoading") : translation?.expanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={Boolean(translation?.expanded)} onClick={() => void translateLine(index)}>{translation?.loading ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Globe className="size-4" aria-hidden="true" />}</button>
+                    <button type="button" disabled={translation?.loading} className="flex h-8 shrink-0 items-center justify-center rounded border p-1.5 hover:bg-muted disabled:opacity-50" title={translation?.loading ? t("lyrics.translationLoading") : translation?.expanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-label={translation?.loading ? t("lyrics.translationLoading") : translation?.expanded ? t("lyrics.translationHide") : t("lyrics.translateLine")} aria-expanded={Boolean(translation?.expanded)} onClick={() => void translateLine(index)}>{translation?.loading ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Languages className="size-4" aria-hidden="true" />}</button>
                   </div>
                 </div>
                 {translation?.expanded && (
                   <div className="ml-[5.5rem] rounded bg-muted/50 px-3 py-2 text-sm text-muted-foreground" aria-live="polite">
                     {translation.loading && t("lyrics.translationLoading")}
                     {translation.error && <p role="alert" className="text-destructive">{translation.error}</p>}
-                    {translation.translation && <p>{translation.translation}</p>}
+                    <label className="mt-2 grid gap-1 text-xs" htmlFor={`translation-${index}`}><span>{t("lyrics.translateLine")}</span><input id={`translation-${index}`} className={`h-8 rounded border bg-background px-2 text-sm ${line.translations?.[targetLanguage] || translation.cached ? "text-green-700 dark:text-green-400" : "text-foreground"}`} value={line.translations?.[targetLanguage] ?? translation.translation ?? ""} onChange={(event) => onLinesChange(lines.map((item, lineIndex) => lineIndex === index ? { ...item, translations: { ...item.translations, [targetLanguage]: event.target.value } } : item))} /></label>
                   </div>
                 )}
               </div>
@@ -362,7 +363,7 @@ export default function TranscriptTimingModal({ context, onPause, onPlayLine, on
       <div role="dialog" aria-modal="true" aria-label={t("lineEdit.edit")} className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border bg-card p-3 shadow-xl sm:p-5">
         <form className="flex min-h-0 flex-col gap-3 text-left" onSubmit={(event) => void save(event)}>
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-            <TranscriptTimingEditor videoId="" lines={draftLines} onLinesChange={(nextLines) => setDraftLines((current) => nextLines.map((line, index) => {
+            <TranscriptTimingEditor videoId={activeContext.videoId ?? ""} lines={draftLines} onLinesChange={(nextLines) => setDraftLines((current) => nextLines.map((line, index) => {
               const previous = current[index];
               if (previous && previous.text !== line.text) {
                 const updated = { ...line };

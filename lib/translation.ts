@@ -6,7 +6,9 @@ export type TranslationRequest = {
   lineIndex?: number;
 };
 
-export async function requestTranslation(input: TranslationRequest): Promise<string> {
+export type TranslationResult = { translation: string; cached: boolean };
+
+export async function requestTranslationWithCache(input: TranslationRequest): Promise<TranslationResult> {
   const response = await fetch("/api/translate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -14,7 +16,7 @@ export async function requestTranslation(input: TranslationRequest): Promise<str
   });
   const result: unknown = await response.json().catch(() => null);
   const payload = typeof result === "object" && result !== null
-    ? result as { translation?: unknown; error?: unknown }
+    ? result as { translation?: unknown; error?: unknown; cached?: unknown }
     : null;
   if (!response.ok) {
     throw new Error(typeof payload?.error === "string" ? payload.error : "translation_unavailable");
@@ -22,5 +24,9 @@ export async function requestTranslation(input: TranslationRequest): Promise<str
   if (typeof payload?.translation !== "string" || !payload.translation.trim()) {
     throw new Error("translation_unavailable");
   }
-  return payload.translation;
+  return { translation: payload.translation, cached: payload.cached === true };
+}
+
+export async function requestTranslation(input: TranslationRequest): Promise<string> {
+  return (await requestTranslationWithCache(input)).translation;
 }

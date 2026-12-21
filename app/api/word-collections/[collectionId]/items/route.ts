@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isLearningLanguage } from "@/types/game";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type Context = { params: Promise<{ collectionId: string }> };
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -27,6 +28,78 @@ export async function PATCH(request: Request, { params }: Context) {
 
   const body: unknown = await request.json().catch(() => null);
   const record = typeof body === "object" && body !== null ? body as Record<string, unknown> : null;
+  if (typeof record?.translation === "string" && typeof record.targetLang === "string") {
+    const itemId = typeof record.itemId === "string" ? record.itemId : "";
+    const translation = record.translation.trim();
+    if (!UUID_PATTERN.test(itemId) || !translation || translation.length > 2000 || !/^(en|es|ru|pl|uk)$/u.test(record.targetLang)) return NextResponse.json({ code: "INVALID_ITEM" }, { status: 400 });
+    const { data: collection } = await auth.db.from("word_collections").select("id").eq("id", collectionId).eq("user_id", auth.user.id).maybeSingle();
+    if (!collection) return NextResponse.json({ code: "COLLECTION_NOT_FOUND" }, { status: 404 });
+    const { data: item, error: itemError } = await auth.db.from("collection_items")
+      .select("song_id,video_id,source_language,line_text,start_time,end_time")
+      .eq("id", itemId).eq("collection_id", collectionId).eq("user_id", auth.user.id).maybeSingle();
+    if (itemError || !item?.video_id || !item.source_language) {
+      if (itemError) console.error("[api/word-collections] Could not load collection item for translation", { code: itemError.code });
+      return NextResponse.json({ code: "ITEM_NOT_FOUND" }, { status: itemError ? 500 : 404 });
+    }
+    const admin = createSupabaseAdminClient();
+    if (!admin) return NextResponse.json({ code: "TRANSLATION_CACHE_UNAVAILABLE" }, { status: 503 });
+    const { data: byVideo, error: videoError } = await admin.from("transcripts")
+      .select("id,lines_json")
+      .eq("video_id", item.video_id)
+      .eq("language", item.source_language);
+    if (videoError) {
+      console.error("[api/word-collections] Could not load transcript cache for collection translation", { code: videoError.code });
+      return NextResponse.json({ code: "TRANSLATION_CACHE_UNAVAILABLE" }, { status: 503 });
+    }
+    const transcripts = [...(byVideo ?? [])];
+    if (item.song_id) {
+      const { data: bySong, error: songError } = await admin.from("transcripts")
+        .select("id,lines_json")
+        .eq("song_id", item.song_id);
+      if (songError) {
+        console.error("[api/word-collections] Could not load song transcript for collection translation", { code: songError.code });
+        return NextResponse.json({ code: "TRANSLATION_CACHE_UNAVAILABLE" }, { status: 503 });
+      }
+      for (const transcript of bySong ?? []) {
+        if (!transcripts.some((candidate) => candidate.id === transcript.id)) transcripts.push(transcript);
+      }
+    }
+    for (const transcript of transcripts) {
+      if (!Array.isArray(transcript.lines_json)) continue;
+      const lines = [...transcript.lines_json] as Array<Record<string, unknown>>;
+      let index = lines.findIndex((line) => line.text === item.line_text && typeof line.start === "number" && Math.abs(line.start - item.start_time) < 1);
+      if (index < 0) index = lines.findIndex((line) => line.text === item.line_text);
+      if (index < 0) continue;
+      const oldTranslations = typeof lines[index].translations === "object" && lines[index].translations !== null ? lines[index].translations as Record<string, unknown> : {};
+      lines[index] = { ...lines[index], translations: { ...oldTranslations, [record.targetLang]: translation } };
+      const { error } = await admin.from("transcripts").update({ lines_json: lines }).eq("id", transcript.id);
+      if (error) {
+        console.error("[api/word-collections] Could not save collection translation", { code: error.code });
+        return NextResponse.json({ code: "TRANSLATION_SAVE_FAILED" }, { status: 500 });
+      }
+      return NextResponse.json({ updated: true, translation });
+    }
+    if (transcripts.length > 0) return NextResponse.json({ code: "TRANSLATION_LINE_NOT_FOUND" }, { status: 404 });
+    const duration = Number(item.end_time) - Number(item.start_time);
+    const lines = [{
+      text: item.line_text,
+      start: Number(item.start_time),
+      duration,
+      translations: { [record.targetLang]: translation },
+    }];
+    const { error: insertError } = await admin.from("transcripts").insert({
+      video_id: item.video_id,
+      language: item.source_language,
+      lines_json: lines,
+      verified: false,
+      is_verified: false,
+    });
+    if (insertError) {
+      console.error("[api/word-collections] Could not create collection translation cache", { code: insertError.code });
+      return NextResponse.json({ code: insertError.code === "23505" ? "TRANSLATION_CACHE_CONFLICT" : "TRANSLATION_SAVE_FAILED" }, { status: insertError.code === "23505" ? 409 : 500 });
+    }
+    return NextResponse.json({ updated: true, translation });
+  }
   const itemId = typeof record?.itemId === "string" ? record.itemId : "";
   const lineText = typeof record?.lineText === "string" ? record.lineText.trim() : "";
   const startTime = record?.startTime;

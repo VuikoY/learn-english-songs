@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isValidVideoId } from "@/lib/youtube";
 import type { Json } from "@/types/supabase";
 import { isLanguage, isLearningLanguage, type Language, type LearningLanguage } from "@/types/game";
@@ -17,11 +16,29 @@ function cachedTranslation(line: Json | undefined, targetLang: Language): string
   return typeof translation === "string" && translation.trim() ? translation : null;
 }
 
-function logDatabaseError(operation: string, error: { code?: string; status?: number }) {
+function matchingLineIndex(lines: Json[], text: string, preferredIndex: number | null): number | null {
+  if (preferredIndex !== null && isJsonObject(lines[preferredIndex]) && lines[preferredIndex].text === text) return preferredIndex;
+  const matches = lines.flatMap((line, index) => isJsonObject(line) && line.text === text ? [index] : []);
+  if (!matches.length) return null;
+  if (preferredIndex === null) return matches[0];
+  return matches.sort((a, b) => Math.abs(a - preferredIndex) - Math.abs(b - preferredIndex))[0];
+}
+
+function safeDatabaseFailureReason(error: { message?: string }): string {
+  return error.message?.toLowerCase().includes("invalid api key")
+    ? "invalid_api_key"
+    : error.message?.toLowerCase().includes("fetch failed")
+      ? "network_error"
+      : "unknown";
+}
+
+function logDatabaseError(operation: string, error: { code?: string; status?: number; message?: string }) {
   console.error("[translate] Supabase request failed", {
     operation,
     code: error.code ?? "unknown",
     status: error.status ?? null,
+    errorType: error instanceof Error ? error.name : "SupabaseError",
+    reason: safeDatabaseFailureReason(error),
   });
 }
 
@@ -56,7 +73,7 @@ export async function POST(request: Request) {
   const hasVideoId = input.videoId !== undefined;
   const hasLineIndex = input.lineIndex !== undefined;
   if (
-    hasVideoId !== hasLineIndex ||
+    (hasLineIndex && !hasVideoId) ||
     (hasVideoId && (typeof input.videoId !== "string" || !isValidVideoId(input.videoId))) ||
     (hasLineIndex && (!Number.isInteger(input.lineIndex) || (input.lineIndex as number) < 0))
   ) {
@@ -64,46 +81,53 @@ export async function POST(request: Request) {
   }
 
   const videoId = hasVideoId ? input.videoId as string : null;
-  const lineIndex = hasLineIndex ? input.lineIndex as number : null;
-  let songId: string | null = null;
-  let server = null;
-
-  try {
-    server = await createSupabaseServerClient();
-  } catch (error) {
-    console.error("[translate] Supabase client initialization failed", {
-      errorType: error instanceof Error ? error.name : "UnknownError",
-    });
-  }
-
-  if (server && videoId && lineIndex !== null) {
+  const requestedLineIndex = hasLineIndex ? input.lineIndex as number : null;
+  let lineIndex: number | null = null;
+  let transcriptId: string | null = null;
+  let transcriptRowsFound = false;
+  let cacheStored = false;
+  const admin = createSupabaseAdminClient();
+  if (!admin && videoId) console.warn("[translate] Transcript cache is unavailable because Supabase admin access is not configured");
+  if (admin && videoId) {
     try {
-      const { data: song, error: songError } = await server
+      const { data: song, error: songError } = await admin
         .from("songs")
         .select("id,language")
         .eq("youtube_id", videoId)
         .maybeSingle();
       if (songError) {
         logDatabaseError("song_lookup", songError);
-      } else if (song) {
-        songId = song.id;
-        if (isLearningLanguage(song.language)) sourceLang = song.language;
-
-        const { data: transcript, error: transcriptError } = await server
+      } else if (song && isLearningLanguage(song.language)) {
+        sourceLang = song.language;
+      }
+      const byVideo = await admin
+        .from("transcripts")
+        .select("id,lines_json")
+        .eq("video_id", videoId);
+      if (byVideo.error) logDatabaseError("transcript_video_lookup", byVideo.error);
+      const candidates = [...(byVideo.data ?? [])];
+      if (song && !songError) {
+        const bySong = await admin
           .from("transcripts")
-          .select("lines_json")
-          .eq("song_id", song.id)
-          .maybeSingle();
-        if (transcriptError) {
-          logDatabaseError("transcript_lookup", transcriptError);
-        } else if (transcript && Array.isArray(transcript.lines_json)) {
-          const line = transcript.lines_json[lineIndex];
-          if (isJsonObject(line) && line.text === text) {
-            const cached = cachedTranslation(line, targetLang);
-            if (cached) return NextResponse.json({ translation: cached, cached: true });
-          }
+          .select("id,lines_json")
+          .eq("song_id", song.id);
+        if (bySong.error) logDatabaseError("transcript_song_lookup", bySong.error);
+        for (const transcript of bySong.data ?? []) {
+          if (!candidates.some((candidate) => candidate.id === transcript.id)) candidates.push(transcript);
         }
       }
+      transcriptRowsFound = candidates.length > 0;
+      let firstMatchingTranscript: { id: string; lineIndex: number } | null = null;
+      for (const transcript of candidates) {
+        if (!Array.isArray(transcript.lines_json)) continue;
+        const matchIndex = matchingLineIndex(transcript.lines_json, text, requestedLineIndex);
+        if (matchIndex === null) continue;
+        const cached = cachedTranslation(transcript.lines_json[matchIndex], targetLang);
+        if (cached) return NextResponse.json({ translation: cached, cached: true });
+        firstMatchingTranscript ??= { id: transcript.id, lineIndex: matchIndex };
+      }
+      transcriptId = firstMatchingTranscript?.id ?? null;
+      lineIndex = firstMatchingTranscript?.lineIndex ?? null;
     } catch (error) {
       console.error("[translate] Transcript cache lookup threw", {
         errorType: error instanceof Error ? error.name : "UnknownError",
@@ -142,32 +166,33 @@ export async function POST(request: Request) {
     }
   }
 
-  if (songId && lineIndex !== null) {
+  if (admin && transcriptId && lineIndex !== null) {
     try {
-      const admin = createSupabaseAdminClient();
-      if (!admin) {
-        console.warn("[translate] Transcript cache write is unavailable because Supabase admin access is not configured");
-      } else {
-        const { data: transcript, error } = await admin
-          .from("transcripts")
-          .select("id,lines_json")
-          .eq("song_id", songId)
-          .maybeSingle();
-        if (error) {
-          logDatabaseError("transcript_save_lookup", error);
-        } else if (transcript && Array.isArray(transcript.lines_json)) {
-          const lines = [...transcript.lines_json];
-          const line = lines[lineIndex];
-          if (isJsonObject(line) && line.text === text) {
-            const cached = cachedTranslation(line, targetLang);
-            if (cached) return NextResponse.json({ translation: cached, cached: true });
-            const translations = isJsonObject(line.translations) ? line.translations : {};
-            lines[lineIndex] = { ...line, translations: { ...translations, [targetLang]: translation } };
-            const { error: saveError } = await admin
-              .from("transcripts")
-              .update({ lines_json: lines })
-              .eq("id", transcript.id);
-            if (saveError) logDatabaseError("transcript_translation_save", saveError);
+      const { data: transcript, error } = await admin
+        .from("transcripts")
+        .select("id,lines_json")
+        .eq("id", transcriptId)
+        .maybeSingle();
+      if (error) {
+        logDatabaseError("transcript_save_lookup", error);
+      } else if (transcript && Array.isArray(transcript.lines_json)) {
+        const lines = [...transcript.lines_json];
+        const line = lines[lineIndex];
+        if (isJsonObject(line) && line.text === text) {
+          const cached = cachedTranslation(line, targetLang);
+          if (cached) return NextResponse.json({ translation: cached, cached: true });
+          const translations = isJsonObject(line.translations) ? line.translations : {};
+          lines[lineIndex] = { ...line, translations: { ...translations, [targetLang]: translation } };
+          const { data: saved, error: saveError } = await admin
+            .from("transcripts")
+            .update({ lines_json: lines })
+            .eq("id", transcript.id)
+            .select("id")
+            .maybeSingle();
+          if (saveError || !saved) {
+            logDatabaseError("transcript_translation_save", saveError ?? {});
+          } else {
+            cacheStored = true;
           }
         }
       }
@@ -176,7 +201,32 @@ export async function POST(request: Request) {
         errorType: error instanceof Error ? error.name : "UnknownError",
       });
     }
+  } else if (admin && videoId && !transcriptRowsFound) {
+    const cacheLineIndex = requestedLineIndex ?? 0;
+    if (cacheLineIndex <= 10_000) {
+      const sparseLines: Json[] = Array.from({ length: cacheLineIndex + 1 }, () => ({ text: "", start: 0, duration: 0 }));
+      sparseLines[cacheLineIndex] = { text, start: 0, duration: 0, translations: { [targetLang]: translation } };
+      const { error: insertError } = await admin.from("transcripts").insert({
+        video_id: videoId,
+        language: sourceLang,
+        lines_json: sparseLines,
+        verified: false,
+        is_verified: false,
+      });
+      if (insertError) {
+        logDatabaseError("uncatalogued_translation_cache_insert", insertError);
+      } else {
+        cacheStored = true;
+      }
+    } else {
+      console.warn("[translate] Translation cache skipped because the line index exceeds the cache limit");
+    }
+  } else if (videoId) {
+    console.warn("[translate] Translation was not cached because no matching transcript line was found", {
+      hasTranscript: Boolean(transcriptId),
+      hasLineIndex: lineIndex !== null,
+    });
   }
 
-  return NextResponse.json({ translation, cached: false });
+  return NextResponse.json({ translation, cached: false, stored: cacheStored });
 }
