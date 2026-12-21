@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isLearningLanguage } from "@/types/game";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import type { Json } from "@/types/supabase";
 
 type Context = { params: Promise<{ collectionId: string }> };
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -72,7 +73,7 @@ export async function PATCH(request: Request, { params }: Context) {
       if (index < 0) continue;
       const oldTranslations = typeof lines[index].translations === "object" && lines[index].translations !== null ? lines[index].translations as Record<string, unknown> : {};
       lines[index] = { ...lines[index], translations: { ...oldTranslations, [record.targetLang]: translation } };
-      const { error } = await admin.from("transcripts").update({ lines_json: lines }).eq("id", transcript.id);
+      const { error } = await admin.from("transcripts").update({ lines_json: lines as unknown as NonNullable<Json> }).eq("id", transcript.id);
       if (error) {
         console.error("[api/word-collections] Could not save collection translation", { code: error.code });
         return NextResponse.json({ code: "TRANSLATION_SAVE_FAILED" }, { status: 500 });
