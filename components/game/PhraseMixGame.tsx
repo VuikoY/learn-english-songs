@@ -1801,7 +1801,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       {showSignInPrompt && <p className="text-center text-sm font-medium text-slate-500 dark:text-slate-500">{t("game.phraseMix.signInFavorites")}</p>}
 
       {phrase?.activeRecall && (
-        <div className="rounded-xl border border-primary/40 bg-primary/10 px-2 py-1 text-center" aria-live="polite">
+        <div className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-center sm:py-4" aria-live="polite">
           {lineTranslationStatus === "loading" && <p className="text-sm text-muted-foreground">{t("lyrics.translationLoading")}</p>}
           {lineTranslationStatus === "error" && <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{lineTranslationError}</p><Button type="button" size="sm" variant="outline" onClick={() => void showLineTranslation()}>{t("game.tryAgain")}</Button></div>}
           {lineTranslation && <p className={`text-center text-lg font-semibold leading-snug sm:text-xl ${lineTranslationCached ? "text-green-700 dark:text-green-400" : "text-foreground"}`}>{lineTranslation}</p>}
@@ -1874,12 +1874,16 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
             <div className="relative min-w-0 flex-1">
               {phrase && (
                 <>
-              <p className="flex flex-wrap items-baseline justify-center gap-x-1.5 gap-y-1 text-center text-lg leading-snug sm:gap-x-[24px]">
-                {round && round.tokens.map((token) => {
+              <p className={`flex flex-wrap items-baseline justify-center gap-x-1.5 gap-y-1 text-center text-lg leading-snug ${phrase?.gameMode === "first-letter" ? "phrase-mix-variable-gaps" : "sm:gap-x-[24px]"}`}>
+                {round && round.tokens.map((token, tokenIndex) => {
                   const wasRevealed = round.revealedIds.includes(token.id);
                   const wasFilled = round.filledIds.includes(token.id);
+                  const hasVisibleWord = !token.hidden || wasRevealed || wasFilled;
+                  const gapClass = phrase.gameMode === "first-letter" && tokenIndex > 0
+                    ? "phrase-mix-word-gap"
+                    : "";
                   if (token.hidden && !wasRevealed && !wasFilled) {
-                    return <span key={token.id}>{token.leading}<span
+                    return <span key={token.id} className={gapClass} data-filled-word={hasVisibleWord ? "true" : "false"}>{token.leading}<span
                       role="img"
                       aria-label={t("game.hiddenWord")}
                       className={`inline-flex items-center justify-center text-center leading-none text-foreground ${phrase.gameMode === "first-letter" ? "" : "word-blank min-w-8 px-1"}`}
@@ -1902,7 +1906,8 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
                   return (
                     <span
                       key={token.id}
-                      className={`relative inline-block ${wasRevealed ? "font-semibold text-amber-700 dark:text-amber-300" : wasFilled ? "font-semibold text-emerald-700 dark:text-emerald-300" : ""}`}
+                      className={`relative inline-block ${gapClass} ${wasRevealed ? "font-semibold text-amber-700 dark:text-amber-300" : wasFilled ? "font-semibold text-emerald-700 dark:text-emerald-300" : ""}`}
+                      data-filled-word={hasVisibleWord ? "true" : "false"}
                     >
                       {isHinted && wordClickHintVisible && (
                         <span
@@ -1980,7 +1985,7 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
             </p>
           )}
           {translationExpanded && !phrase.activeRecall && (
-            <div className="mt-3 rounded bg-muted/50 px-1 py-0 text-center text-sm text-muted-foreground" aria-live="polite">
+            <div className="mt-3 rounded bg-muted/50 px-3 py-2 text-center text-sm text-muted-foreground sm:py-3" aria-live="polite">
               {lineTranslationStatus === "loading" && t("lyrics.translationLoading")}
               {lineTranslationStatus === "error" && <p role="alert" className="text-destructive">{lineTranslationError}</p>}
               {lineTranslation && <p className={lineTranslationCached ? "text-green-700 dark:text-green-400" : undefined}>{lineTranslation}</p>}

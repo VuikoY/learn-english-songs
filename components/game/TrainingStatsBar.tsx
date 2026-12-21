@@ -42,17 +42,16 @@ export function TodayWordsLink({ compact = false }: TodayWordsLinkProps) {
         </>
       ) : (
         <>
-          <p className="hidden items-center justify-center gap-0.5 truncate text-neutral-300 sm:flex sm:gap-1">
-            <Flame key={increaseId} aria-hidden="true" className={flameClassName} />
-            {todayLabel}
-            <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
-          </p>
-          <p className="truncate text-neutral-300 sm:hidden">{todayLabel}</p>
+          <p className="truncate text-neutral-300">{todayLabel}</p>
           <p className="flex items-center justify-center gap-1 sm:hidden" aria-label={`${todayLabel}: ${formattedWordsToday}`} title={`${todayLabel}: ${formattedWordsToday}`} aria-live="polite">
             <Flame key={increaseId} aria-hidden="true" className={`size-3 shrink-0 fill-yellow-400 text-yellow-500${increaseId ? " daily-counter-flash" : ""}`} />
             <span className="font-semibold tabular-nums">{formattedWordsToday}</span>
           </p>
-          <p className="hidden font-semibold tabular-nums sm:block" aria-live="polite">{formattedWordsToday}</p>
+          <p className="hidden items-center justify-center gap-1 font-semibold tabular-nums sm:flex" aria-label={`${todayLabel}: ${formattedWordsToday}`} title={`${todayLabel}: ${formattedWordsToday}`} aria-live="polite">
+            <Flame key={increaseId} aria-hidden="true" className={flameClassName} />
+            <span>{formattedWordsToday}</span>
+            <ArrowUpRight className="size-3 shrink-0" aria-hidden="true" />
+          </p>
         </>
       )}
     </Link>

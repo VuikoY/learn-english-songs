@@ -126,6 +126,20 @@ body {
   margin-bottom: -0.5rem !important;
 }
 
+@media (min-width: 40rem) {
+  .phrase-mix-variable-gaps {
+    column-gap: 0 !important;
+  }
+
+  .phrase-mix-word-gap[data-filled-word="true"] {
+    margin-left: 16px !important;
+  }
+
+  .phrase-mix-word-gap[data-filled-word="false"] {
+    margin-left: 24px !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .daily-counter-flash {
     animation: none;
