@@ -2037,11 +2037,9 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
       {phrase?.gameMode === "fill-blanks" && round && (
         <div className={`flex flex-col ${focusOrder(20)}`}>
           <WordBank compact items={round.bank} onPick={handlePickWord} disabled={loadingPhrase || (phrase.activeRecall && !playerReady)} />
-          {phrase.activeRecall && (
-            <p className="mt-1.5 -mb-1 hidden text-center text-[8px] leading-tight uppercase tracking-tight text-muted-foreground md:block">
-              {emphasizeShortcut(t("game.phraseMix.firstLetterWordHint"), "FIRST LETTER")}
-            </p>
-          )}
+          <p className="mt-1.5 -mb-1 hidden text-center text-[8px] leading-tight uppercase tracking-tight text-muted-foreground sm:block">
+            {emphasizeShortcut(t("game.phraseMix.firstLetterWordHint"), "FIRST LETTER")}
+          </p>
         </div>
       )}
 
