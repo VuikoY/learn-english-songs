@@ -1534,13 +1534,13 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
   return (
     <section
       ref={gameSectionRef}
-      className={`flex flex-col gap-3 ${compactMobileLayout ? "max-md:gap-0.5" : ""} ${courseMix ? "mx-auto w-full lg:w-[65%]" : ""}`}
+      className={`flex flex-col ${focusMode ? "gap-1" : "gap-3"} ${compactMobileLayout ? "max-md:gap-0.5" : ""} ${courseMix ? "mx-auto w-full lg:w-[65%]" : ""}`}
       style={keyboardViewportHeight === null
         ? undefined
         : { height: `${keyboardViewportHeight}px`, overflowY: "auto" }}
       aria-busy={loadingPhrase}
     >
-      <header className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 ${focusMode ? "mt-[250px]" : ""} ${compactMobileLayout && !focusMode ? "order-[50] md:order-none" : ""} ${focusOrder(focusMode ? 80 : 60)}`}>
+      <header className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 ${focusMode ? "mt-[350px]" : ""} ${compactMobileLayout && !focusMode ? "order-[50] md:order-none" : ""} ${focusOrder(focusMode ? 80 : 60)}`}>
         <h1 className="col-start-1 row-start-1 text-left text-xl font-bold tracking-tight max-md:text-center sm:text-2xl">{courseMix?.title ?? t("game.phraseMix.title")}</h1>
         <p className="col-start-1 row-start-2 hidden text-left text-sm leading-relaxed text-muted-foreground sm:block max-md:block max-md:text-center">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
         <>
@@ -1644,7 +1644,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
               : "game.skipLimit")}
         </p>
       )}
-      {!courseMix && <div className={`flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100 ${compactMobileLayout && !focusMode ? "order-[52] md:order-none" : ""} ${focusOrder(focusMode ? 15 : 70)}`} aria-live="polite">
+      {!courseMix && <div className={`flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100 ${focusMode ? "mt-1" : ""} ${compactMobileLayout && !focusMode ? "order-[52] md:order-none" : ""} ${focusOrder(focusMode ? 15 : 70)}`} aria-live="polite">
         {phrase ? <>
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-xs font-medium text-zinc-200">{t(phrase.sourceType === "collection" ? "favorites.collectionBadge" : "favorites.mediaBadge")}</span>
@@ -1656,7 +1656,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
         </> : <span className="text-muted-foreground">&nbsp;</span>}
       </div>}
       {!courseMix && sprintTarget > 0 && (
-        <div className={`grid h-10 grid-cols-[auto_minmax(40px,1fr)_auto] items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-800 px-2.5 text-xs text-neutral-100 sm:text-sm ${focusOrder(30)}`} aria-live="polite">
+        <div className={`grid h-10 grid-cols-[auto_minmax(40px,1fr)_auto] items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-800 px-2.5 text-xs text-neutral-100 sm:text-sm ${focusMode ? "mb-1" : ""} ${focusOrder(30)}`} aria-live="polite">
           <span className="shrink-0 font-semibold tabular-nums">🏃 {sprintWords} / {sprintTarget}</span>
           <div className="h-1.5 overflow-hidden rounded-full bg-neutral-700" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(sprintWords / sprintTarget * 100))}>
             <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-300" style={{ width: `${Math.min(100, sprintWords / sprintTarget * 100)}%` }} />
@@ -1797,7 +1797,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
       </div>
 
       <div className={`${compactMobileLayout ? "max-md:hidden" : ""} ${focusOrder(focusMode ? 20 : 50)}`}>
-        <TrainingStatsBar hideToday={focusMode} />
+        {!focusMode && <TrainingStatsBar />}
       </div>
 
       {courseMix && (
