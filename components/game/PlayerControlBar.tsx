@@ -25,7 +25,7 @@ type Props = {
   compactRail?: "left" | "right";
   onCompactSettings?: () => void;
   compactSettingsExpanded?: boolean;
-  compactTodayVisible?: boolean;
+  compactTodayDesktopVisible?: boolean;
 };
 
 export function emphasizeShortcut(text: string, shortcut: string) {
@@ -61,7 +61,7 @@ export default function PlayerControlBar({
   compactRail,
   onCompactSettings,
   compactSettingsExpanded = false,
-  compactTodayVisible = true,
+  compactTodayDesktopVisible = false,
 }: Props) {
   const { t, sourceLanguage, targetLanguage } = useLanguage();
   const replayTitle = phraseMixLayout
@@ -110,7 +110,7 @@ export default function PlayerControlBar({
           )}
         </Button>
         <div className="flex h-9 items-end">
-          {isReplayRail ? (compactTodayVisible ? <TodayWordsLink compact /> : <span className="size-9" aria-hidden="true" />) : (
+          {isReplayRail ? <TodayWordsLink compact compactDesktopVisible={compactTodayDesktopVisible} /> : (
             <Button type="button" size="sm" variant="ghost" className="size-9 min-h-9 w-9 rounded border border-neutral-800 bg-neutral-900 p-0 text-neutral-100 hover:bg-neutral-800 hover:text-white" aria-label={t("game.phraseMix.settings")} title={t("game.phraseMix.settings")} aria-expanded={compactSettingsExpanded} onClick={onCompactSettings}>
               <Settings className="size-4" aria-hidden="true" />
             </Button>
@@ -218,7 +218,7 @@ export default function PlayerControlBar({
             </>
           )}
         </Button>
-        {phraseMixLayout && compactMobile && compactTodayVisible && <TodayWordsLink compact />}
+        {phraseMixLayout && compactMobile && <TodayWordsLink compact compactDesktopVisible={compactTodayDesktopVisible} />}
       </div>
       {phraseMixLayout && (
         <div className="mt-1 hidden grid-cols-2 gap-2 text-[8px] leading-tight uppercase tracking-tight text-muted-foreground sm:grid md:grid-cols-[auto_minmax(180px,1fr)_auto]">

@@ -9,9 +9,10 @@ import { useTrainingStats } from "@/context/TrainingStatsContext";
 
 type TodayWordsLinkProps = {
   compact?: boolean;
+  compactDesktopVisible?: boolean;
 };
 
-export function TodayWordsLink({ compact = false }: TodayWordsLinkProps) {
+export function TodayWordsLink({ compact = false, compactDesktopVisible = false }: TodayWordsLinkProps) {
   const { userId } = useAuthState();
   const { wordsToday, increaseId } = useDailyWordCounter();
   const { t, uiLanguage } = useLanguage();
@@ -30,7 +31,7 @@ export function TodayWordsLink({ compact = false }: TodayWordsLinkProps) {
       title={`${detailsTitle}: ${formattedWordsToday}`}
       aria-label={`${detailsTitle}: ${formattedWordsToday}`}
       className={compact
-        ? "flex size-9 shrink-0 flex-col items-center justify-center rounded border border-neutral-800 bg-neutral-900 text-neutral-100 transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
+        ? `flex size-9 shrink-0 flex-col items-center justify-center rounded border border-neutral-800 bg-neutral-900 text-neutral-100 transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 ${compactDesktopVisible ? "" : "md:hidden"}`
         : "min-w-0 cursor-pointer rounded-lg transition-colors duration-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400"}
     >
       {compact ? (

@@ -1716,7 +1716,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
             phraseMixLayout
             compactMobile
             compactRail="left"
-            compactTodayVisible={focusMode}
+            compactTodayDesktopVisible={focusMode}
             replayDisabled={!playerReady || loadingPhrase || Boolean(mixRoundModal)}
             replayLocked={Boolean(phrase?.activeRecall)}
             accuracy={mixRoundAccuracy}
@@ -1829,7 +1829,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
         <div className={`${focusMode ? "hidden" : ""} ${focusOrder(40)}`}><PlayerControlBar
           phraseMixLayout
           compactMobile={compactMobileLayout}
-          compactTodayVisible={focusMode}
+          compactTodayDesktopVisible={focusMode}
           replayDisabled={!playerReady || loadingPhrase || Boolean(mixRoundModal)}
           replayLocked={Boolean(phrase?.activeRecall)}
           accuracy={mixRoundAccuracy}
