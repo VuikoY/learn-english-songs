@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, LockKeyhole, SlidersHorizontal } from "lucide-react";
+import { Loader2, LockKeyhole, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
 import { useAuthState } from "@/context/AuthContext";
@@ -1514,6 +1514,15 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
   }, []);
 
   useEffect(() => {
+    if (!filtersOpen) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setFiltersOpen(false);
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [filtersOpen]);
+
+  useEffect(() => {
     if (!showFirstLettersHint) return;
     function handlePointerDown(event: PointerEvent) {
       const banner = firstLettersHintBannerRef.current;
@@ -1557,10 +1566,13 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
           </Button>
         </>
       </header>
-      <div className={`grid overflow-hidden transition-[grid-template-rows,opacity] duration-300 ${compactMobileLayout && !focusMode ? "order-[51] md:order-none" : ""} ${focusOrder(focusMode ? 80 : 60)} ${filtersOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-          <div className="min-h-0">
-            <div className="flex flex-col gap-2 rounded-xl border bg-card p-3 text-sm sm:flex-row sm:items-center sm:gap-4">
-              <label className="flex items-start gap-2">
+      {filtersOpen && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setFiltersOpen(false); }}>
+          <div role="dialog" aria-modal="true" aria-label={t("game.phraseMix.settings")} className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl border bg-card p-3 pt-11 text-sm shadow-xl sm:p-4 sm:pt-11">
+            <Button type="button" size="sm" variant="ghost" className="absolute right-2 top-2 size-8 min-h-8 p-0" aria-label={t("game.phraseMix.closeSettings")} title={t("game.phraseMix.closeSettings")} onClick={() => setFiltersOpen(false)}>
+              <X className="size-4" aria-hidden="true" />
+            </Button>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+              <label className="hidden items-start gap-2 md:flex">
                 <input type="checkbox" checked={focusMode} onChange={(event) => {
                   const enabled = event.target.checked;
                   setFocusMode(enabled);
@@ -1634,7 +1646,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
               </>}
             </div>
           </div>
-      </div>
+      </div>}
       {mixToast && (!courseMix || (!courseSkipPaused && mixToast.type !== "round")) && (
         <p role="status" aria-live="polite" className="fixed bottom-4 left-1/2 z-40 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-lg border border-primary/30 bg-card px-4 py-3 text-center text-sm text-foreground shadow-lg">
           {mixToast.type === "round"
