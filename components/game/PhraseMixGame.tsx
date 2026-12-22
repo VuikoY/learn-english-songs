@@ -95,6 +95,7 @@ export type CourseMixConfig = {
 
 type PhraseMixGameProps = {
   courseMix?: CourseMixConfig;
+  fallbackPreviewMedia?: { youtubeId: string; title: string }[];
 };
 
 const ONLY_FAVORITES_KEY = "lingo-clips:phrase-mix-only-favorites:v1";
@@ -152,7 +153,7 @@ function createSessionId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
+export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: PhraseMixGameProps = {}) {
   const { t, sourceLanguage, targetLanguage } = useLanguage();
   const { incrementWordsToday, syncLearningActivity } = useDailyWordCounter();
   const { loading: statsLoading, error: statsError, recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
@@ -187,11 +188,22 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
   const [mixToast, setMixToast] = useState<PhraseMixToast | null>(null);
   const firstLettersPreferenceRef = useRef(false);
   const activeRecallModeRef = useRef(false);
+  const roundModalPreviewShownRef = useRef(false);
   const [favoritesPreferenceLoaded, setFavoritesPreferenceLoaded] = useState(false);
   const [phrase, setPhrase] = useState<Phrase | null>(null);
   const [round, setRound] = useState<Round | null>(null);
   const [consecutiveMistakes, setConsecutiveMistakes] = useState(0);
   const [loadingPhrase, setLoadingPhrase] = useState(true);
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development" || courseMix || !phrase || roundModalPreviewShownRef.current) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("previewRoundModal") !== "1") return;
+
+    roundModalPreviewShownRef.current = true;
+    url.searchParams.delete("previewRoundModal");
+    window.history.replaceState(window.history.state, "", url);
+    window.requestAnimationFrame(() => setMixRoundModal({ roundNumber: 1, accuracy: 92, wordsPassed: 42 }));
+  }, [courseMix, phrase]);
   const [error, setError] = useState<"none" | "empty" | "load" | "save" | "activity-save" | "onboarding-save" | "word-click-hint-save" | "round-settings-save">("none");
   const [shakeKey, setShakeKey] = useState(0);
   const [lineTranslation, setLineTranslation] = useState<string | null>(null);
@@ -2126,6 +2138,9 @@ export default function PhraseMixGame({ courseMix }: PhraseMixGameProps = {}) {
           roundNumber={mixRoundModal.roundNumber}
           accuracy={mixRoundModal.accuracy}
           wordsPassed={mixRoundModal.wordsPassed}
+          videoId={phrase?.youtubeId ?? ""}
+          videoTitle={phrase?.sourceTitle ?? ""}
+          fallbackPreviews={fallbackPreviewMedia.map((preview) => ({ videoId: preview.youtubeId, title: preview.title }))}
           hideModals={hideMixRoundModals}
           onContinue={continueMixRound}
           onHideModalsChange={handleHideMixRoundModalsChange}

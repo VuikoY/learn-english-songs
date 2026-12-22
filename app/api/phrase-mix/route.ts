@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isLearningLanguage } from "@/types/game";
@@ -133,6 +134,20 @@ export async function GET(request: Request) {
   const { data: { user } } = await db.auth.getUser();
   const account = user && !user.is_anonymous ? user : null;
   const today = new Date().toISOString().slice(0, 10);
+
+  if (action === "previews") {
+    const { data, error } = await db.from("songs").select("youtube_id,title").eq("is_public", true).is("broken_at", null).limit(100);
+    if (error) {
+      console.error("[api/phrase-mix] Preview lookup failed", { code: error.code });
+      return NextResponse.json({ error: "PREVIEW_LOOKUP_FAILED" }, { status: 500 });
+    }
+    const previews = (data ?? []).filter((song) => /^[\w-]{11}$/u.test(song.youtube_id));
+    for (let index = previews.length - 1; index > 0; index -= 1) {
+      const swapIndex = randomInt(index + 1);
+      [previews[index], previews[swapIndex]] = [previews[swapIndex], previews[index]];
+    }
+    return NextResponse.json({ previews: previews.slice(0, 12).map((song) => ({ videoId: song.youtube_id, title: song.title })) }, { headers: { "Cache-Control": "private, no-store" } });
+  }
 
   if (action === "records") {
     if (!account) return NextResponse.json({ records: null }, { headers: { "Cache-Control": "private, no-store" } });
