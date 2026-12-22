@@ -27,7 +27,7 @@ type Props = {
   compactSettingsExpanded?: boolean;
 };
 
-function emphasizeShortcut(text: string, shortcut: "1" | "2") {
+export function emphasizeShortcut(text: string, shortcut: string) {
   const index = text.indexOf(shortcut);
   if (index === -1) return text;
 
