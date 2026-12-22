@@ -30,7 +30,7 @@ export function TodayWordsLink({ compact = false }: TodayWordsLinkProps) {
       title={`${detailsTitle}: ${formattedWordsToday}`}
       aria-label={`${detailsTitle}: ${formattedWordsToday}`}
       className={compact
-        ? "flex size-9 shrink-0 flex-col items-center justify-center rounded border border-neutral-800 bg-neutral-900 text-neutral-100 transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 md:hidden"
+        ? "flex size-9 shrink-0 flex-col items-center justify-center rounded border border-neutral-800 bg-neutral-900 text-neutral-100 transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
         : "min-w-0 cursor-pointer rounded-lg transition-colors duration-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400"}
     >
       {compact ? (

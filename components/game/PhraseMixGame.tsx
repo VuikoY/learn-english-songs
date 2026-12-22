@@ -302,12 +302,14 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
     if (!focusMode) return "";
     switch (order) {
       case 10: return "order-[10]";
+      case 15: return "order-[15]";
       case 20: return "order-[20]";
       case 30: return "order-[30]";
       case 40: return "order-[40]";
       case 50: return "order-[50]";
       case 60: return "order-[60]";
       case 70: return "order-[70]";
+      case 80: return "order-[80]";
       default: return "";
     }
   };
@@ -1538,7 +1540,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
         : { height: `${keyboardViewportHeight}px`, overflowY: "auto" }}
       aria-busy={loadingPhrase}
     >
-      <header className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 ${compactMobileLayout && !focusMode ? "order-[50] md:order-none" : ""} ${focusOrder(60)}`}>
+      <header className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 ${focusMode ? "mt-[250px]" : ""} ${compactMobileLayout && !focusMode ? "order-[50] md:order-none" : ""} ${focusOrder(focusMode ? 80 : 60)}`}>
         <h1 className="col-start-1 row-start-1 text-left text-xl font-bold tracking-tight max-md:text-center sm:text-2xl">{courseMix?.title ?? t("game.phraseMix.title")}</h1>
         <p className="col-start-1 row-start-2 hidden text-left text-sm leading-relaxed text-muted-foreground sm:block max-md:block max-md:text-center">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
         <>
@@ -1555,7 +1557,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
           </Button>
         </>
       </header>
-      <div className={`grid overflow-hidden transition-[grid-template-rows,opacity] duration-300 ${compactMobileLayout && !focusMode ? "order-[51] md:order-none" : ""} ${focusOrder(60)} ${filtersOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+      <div className={`grid overflow-hidden transition-[grid-template-rows,opacity] duration-300 ${compactMobileLayout && !focusMode ? "order-[51] md:order-none" : ""} ${focusOrder(focusMode ? 80 : 60)} ${filtersOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
           <div className="min-h-0">
             <div className="flex flex-col gap-2 rounded-xl border bg-card p-3 text-sm sm:flex-row sm:items-center sm:gap-4">
               <label className="flex items-start gap-2">
@@ -1642,7 +1644,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
               : "game.skipLimit")}
         </p>
       )}
-      {!courseMix && <div className={`flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100 ${compactMobileLayout && !focusMode ? "order-[52] md:order-none" : ""} ${focusOrder(70)}`} aria-live="polite">
+      {!courseMix && <div className={`flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100 ${compactMobileLayout && !focusMode ? "order-[52] md:order-none" : ""} ${focusOrder(focusMode ? 15 : 70)}`} aria-live="polite">
         {phrase ? <>
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-xs font-medium text-zinc-200">{t(phrase.sourceType === "collection" ? "favorites.collectionBadge" : "favorites.mediaBadge")}</span>
@@ -1675,7 +1677,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
       {courseMix && (
         <LearningModeControls
           hideRead
-          className={`w-full ${focusOrder(20)}`}
+          className={`w-full ${focusOrder(30)}`}
           view="play"
           gameMode={phrase?.gameMode ?? (firstLetters ? "first-letter" : "fill-blanks")}
           onRead={() => undefined}
@@ -1708,12 +1710,13 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
       )}
       <div className={`relative w-full min-w-0 bg-card ${keyboardViewportHeight !== null ? "shrink-0" : ""}`}>
       {compactMobileLayout && (
-      <div className="absolute inset-y-0 left-0.5 z-20 hidden w-9 max-md:block">
+      <div className={`absolute inset-y-0 left-0.5 z-20 w-9 ${focusMode ? "flex" : "hidden max-md:flex"}`}>
         {compactMobileLayout && !courseMix && (
           <PlayerControlBar
             phraseMixLayout
             compactMobile
             compactRail="left"
+            compactTodayVisible={focusMode}
             replayDisabled={!playerReady || loadingPhrase || Boolean(mixRoundModal)}
             replayLocked={Boolean(phrase?.activeRecall)}
             accuracy={mixRoundAccuracy}
@@ -1738,7 +1741,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
         )}
       </div>
       )}
-      <div className={`relative ${compactMobileLayout ? "w-full max-md:mx-10 max-md:w-[calc(100%-80px)]" : "w-full"} ${focusOrder(10)}`}>
+      <div className={`relative ${focusMode ? "mx-10 w-[calc(100%-80px)]" : compactMobileLayout ? "w-full max-md:mx-10 max-md:w-[calc(100%-80px)]" : "w-full"} ${focusOrder(10)}`}>
         {videoPlayer}
         {courseMix && courseSkipPaused && (
           <div role="status" className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-xl bg-black/90 px-6 text-center text-sm text-white">
@@ -1759,7 +1762,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
         )}
       </div>
       {compactMobileLayout && (
-      <div className="absolute inset-y-0 right-0.5 z-20 hidden w-9 max-md:block">
+      <div className={`absolute inset-y-0 right-0.5 z-20 w-9 ${focusMode ? "flex" : "hidden max-md:flex"}`}>
         {compactMobileLayout && !courseMix && (
           <PlayerControlBar
             phraseMixLayout
@@ -1793,12 +1796,12 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
       )}
       </div>
 
-      <div className={`${compactMobileLayout ? "max-md:hidden" : ""} ${focusOrder(50)}`}>
-        <TrainingStatsBar />
+      <div className={`${compactMobileLayout ? "max-md:hidden" : ""} ${focusOrder(focusMode ? 20 : 50)}`}>
+        <TrainingStatsBar hideToday={focusMode} />
       </div>
 
       {courseMix && (
-        <div className={focusOrder(40)}><PlayerControlBar
+        <div className={`${focusMode ? "hidden" : ""} ${focusOrder(40)}`}><PlayerControlBar
           phraseMixLayout
           replayDisabled={!playerReady || loadingPhrase || (Boolean(phrase?.activeRecall) && !rewardReady)}
           replayLocked={Boolean(phrase?.activeRecall)}
@@ -1823,9 +1826,10 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
         /></div>
       )}
       {!courseMix && (
-        <div className={focusOrder(40)}><PlayerControlBar
+        <div className={`${focusMode ? "hidden" : ""} ${focusOrder(40)}`}><PlayerControlBar
           phraseMixLayout
           compactMobile={compactMobileLayout}
+          compactTodayVisible={focusMode}
           replayDisabled={!playerReady || loadingPhrase || Boolean(mixRoundModal)}
           replayLocked={Boolean(phrase?.activeRecall)}
           accuracy={mixRoundAccuracy}
@@ -1849,10 +1853,10 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
         /></div>
       )}
 
-      {showSignInPrompt && <p className={`text-center text-sm font-medium text-slate-500 dark:text-slate-500 ${focusOrder(20)}`}>{t("game.phraseMix.signInFavorites")}</p>}
+      {showSignInPrompt && <p className={`text-center text-sm font-medium text-slate-500 dark:text-slate-500 ${focusOrder(30)}`}>{t("game.phraseMix.signInFavorites")}</p>}
 
       {phrase?.activeRecall && (
-        <div className={`rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-center sm:py-4 ${focusOrder(20)}`} aria-live="polite">
+        <div className={`rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-center sm:py-4 ${focusOrder(30)}`} aria-live="polite">
           {lineTranslationStatus === "loading" && <p className="text-sm text-muted-foreground">{t("lyrics.translationLoading")}</p>}
           {lineTranslationStatus === "error" && <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{lineTranslationError}</p><Button type="button" size="sm" variant="outline" onClick={() => void showLineTranslation()}>{t("game.tryAgain")}</Button></div>}
           {lineTranslation && <p className={`text-center text-lg font-semibold leading-snug sm:text-xl ${lineTranslationCached ? "text-green-700 dark:text-green-400" : "text-foreground"}`}>{lineTranslation}</p>}
@@ -1861,7 +1865,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
 
       <div
         ref={phraseRef}
-        className={`rounded-xl border bg-card px-3 py-1 sm:p-4 ${phrase ? "" : "hidden"} ${focusOrder(20)} ${showInputFocusHint ? "max-sm:border-primary/60 max-sm:ring-1 max-sm:ring-primary/30 [@media(pointer:coarse)]:border-primary/60 [@media(pointer:coarse)]:ring-1 [@media(pointer:coarse)]:ring-primary/30" : ""}`}
+        className={`rounded-xl border bg-card px-3 py-1 sm:p-4 ${phrase ? "" : "hidden"} ${focusOrder(30)} ${showInputFocusHint ? "max-sm:border-primary/60 max-sm:ring-1 max-sm:ring-primary/30 [@media(pointer:coarse)]:border-primary/60 [@media(pointer:coarse)]:ring-1 [@media(pointer:coarse)]:ring-primary/30" : ""}`}
       >
           {showFirstLettersHint && (
             <div ref={firstLettersHintBannerRef} className={`mb-4 flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2.5 text-sm text-foreground transition-opacity duration-200 ${firstLettersHintFaded ? "opacity-0" : "opacity-100"}`} role="status" aria-live="polite">
@@ -2036,7 +2040,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
             </p>
           )}
           {translationExpanded && !phrase.activeRecall && (
-            <div className={`mt-3 rounded bg-muted/50 px-3 py-2 text-center text-sm text-muted-foreground sm:py-3 ${focusOrder(20)}`} aria-live="polite">
+            <div className={`mt-3 rounded bg-muted/50 px-3 py-2 text-center text-sm text-muted-foreground sm:py-3 ${focusOrder(30)}`} aria-live="polite">
               {lineTranslationStatus === "loading" && t("lyrics.translationLoading")}
               {lineTranslationStatus === "error" && <p role="alert" className="text-destructive">{lineTranslationError}</p>}
               {lineTranslation && <p className={lineTranslationCached ? "text-green-700 dark:text-green-400" : undefined}>{lineTranslation}</p>}
@@ -2047,7 +2051,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
       </div>
 
       {phrase?.gameMode === "fill-blanks" && round && (
-        <div className={`flex flex-col ${focusOrder(20)}`}>
+        <div className={`flex flex-col ${focusOrder(30)}`}>
           <WordBank compact items={round.bank} onPick={handlePickWord} disabled={loadingPhrase || (phrase.activeRecall && !playerReady)} />
           <p className="mt-1.5 -mb-1 hidden text-center text-[8px] leading-tight uppercase tracking-tight text-muted-foreground sm:block">
             {emphasizeShortcut(t("game.phraseMix.firstLetterWordHint"), "FIRST LETTER")}
@@ -2057,7 +2061,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
 
       {!courseMix && <div className={`hidden max-md:block ${focusOrder(50)}`}><TrainingStatsBar hideToday /></div>}
 
-      {!phrase && loadingPhrase && <p className={`flex items-center justify-center gap-2 rounded-xl border bg-card p-5 text-sm text-muted-foreground ${focusOrder(20)}`} role="status"><Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("game.phraseMix.next")}</p>}
+      {!phrase && loadingPhrase && <p className={`flex items-center justify-center gap-2 rounded-xl border bg-card p-5 text-sm text-muted-foreground ${focusOrder(30)}`} role="status"><Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("game.phraseMix.next")}</p>}
       {phrase && loadingPhrase && <span className="sr-only" role="status">{t("game.phraseMix.next")}</span>}
       {error === "empty" && <p role="status" className="text-sm text-muted-foreground">{t("game.phraseMix.noPhrases")}</p>}
       {error === "load" && (
