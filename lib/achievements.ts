@@ -10,7 +10,7 @@ export type AchievementEvent = {
   accuracy?: number;
 };
 
-export const ACHIEVEMENT_TOTAL = 23;
+export const ACHIEVEMENT_TOTAL = 28;
 
 export type AchievementSyncResult = {
   newlyUnlocked: string[];

@@ -35,6 +35,11 @@ const ACHIEVEMENTS = [
   { id: "supersonic_200", emoji: "🚀", secret: false, threshold: 480, kind: "sprint200" },
   { id: "iron_focus", emoji: "🧲", secret: false, threshold: 1200, kind: "sprint500" },
   { id: "legend_1k", emoji: "👑", secret: false, threshold: 1800, kind: "sprint1000" },
+  { id: "words_50k", emoji: "🏆", secret: false, threshold: 50000, kind: "words" },
+  { id: "words_100k", emoji: "🌌", secret: false, threshold: 100000, kind: "words" },
+  { id: "daily_2000", emoji: "💪", secret: false, threshold: 2000, kind: "daily" },
+  { id: "daily_3000", emoji: "🌪️", secret: false, threshold: 3000, kind: "daily" },
+  { id: "media_50", emoji: "🎞️", secret: false, threshold: 50, kind: "media" },
 ] as const;
 
 function nameKey(id: string): TranslationKey {
@@ -50,7 +55,9 @@ function nameKey(id: string): TranslationKey {
     first_sprint: "achievements.name.firstSprint", quick_start: "achievements.name.quickStart",
     turbo_100: "achievements.name.turbo100", lightning_200: "achievements.name.lightning200",
     supersonic_200: "achievements.name.supersonic200", iron_focus: "achievements.name.ironFocus",
-    legend_1k: "achievements.name.legend1k",
+    legend_1k: "achievements.name.legend1k", words_50k: "achievements.name.words50k",
+    words_100k: "achievements.name.words100k", daily_2000: "achievements.name.daily2000",
+    daily_3000: "achievements.name.daily3000", media_50: "achievements.name.media50",
   };
   return names[id];
 }
@@ -68,7 +75,9 @@ function descriptionKey(id: string): TranslationKey {
     first_sprint: "achievements.desc.firstSprint", quick_start: "achievements.desc.quickStart",
     turbo_100: "achievements.desc.turbo100", lightning_200: "achievements.desc.lightning200",
     supersonic_200: "achievements.desc.supersonic200", iron_focus: "achievements.desc.ironFocus",
-    legend_1k: "achievements.desc.legend1k",
+    legend_1k: "achievements.desc.legend1k", words_50k: "achievements.desc.words50k",
+    words_100k: "achievements.desc.words100k", daily_2000: "achievements.desc.daily2000",
+    daily_3000: "achievements.desc.daily3000", media_50: "achievements.desc.media50",
   };
   return names[id];
 }
@@ -123,16 +132,16 @@ export default function AchievementsPage() {
       const sprintRows = sprintRecords.data ?? [];
       const sprintBest = new Map(sprintRows.map((row) => [Number(row.target_words), Number(row.best_time_seconds)]));
 
-      const dates = [...new Set((daily.data ?? []).map((row) => row.date))].sort();
-      let longest = 0;
-      let run = 0;
-      let previous: number | null = null;
-      for (const date of dates) {
-        const day = Date.parse(`${date}T00:00:00Z`) / 86400000;
-        run = previous !== null && day === previous + 1 ? run + 1 : 1;
-        longest = Math.max(longest, run);
-        previous = day;
+      const dailyRows = daily.data ?? [];
+      const dayNumbers = new Set(dailyRows.map((row) => Date.parse(`${row.date}T00:00:00Z`) / 86400000));
+      const today = Math.floor(Date.now() / 86400000);
+      let currentStreak = 0;
+      let cursor = dayNumbers.has(today) ? today : today - 1;
+      while (dayNumbers.has(cursor)) {
+        currentStreak += 1;
+        cursor -= 1;
       }
+      const dailyWords = dailyRows.reduce((max, row) => Math.max(max, Number(row.words_count ?? 0)), 0);
 
       setProgress({
         words: wordsCount,
@@ -140,7 +149,8 @@ export default function AchievementsPage() {
         lists: listCount,
         courses: courseCount,
         videos: videoCount,
-        days: longest,
+        days: currentStreak,
+        dailyWords,
         movies: movieCount,
         sprint100: sprintBest.get(100) ?? 0,
         sprint200: sprintBest.get(200) ?? 0,
@@ -164,6 +174,7 @@ export default function AchievementsPage() {
 
   function progressFor(achievement: (typeof ACHIEVEMENTS)[number]) {
     if (achievement.kind === "words") return progress.words ?? 0;
+    if (achievement.kind === "daily") return Math.min(achievement.threshold, progress.dailyWords ?? 0);
     if (achievement.kind === "media") return progress.media ?? 0;
     if (achievement.kind === "days") return progress.days ?? 0;
     if (achievement.kind === "movies") return progress.movies ?? 0;
@@ -234,7 +245,7 @@ export default function AchievementsPage() {
                 <h2 className={`mt-3 text-sm font-semibold ${isUnlocked ? "" : "text-muted-foreground"}`}>
                   {achievement.secret && !isUnlocked ? t("achievements.secretName") : t(nameKey(achievement.id))}
                 </h2>
-                {!achievement.secret && (
+                {(!achievement.secret || isUnlocked) && (
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t(descriptionKey(achievement.id))}</p>
                 )}
                 {achievement.secret && !isUnlocked && (
@@ -253,7 +264,7 @@ export default function AchievementsPage() {
                   <div className="mt-auto w-full pt-3">
                     <div className="mb-1 flex justify-between text-[11px] tabular-nums text-muted-foreground">
                       <span>{current} / {threshold}</span>
-                      <span>{achievement.kind === "words" ? t("achievements.words") : ""}</span>
+                      <span>{achievement.kind === "words" || achievement.kind === "daily" ? t("achievements.words") : ""}</span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                       <div className="h-full rounded-full bg-primary/70" style={{ width: `${percent}%` }} />
