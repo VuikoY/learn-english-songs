@@ -20,7 +20,7 @@ type CourseBuilderProps = { courseId?: string };
 export default function CourseBuilder({ courseId }: CourseBuilderProps) {
   const router = useRouter();
   const { t, sourceLanguage, targetLanguage } = useLanguage();
-  const { userId, loading: authLoading } = useAuthState();
+  const { userId, role, loading: authLoading } = useAuthState();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [learningLanguage, setLearningLanguage] = useState<LearningLanguage>(sourceLanguage);
@@ -36,7 +36,7 @@ export default function CourseBuilder({ courseId }: CourseBuilderProps) {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!userId) {
+    if (!userId || role !== "admin") {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(false);
       return;
@@ -93,7 +93,7 @@ export default function CourseBuilder({ courseId }: CourseBuilderProps) {
       }
     })();
     return () => { active = false; };
-  }, [authLoading, courseId, sourceLanguage, targetLanguage, userId]);
+  }, [authLoading, courseId, role, sourceLanguage, targetLanguage, userId]);
 
   function setFlatLessons(next: Lesson[]) {
     setUnits([{ title: "", lessons: next }]);
@@ -163,7 +163,7 @@ export default function CourseBuilder({ courseId }: CourseBuilderProps) {
   if (authLoading || loading) {
     return <p className="text-sm text-muted-foreground">{t("courses.loading")}</p>;
   }
-  if (!userId) {
+  if (!userId || role !== "admin") {
     return <p className="text-sm text-muted-foreground">{t("courses.loadError")}</p>;
   }
 

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { UserRound } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { useAuthState } from "@/context/AuthContext";
+import { isAdmin, useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { PAGE_TEXT } from "@/lib/i18n/pages";
 import FavoritesNavLink from "@/components/FavoritesNavLink";
@@ -13,7 +13,7 @@ import { ACHIEVEMENT_TOTAL } from "@/lib/achievements";
 
 export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
   const router = useRouter();
-  const { userId, loading } = useAuthState();
+  const { userId, role, loading } = useAuthState();
   const { uiLanguage, t } = useLanguage();
   const text = PAGE_TEXT[uiLanguage];
   const menuRef = useRef<HTMLDetailsElement>(null);
@@ -84,7 +84,7 @@ export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
       <Link href="/my-data" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{text.myData}</Link>
       <Link href="/auth/reset-password" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{text.changePassword}</Link>
       <Link href="/dashboard" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{text.mySongs}</Link>
-      <Link href="/my-courses" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("courses.myCourses")}</Link>
+      {isAdmin({ role }) && <Link href="/my-courses" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("courses.myCourses")}</Link>}
       <Link href="/my-collections" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("collections.myCollections")}</Link>
       <Link href="/learning-stats" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("nav.learningStats")}</Link>
       <Link href="/achievements" onClick={() => menuRef.current?.removeAttribute("open")} className="flex items-center justify-between rounded-md px-3 py-2 text-sm hover:bg-muted">

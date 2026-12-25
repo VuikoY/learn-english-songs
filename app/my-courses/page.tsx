@@ -19,7 +19,7 @@ type Course = {
 
 export default function MyCoursesPage() {
   const { t } = useLanguage();
-  const { userId, loading: authLoading } = useAuthState();
+  const { userId, role, loading: authLoading } = useAuthState();
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -27,7 +27,7 @@ export default function MyCoursesPage() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!userId) {
+    if (!userId || role !== "admin") {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(false);
       return;
@@ -49,7 +49,7 @@ export default function MyCoursesPage() {
       }
     })();
     return () => { active = false; };
-  }, [authLoading, userId]);
+  }, [authLoading, role, userId]);
 
   async function togglePublished(course: Course) {
     if (busyId) return;
@@ -99,11 +99,11 @@ export default function MyCoursesPage() {
     <main className="mx-auto w-full max-w-5xl space-y-4 px-3 py-5 sm:px-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-bold sm:text-2xl">{t("courses.myCourses")}</h1>
-        <Link href="/my-courses/create" className="inline-flex h-10 items-center justify-center rounded bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90">{t("courses.create")}</Link>
+        {role === "admin" && <Link href="/my-courses/create" className="inline-flex h-10 items-center justify-center rounded bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90">{t("courses.create")}</Link>}
       </div>
       {authLoading || loading ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />{t("courses.loading")}</p>
-      ) : !userId ? (
+      ) : !userId || role !== "admin" ? (
         <p className="text-sm text-muted-foreground">{t("courses.loadError")}</p>
       ) : error ? (
         <p role="alert" className="text-sm text-destructive">{t("courses.loadError")}</p>

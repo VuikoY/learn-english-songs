@@ -27,6 +27,9 @@ export async function GET(request: Request) {
   if (scope === "mine" && !account) {
     return NextResponse.json({ code: "AUTH_REQUIRED" }, { status: 401 });
   }
+  if (scope === "mine" && account?.app_metadata?.role !== "admin") {
+    return NextResponse.json({ code: "ADMIN_REQUIRED" }, { status: 403 });
+  }
 
   let query = db.from("courses").select("id,slug,title,description,language_pair,is_published,required_review_rounds,created_at");
   query = scope === "mine" ? query.eq("author_id", account!.id) : query.eq("is_published", true);
@@ -262,6 +265,7 @@ export async function POST(request: Request) {
   if (!db) return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
   const account = await getAccount(db);
   if (!account) return NextResponse.json({ code: "AUTH_REQUIRED" }, { status: 401 });
+  if (account.app_metadata?.role !== "admin") return NextResponse.json({ code: "ADMIN_REQUIRED" }, { status: 403 });
 
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const title = typeof body?.title === "string" ? body.title.trim() : "";

@@ -28,7 +28,7 @@ type Props = {
   compactTodayDesktopVisible?: boolean;
 };
 
-export function emphasizeShortcut(text: string, shortcut: string) {
+function emphasizeShortcut(text: string, shortcut: string) {
   const index = text.indexOf(shortcut);
   if (index === -1) return text;
 
@@ -221,7 +221,7 @@ export default function PlayerControlBar({
         {phraseMixLayout && compactMobile && <TodayWordsLink compact compactDesktopVisible={compactTodayDesktopVisible} />}
       </div>
       {phraseMixLayout && (
-        <div className="mt-1 hidden grid-cols-2 gap-2 text-[8px] leading-tight uppercase tracking-tight text-muted-foreground sm:grid md:grid-cols-[auto_minmax(180px,1fr)_auto]">
+        <div className="mt-1 hidden grid-cols-2 gap-2 text-xs leading-snug uppercase tracking-tight text-muted-foreground sm:grid md:grid-cols-[auto_minmax(180px,1fr)_auto]">
           <span className="min-w-0">{emphasizeShortcut(t("game.phraseMix.replayHint"), "1")}</span>
           <span aria-hidden="true" className="hidden md:block" />
           <span className="min-w-0 text-right">{emphasizeShortcut(t("game.phraseMix.translationHint"), "2")}</span>

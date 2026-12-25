@@ -7,6 +7,9 @@ const YOUTUBE_ID_PATTERN = /^[\w-]{11}$/u;
 export async function POST(request: Request) {
   const db = await createSupabaseServerClient();
   if (!db) return NextResponse.json({ error: "SERVICE_UNAVAILABLE" }, { status: 503 });
+  const { data: { user }, error: authError } = await db.auth.getUser();
+  if (authError || !user || user.is_anonymous) return NextResponse.json({ error: "AUTH_REQUIRED" }, { status: 401 });
+  if (user.app_metadata?.role !== "admin") return NextResponse.json({ error: "ADMIN_REQUIRED" }, { status: 403 });
 
   const input = await request.json().catch(() => null) as {
     videoId?: unknown;

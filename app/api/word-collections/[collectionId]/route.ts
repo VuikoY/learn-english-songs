@@ -12,6 +12,7 @@ export async function PATCH(request: Request, { params }: Context) {
   if (authError || !user || user.is_anonymous) {
     return NextResponse.json({ code: "AUTH_REQUIRED" }, { status: 401 });
   }
+  const isAdmin = user.app_metadata?.role === "admin";
 
   const { collectionId } = await params;
   if (!UUID_PATTERN.test(collectionId)) {
@@ -28,6 +29,9 @@ export async function PATCH(request: Request, { params }: Context) {
     return NextResponse.json({ code: "INVALID_COLLECTION_UPDATE" }, { status: 400 });
   }
 
+  if (record.isPublic === true && !isAdmin) {
+    return NextResponse.json({ code: "ADMIN_REQUIRED" }, { status: 403 });
+  }
   if (record.isPublic === true) {
     const { count, error: countError } = await db
       .from("collection_items")

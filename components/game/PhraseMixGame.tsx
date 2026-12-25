@@ -19,7 +19,7 @@ import { requestTranslationWithCache } from "@/lib/translation";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
 import { useTrainingStats } from "@/context/TrainingStatsContext";
 import PhraseMixRoundModal from "@/components/game/PhraseMixRoundModal";
-import PlayerControlBar, { emphasizeShortcut } from "@/components/game/PlayerControlBar";
+import PlayerControlBar from "@/components/game/PlayerControlBar";
 import { calculateGameAccuracy } from "@/lib/game/accuracy";
 import { syncAchievementEvent } from "@/lib/achievements";
 import { trackAnalyticsEvent } from "@/lib/analytics";
@@ -2066,12 +2066,15 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
           )}
       </div>
 
+      {phrase?.gameMode === "first-letter" && (
+        <p className="relative -top-3 -mb-3 hidden text-center text-xs font-medium leading-snug uppercase tracking-tight text-muted-foreground sm:block">
+          {t("game.phraseMix.firstLetterWordHint")}
+        </p>
+      )}
+
       {phrase?.gameMode === "fill-blanks" && round && (
         <div className={`flex flex-col ${focusOrder(30)}`}>
           <WordBank compact items={round.bank} onPick={handlePickWord} disabled={loadingPhrase || (phrase.activeRecall && !playerReady)} resetKey={phraseInstanceId} />
-          <p className="mt-1.5 -mb-1 hidden text-center text-[8px] leading-tight uppercase tracking-tight text-muted-foreground sm:block">
-            {emphasizeShortcut(t("game.phraseMix.firstLetterWordHint"), "FIRST LETTER")}
-          </p>
         </div>
       )}
 

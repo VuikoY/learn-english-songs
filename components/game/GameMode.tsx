@@ -934,6 +934,12 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
         )}
       </div>
 
+      {effectiveSettings.mode === "first-letter" && (
+        <p className="relative -top-3 -mb-3 hidden text-center text-xs font-medium leading-snug uppercase tracking-tight text-muted-foreground sm:block">
+          {t("game.phraseMix.firstLetterWordHint")}
+        </p>
+      )}
+
       {/* Bottom panel for the word bank. */}
       <div className="sticky bottom-3 z-10 space-y-2">
         {effectiveSettings.mode === "fill-blanks" && (

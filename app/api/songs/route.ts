@@ -46,7 +46,8 @@ export async function POST(request: Request) {
   if (!contentType) return NextResponse.json({ error: "Invalid content category." }, { status: 400 });
   const rawTitle = typeof body.title === "string" ? body.title.trim().slice(0, 200) : youtubeId;
   const title = cleanYouTubeTitle(rawTitle).slice(0, 200) || rawTitle;
-  const { data: song, error } = await db.from("songs").insert({ youtube_id: youtubeId, title, raw_title: rawTitle, artist: typeof body.artist === "string" && body.artist.trim() ? body.artist.trim() : null, thumbnail_url: `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg`, language: body.language, genre, difficulty, content_type: contentType, created_by: user.id, is_public: body.isPublic !== false }).select("id").single();
+  const role = user.app_metadata?.role === "admin" ? "admin" : "user";
+  const { data: song, error } = await db.from("songs").insert({ youtube_id: youtubeId, title, raw_title: rawTitle, artist: typeof body.artist === "string" && body.artist.trim() ? body.artist.trim() : null, thumbnail_url: `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg`, language: body.language, genre, difficulty, content_type: contentType, created_by: user.id, is_public: role === "admin" && body.isPublic !== false }).select("id").single();
   if (error || !song) {
     if (error?.code === "23505") return NextResponse.json({ error: "A song with this YouTube video ID is already in the catalog." }, { status: 409 });
     if (error) logDatabaseError("song upsert", error);
@@ -133,7 +134,8 @@ export async function PATCH(request: Request) {
     if (previousSongError) logDatabaseError("song update lookup", previousSongError);
     return NextResponse.json({ error: "Song not found or access denied." }, { status: 404 });
   }
-  const { data: song, error } = await db.from("songs").update({ is_public: body.isPublic !== false, ...metadataUpdate }).eq("id", body.id).eq("created_by", user.id).select("id,youtube_id,language").maybeSingle();
+  const role = user.app_metadata?.role === "admin" ? "admin" : "user";
+  const { data: song, error } = await db.from("songs").update({ is_public: role === "admin" && body.isPublic !== false, ...metadataUpdate }).eq("id", body.id).eq("created_by", user.id).select("id,youtube_id,language").maybeSingle();
   if (error || !song) {
     if (error) logDatabaseError("song update", error);
     if (error?.code === "23505") return NextResponse.json({ error: "A song with this YouTube video ID already exists." }, { status: 409 });

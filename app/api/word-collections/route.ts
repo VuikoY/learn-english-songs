@@ -176,9 +176,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ code: "INVALID_ITEMS" }, { status: 400 });
   }
 
+  const role = auth.user.app_metadata?.role === "admin" ? "admin" : "user";
   const { data, error } = await auth.db
     .from("word_collections")
-    .insert({ user_id: auth.user.id, title, source_language: sourceLanguage })
+    .insert({ user_id: auth.user.id, title, source_language: sourceLanguage, is_public: role === "admin" && record?.isPublic === true })
     .select("id,title,is_public,source_language")
     .single();
   if (error || !data) {

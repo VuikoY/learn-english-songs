@@ -63,6 +63,7 @@ export async function PATCH(request: Request, { params }: Context) {
   if (!db) return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
   const { data: { user }, error: authError } = await db.auth.getUser();
   if (authError || !user || user.is_anonymous) return NextResponse.json({ code: "AUTH_REQUIRED" }, { status: 401 });
+  if (user.app_metadata?.role !== "admin") return NextResponse.json({ code: "ADMIN_REQUIRED" }, { status: 403 });
   const { courseIdentifier: courseId } = await params;
   if (!UUID_PATTERN.test(courseId)) return NextResponse.json({ code: "INVALID_COURSE" }, { status: 400 });
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
@@ -154,6 +155,7 @@ export async function DELETE(_request: Request, { params }: Context) {
   if (!db) return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
   const { data: { user }, error: authError } = await db.auth.getUser();
   if (authError || !user || user.is_anonymous) return NextResponse.json({ code: "AUTH_REQUIRED" }, { status: 401 });
+  if (user.app_metadata?.role !== "admin") return NextResponse.json({ code: "ADMIN_REQUIRED" }, { status: 403 });
   const { courseIdentifier: courseId } = await params;
   if (!UUID_PATTERN.test(courseId)) return NextResponse.json({ code: "INVALID_COURSE" }, { status: 400 });
   const { error } = await db.from("courses").delete().eq("id", courseId).eq("author_id", user.id);
