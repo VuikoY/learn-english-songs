@@ -126,7 +126,7 @@ export async function POST(request: Request) {
         if (cached) return NextResponse.json({ translation: cached, cached: true });
         firstMatchingTranscript ??= { id: transcript.id, lineIndex: matchIndex };
       }
-      transcriptId = firstMatchingTranscript?.id ?? null;
+      transcriptId = firstMatchingTranscript?.id ?? candidates.find((candidate) => Array.isArray(candidate.lines_json))?.id ?? null;
       lineIndex = firstMatchingTranscript?.lineIndex ?? null;
     } catch (error) {
       console.error("[translate] Transcript cache lookup threw", {
@@ -166,7 +166,7 @@ export async function POST(request: Request) {
     }
   }
 
-  if (admin && transcriptId && lineIndex !== null) {
+  if (admin && transcriptId) {
     try {
       const { data: transcript, error } = await admin
         .from("transcripts")
@@ -177,8 +177,16 @@ export async function POST(request: Request) {
         logDatabaseError("transcript_save_lookup", error);
       } else if (transcript && Array.isArray(transcript.lines_json)) {
         const lines = [...transcript.lines_json];
-        const line = lines[lineIndex];
-        if (isJsonObject(line) && line.text === text) {
+        const line = lineIndex === null ? undefined : lines[lineIndex];
+        if (lineIndex === null) {
+          // Collection snippets can combine several caption rows into one phrase.
+          // Keep the phrase as its own cache entry in the existing transcript.
+          lines.push({ text, start: 0, duration: 0, translations: { [targetLang]: translation } });
+          const { data: saved, error: saveError } = await admin.from("transcripts")
+            .update({ lines_json: lines }).eq("id", transcript.id).select("id").maybeSingle();
+          if (saveError || !saved) logDatabaseError("transcript_translation_append", saveError ?? {});
+          else cacheStored = true;
+        } else if (isJsonObject(line) && line.text === text) {
           const cached = cachedTranslation(line, targetLang);
           if (cached) return NextResponse.json({ translation: cached, cached: true });
           const translations = isJsonObject(line.translations) ? line.translations : {};

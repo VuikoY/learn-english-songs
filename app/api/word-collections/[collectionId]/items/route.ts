@@ -70,7 +70,23 @@ export async function PATCH(request: Request, { params }: Context) {
       const lines = [...transcript.lines_json] as Array<Record<string, unknown>>;
       let index = lines.findIndex((line) => line.text === item.line_text && typeof line.start === "number" && Math.abs(line.start - item.start_time) < 1);
       if (index < 0) index = lines.findIndex((line) => line.text === item.line_text);
-      if (index < 0) continue;
+      if (index < 0) {
+        // A saved snippet may span multiple caption rows, so persist it as a
+        // separate phrase cache entry instead of requiring a caption match.
+        lines.push({
+          text: item.line_text,
+          start: Number(item.start_time),
+          duration: Number(item.end_time) - Number(item.start_time),
+          translations: { [record.targetLang]: translation },
+        });
+        const { error } = await admin.from("transcripts")
+          .update({ lines_json: lines as unknown as NonNullable<Json> }).eq("id", transcript.id);
+        if (error) {
+          console.error("[api/word-collections] Could not append collection phrase translation", { code: error.code });
+          return NextResponse.json({ code: "TRANSLATION_SAVE_FAILED" }, { status: 500 });
+        }
+        return NextResponse.json({ updated: true, translation });
+      }
       const oldTranslations = typeof lines[index].translations === "object" && lines[index].translations !== null ? lines[index].translations as Record<string, unknown> : {};
       lines[index] = { ...lines[index], translations: { ...oldTranslations, [record.targetLang]: translation } };
       const { error } = await admin.from("transcripts").update({ lines_json: lines as unknown as NonNullable<Json> }).eq("id", transcript.id);
