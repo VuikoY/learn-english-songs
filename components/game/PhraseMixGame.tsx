@@ -1352,8 +1352,8 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
     registerCorrectAnswer();
   }
 
-  function handlePickWord(item: { id: string; text: string; used: boolean }) {
-    if (!nextBlank || !round || loadingPhrase || (phrase?.activeRecall && !playerReady) || item.used) return;
+  function handlePickWord(item: { id: string; text: string; used: boolean }): string | null {
+    if (!nextBlank || !round || loadingPhrase || (phrase?.activeRecall && !playerReady) || item.used) return null;
     if (!userId && phrase?.onboardingLanguage && !wordBankHintSeen) {
       setWordBankHintSeen(true);
       try {
@@ -1366,8 +1366,11 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
       }
     }
     if (!sameWord(item.text, nextBlank.core)) {
+      const revealCorrectWord = consecutiveMistakes + 1 >= 2;
       registerWrongAnswer();
-      return;
+      return revealCorrectWord
+        ? round.bank.find((bankItem) => sameWord(bankItem.text, nextBlank.core))?.id ?? null
+        : null;
     }
     const completesPhrase = !round.tokens.some((token) =>
       token.hidden && token.id !== nextBlank.id && !round.filledIds.includes(token.id),
@@ -1376,6 +1379,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
       inputRef.current?.focus({ preventScroll: true });
     }
     registerCorrectAnswer(item.id);
+    return null;
   }
 
   const pickWordHandlerRef = useRef(handlePickWord);
@@ -2064,7 +2068,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
 
       {phrase?.gameMode === "fill-blanks" && round && (
         <div className={`flex flex-col ${focusOrder(30)}`}>
-          <WordBank compact items={round.bank} onPick={handlePickWord} disabled={loadingPhrase || (phrase.activeRecall && !playerReady)} />
+          <WordBank compact items={round.bank} onPick={handlePickWord} disabled={loadingPhrase || (phrase.activeRecall && !playerReady)} resetKey={phraseInstanceId} />
           <p className="mt-1.5 -mb-1 hidden text-center text-[8px] leading-tight uppercase tracking-tight text-muted-foreground sm:block">
             {emphasizeShortcut(t("game.phraseMix.firstLetterWordHint"), "FIRST LETTER")}
           </p>

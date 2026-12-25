@@ -576,12 +576,17 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   }
 
   /** Fill-in mode: the selected word must match the next blank. */
-  function handlePickWord(item: BankItem) {
-    if (!nextBlank || item.used) return;
+  function handlePickWord(item: BankItem): string | null {
+    if (!nextBlank || item.used) return null;
     if (sameWord(item.text, nextBlank.core)) {
       registerCorrect(nextBlank.id, item.id);
+      return null;
     } else {
+      const revealCorrectWord = consecutiveMistakes + 1 >= 2;
       registerWrong(nextBlank);
+      return revealCorrectWord
+        ? round?.bank.find((bankItem) => sameWord(bankItem.text, nextBlank.core))?.id ?? null
+        : null;
     }
   }
 
@@ -932,7 +937,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       {/* Bottom panel for the word bank. */}
       <div className="sticky bottom-3 z-10 space-y-2">
         {effectiveSettings.mode === "fill-blanks" && (
-          <WordBank items={round.bank} onPick={handlePickWord} disabled={isRoundComplete} />
+          <WordBank items={round.bank} onPick={handlePickWord} disabled={isRoundComplete} resetKey={round.lineIndex} />
         )}
       </div>
     </section>
