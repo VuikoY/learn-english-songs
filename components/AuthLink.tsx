@@ -85,6 +85,7 @@ export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
       <Link href="/auth/reset-password" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{text.changePassword}</Link>
       <Link href="/dashboard" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{text.mySongs}</Link>
       {isAdmin({ role }) && <Link href="/my-courses" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("courses.myCourses")}</Link>}
+      {isAdmin({ role }) && <Link href="/admin/problem-videos" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("admin.problemVideos")}</Link>}
       <Link href="/my-collections" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("collections.myCollections")}</Link>
       <Link href="/learning-stats" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("nav.learningStats")}</Link>
       <Link href="/achievements" onClick={() => menuRef.current?.removeAttribute("open")} className="flex items-center justify-between rounded-md px-3 py-2 text-sm hover:bg-muted">

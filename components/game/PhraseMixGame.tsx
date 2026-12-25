@@ -2066,7 +2066,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
           )}
       </div>
 
-      {phrase?.gameMode === "first-letter" && (
+      {!focusMode && phrase?.gameMode === "first-letter" && (
         <p className="relative -top-3 -mb-3 hidden text-center text-xs font-medium leading-snug uppercase tracking-tight text-muted-foreground sm:block">
           {t("game.phraseMix.firstLetterWordHint")}
         </p>
@@ -2074,7 +2074,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
 
       {phrase?.gameMode === "fill-blanks" && round && (
         <div className={`flex flex-col ${focusOrder(30)}`}>
-          <WordBank compact items={round.bank} onPick={handlePickWord} disabled={loadingPhrase || (phrase.activeRecall && !playerReady)} resetKey={phraseInstanceId} />
+          <WordBank compact items={round.bank} onPick={handlePickWord} disabled={loadingPhrase || (phrase.activeRecall && !playerReady)} showFirstLetterHint={!focusMode} resetKey={phraseInstanceId} />
         </div>
       )}
 

@@ -12,10 +12,11 @@ type Props = {
   onPick: (item: BankItem) => string | null;
   disabled?: boolean;
   compact?: boolean;
+  showFirstLetterHint?: boolean;
   resetKey: string | number;
 };
 
-export default function WordBank({ items, onPick, disabled = false, compact = false, resetKey }: Props) {
+export default function WordBank({ items, onPick, disabled = false, compact = false, showFirstLetterHint = true, resetKey }: Props) {
   const { t } = useLanguage();
   const [eliminatedState, setEliminatedState] = useState<{ key: Props["resetKey"]; ids: string[] }>({ key: resetKey, ids: [] });
   const eliminatedIds = eliminatedState.key === resetKey ? eliminatedState.ids : [];
@@ -59,9 +60,11 @@ export default function WordBank({ items, onPick, disabled = false, compact = fa
           })}
         </div>
       </div>
-      <p className="mt-1 hidden px-1 text-center text-xs font-medium leading-snug uppercase tracking-tight text-muted-foreground sm:block">
-        {t("game.phraseMix.firstLetterWordHint")}
-      </p>
+      {showFirstLetterHint && (
+        <p className="mt-1 hidden px-1 text-center text-xs font-medium leading-snug uppercase tracking-tight text-muted-foreground sm:block">
+          {t("game.phraseMix.firstLetterWordHint")}
+        </p>
+      )}
     </>
   );
 }
