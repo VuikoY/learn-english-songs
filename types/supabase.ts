@@ -239,6 +239,7 @@ isOneToOne: false
               Returns: {
                 "average_accuracy": number
                 "completed_media": number
+                "display_name": string | null
                 "hard_completed": number
                 "pseudonym": string
                 "words_covered": number

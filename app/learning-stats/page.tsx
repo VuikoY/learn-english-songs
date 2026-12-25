@@ -10,7 +10,7 @@ import { Crown } from "lucide-react";
 import type { Language } from "@/types/game";
 
 type LearningStats = { completedItems: number; hardCompletedItems: number; wordsCompleted: number; averageAccuracy: number };
-type LeaderboardEntry = { pseudonym: string; words_covered: number; average_accuracy: number; completed_media: number };
+type LeaderboardEntry = { pseudonym: string; display_name: string | null; words_covered: number; average_accuracy: number; completed_media: number };
 type ActivityPeriod = "7d" | "30d" | "all";
 type DailyActivity = { date: string; wordsCount: number };
 
@@ -381,7 +381,7 @@ export default function LearningStatsPage() {
                 {leaderboard.map((entry, index) => (
                   <tr key={entry.pseudonym}>
                     <td className="px-4 py-3 tabular-nums">{index + 1}</td>
-                    <td className="px-4 py-3">{t("dashboard.leaderboardLearner")} {entry.pseudonym}</td>
+                    <td className="px-4 py-3">{entry.display_name || `${t("dashboard.leaderboardLearner")} ${entry.pseudonym}`}</td>
                     <td className="px-4 py-3 tabular-nums">{entry.words_covered}</td>
                     <td className="px-4 py-3 tabular-nums">{entry.average_accuracy}%</td>
                     <td className="px-4 py-3 tabular-nums">{entry.completed_media}</td>
