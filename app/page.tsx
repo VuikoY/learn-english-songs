@@ -40,7 +40,7 @@ export default async function HomePage() {
       .from("songs")
       .select("youtube_id,title,content_type")
       .eq("is_public", true)
-      .is("broken_at", null)
+
       .order("created_at", { ascending: false })
       .limit(30);
     if (mediaError) console.error("[home] Could not load media previews.", { code: mediaError.code });

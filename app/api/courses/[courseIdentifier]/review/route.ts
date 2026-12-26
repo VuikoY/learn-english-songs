@@ -56,7 +56,7 @@ export async function GET(_request: Request, { params }: Context) {
     ? await db.from("collection_items")
       .select("id,collection_id,song_id,video_id,video_title,line_text,start_time,end_time")
       .in("collection_id", collectionIds)
-      .is("broken_at", null)
+
       .order("created_at", { ascending: true })
     : { data: [], error: null };
   if (itemsError) {
@@ -78,7 +78,7 @@ export async function GET(_request: Request, { params }: Context) {
     const normalized = normalizePhrase(item.line_text);
     if (!normalized || unique.has(normalized)) continue;
     const song = item.song_id ? songsById.get(item.song_id) : undefined;
-    if (song?.broken_at) continue;
+
     const youtubeId = song?.youtube_id ?? item.video_id;
     if (!youtubeId) continue;
     unique.set(normalized, {

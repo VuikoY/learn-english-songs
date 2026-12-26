@@ -5,6 +5,18 @@ export type Database = {
   
   "public": {
           Tables: {
+            "youtube_error_reports": {
+              Row: { video_id: string; user_id: string; last_report_at: string }
+              Insert: { video_id: string; user_id: string; last_report_at?: string }
+              Update: { video_id?: string; user_id?: string; last_report_at?: string }
+              Relationships: []
+            }
+            "youtube_video_error_stats": {
+              Row: { video_id: string; error_count: number; last_error_code: number | null; last_error_at: string }
+              Insert: { video_id: string; error_count?: number; last_error_code?: number | null; last_error_at?: string }
+              Update: { video_id?: string; error_count?: number; last_error_code?: number | null; last_error_at?: string }
+              Relationships: []
+            }
             "courses": {
               Row: { id: string; slug: string; title: string; description: string; language_pair: string; author_id: string; is_published: boolean; required_review_rounds: number; created_at: string; updated_at: string }
               Insert: { id?: string; slug: string; title: string; description?: string; language_pair: string; author_id: string; is_published?: boolean; required_review_rounds?: number; created_at?: string; updated_at?: string }
@@ -77,14 +89,14 @@ isOneToOne: false
                   ]
                 },"songs": {
                   Row: {
-                    "artist": string | null,"broken_at": string | null,"content_type": string,"created_at": string,"created_by": string | null,"difficulty": string,"genre": string,"id": string,"is_public": boolean,"language": string,"raw_title": string | null,"thumbnail_url": string | null,"title": string,"youtube_id": string
+                    "artist": string | null,"broken_at": string | null,"error_count": number,"last_error_code": number | null,"last_error_at": string | null,"content_type": string,"created_at": string,"created_by": string | null,"difficulty": string,"genre": string,"id": string,"is_public": boolean,"language": string,"raw_title": string | null,"thumbnail_url": string | null,"title": string,"youtube_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "artist"?: string | null,"broken_at"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title": string,"youtube_id": string
+                    "artist"?: string | null,"broken_at"?: string | null,"error_count"?: number,"last_error_code"?: number | null,"last_error_at"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title": string,"youtube_id": string
                   }
                   Update: {
-                    "artist"?: string | null,"broken_at"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title"?: string,"youtube_id"?: string
+                    "artist"?: string | null,"broken_at"?: string | null,"error_count"?: number,"last_error_code"?: number | null,"last_error_at"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title"?: string,"youtube_id"?: string
                   }
                   Relationships: [
                     
@@ -250,7 +262,7 @@ isOneToOne: false
               Returns: { song_id: string | null; collection_item_id: string | null; youtube_id: string; title: string; artist: string | null; line_index: number | null; line_text: string; start_time: number; duration: number; source_type: string; source_title: string; source_slug: string; is_public: boolean | null }[]
             }
             "report_broken_phrase_mix_video": {
-              Args: { p_video_id: string }
+              Args: { p_video_id: string; p_error_code: number }
               Returns: number
             }
             "get_public_word_collections": {

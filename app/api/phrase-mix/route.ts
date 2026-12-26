@@ -136,7 +136,7 @@ export async function GET(request: Request) {
   const today = new Date().toISOString().slice(0, 10);
 
   if (action === "previews") {
-    const { data, error } = await db.from("songs").select("youtube_id,title").eq("is_public", true).is("broken_at", null).limit(100);
+    const { data, error } = await db.from("songs").select("youtube_id,title").eq("is_public", true).limit(100);
     if (error) {
       console.error("[api/phrase-mix] Preview lookup failed", { code: error.code });
       return NextResponse.json({ error: "PREVIEW_LOOKUP_FAILED" }, { status: 500 });

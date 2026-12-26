@@ -56,7 +56,7 @@ export default function useFavoritesCount() {
     const collectionIds = readGuestIds(GUEST_COLLECTION_FAVORITES_KEY);
     const [mediaResult, collectionResult] = await Promise.all([
       mediaIds.length > 0
-        ? db.from("songs").select("id").in("id", mediaIds).eq("language", sourceLanguage).is("broken_at", null)
+        ? db.from("songs").select("id").in("id", mediaIds).eq("language", sourceLanguage)
         : Promise.resolve({ data: [], error: null }),
       collectionIds.length > 0
         ? db.from("word_collections").select("id").in("id", collectionIds)
