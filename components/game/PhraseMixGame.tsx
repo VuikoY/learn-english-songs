@@ -1,12 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Eye, EyeOff, Loader2, LockKeyhole, SlidersHorizontal, X } from "lucide-react";
+import { Loader2, LockKeyhole, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { useVideoVisibility } from "@/context/VideoVisibilityContext";
 import TranscriptTimingModal, { type TranscriptEditContext, type TranscriptEditSave } from "@/components/TranscriptTimingEditor";
 import PhraseMixFavoriteButton from "@/components/game/PhraseMixFavoriteButton";
 import TrainingStatsBar from "@/components/game/TrainingStatsBar";
@@ -158,7 +157,6 @@ function createSessionId(): string {
 
 export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: PhraseMixGameProps = {}) {
   const { t, sourceLanguage, targetLanguage } = useLanguage();
-  const { hideVideoOverride, setHideVideoOverride } = useVideoVisibility();
   const { incrementWordsToday, syncLearningActivity } = useDailyWordCounter();
   const { loading: statsLoading, error: statsError, recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
   const { userId, loading: authLoading } = useAuthState();
@@ -1585,25 +1583,6 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
               <X className="size-4" aria-hidden="true" />
             </Button>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="gap-2 self-start"
-                aria-pressed={hideVideoOverride ?? Boolean(phrase?.hasHardcodedSubs)}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  const currentlyHidden = hideVideoOverride ?? Boolean(phrase?.hasHardcodedSubs);
-                  setHideVideoOverride(!currentlyHidden);
-                }}
-              >
-                {hideVideoOverride ?? Boolean(phrase?.hasHardcodedSubs)
-                  ? <Eye className="size-4" aria-hidden="true" />
-                  : <EyeOff className="size-4" aria-hidden="true" />}
-                {hideVideoOverride ?? Boolean(phrase?.hasHardcodedSubs)
-                  ? t("player.showVideo")
-                  : t("player.hideVideo")}
-              </Button>
               <label className="hidden items-start gap-2 md:flex">
                 <input type="checkbox" checked={focusMode} onChange={(event) => {
                   const enabled = event.target.checked;
