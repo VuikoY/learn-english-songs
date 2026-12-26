@@ -23,12 +23,12 @@ async function getAuthorizedSong(request: Request, requireEdit = false) {
 
   const admin = createSupabaseAdminClient();
   if (!admin) return { response: NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 }) } as const;
-  let item: { id: string; song_id: string | null; video_id: string | null; video_title: string | null; source_language: string } | null = null;
+  let item: { id: string; song_id: string | null; video_id: string | null; video_title: string | null; source_language: string; has_hardcoded_subs: boolean } | null = null;
   let validCollectionItem = false;
   let ownsCollectionItem = false;
   if (collectionId && itemId) {
     const { data: itemData, error: itemError } = await admin.from("collection_items")
-      .select("id,song_id,video_id,video_title,source_language")
+      .select("id,song_id,video_id,video_title,source_language,has_hardcoded_subs")
       .eq("id", itemId)
       .eq("collection_id", collectionId)
       .maybeSingle();
@@ -70,7 +70,7 @@ async function getAuthorizedSong(request: Request, requireEdit = false) {
 export async function GET(request: Request) {
   const access = await getAuthorizedSong(request);
   if ("response" in access) return access.response;
-  return NextResponse.json({ hasHardcodedSubs: access.song?.has_hardcoded_subs ?? false, canEdit: access.canEdit }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ hasHardcodedSubs: access.item?.has_hardcoded_subs ?? access.song?.has_hardcoded_subs ?? false, canEdit: access.canEdit }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function PATCH(request: Request) {
@@ -84,29 +84,20 @@ export async function PATCH(request: Request) {
   if (typeof record.itemId === "string") url.searchParams.set("itemId", record.itemId);
   const access = await getAuthorizedSong(new Request(url), true);
   if ("response" in access) return access.response;
-  if (!access.song && access.item && access.userId) {
-    const { error: insertError } = await access.admin.from("songs").upsert({
-      youtube_id: access.videoId,
-      title: access.item.video_title ?? access.videoId,
-      language: access.item.source_language,
-      created_by: access.userId,
-      is_public: false,
-      has_hardcoded_subs: record.hasHardcodedSubs,
-    }, { onConflict: "youtube_id", ignoreDuplicates: true });
-    if (insertError) {
-      console.error("[api/video-subtitles] Could not initialize video metadata", { code: insertError.code });
+  if (access.item) {
+    const { error } = await access.admin.from("collection_items")
+      .update({ has_hardcoded_subs: record.hasHardcodedSubs })
+      .eq("id", access.item.id);
+    if (error) {
+      console.error("[api/video-subtitles] Could not update collection item subtitle flag", { code: error.code });
       return NextResponse.json({ code: "VIDEO_UPDATE_FAILED" }, { status: 500 });
     }
+    return NextResponse.json({ updated: true, videoId: access.videoId, hasHardcodedSubs: record.hasHardcodedSubs });
   }
-  const { data: song, error: songError } = await access.admin.from("songs")
-    .select("id")
-    .eq("youtube_id", access.videoId)
-    .maybeSingle();
-  if (songError || !song) {
-    console.error("[api/video-subtitles] Could not resolve video metadata", { code: songError?.code });
-    return NextResponse.json({ code: "VIDEO_UPDATE_FAILED" }, { status: 500 });
-  }
-  const { error } = await access.admin.from("songs").update({ has_hardcoded_subs: record.hasHardcodedSubs }).eq("id", song.id);
+  if (!access.song) return NextResponse.json({ code: "VIDEO_NOT_FOUND" }, { status: 404 });
+  const { error } = await access.admin.from("songs")
+    .update({ has_hardcoded_subs: record.hasHardcodedSubs })
+    .eq("id", access.song.id);
   if (error) {
     console.error("[api/video-subtitles] Could not update video subtitle flag", { code: error.code });
     return NextResponse.json({ code: "VIDEO_UPDATE_FAILED" }, { status: 500 });

@@ -79,6 +79,14 @@ export default function DashboardPage() {
     } else {
       rows = (query.data ?? []) as unknown as DashboardSongRow[];
     }
+    const collectionItems = await db.from("collection_items")
+      .select("song_id,video_id")
+      .eq("user_id", userId);
+    if (collectionItems.error) {
+      console.error("[dashboard] Could not load collection-linked media IDs.", collectionItems.error.code);
+    }
+    const collectionSongIds = new Set((collectionItems.data ?? []).flatMap((item) => item.song_id ? [item.song_id] : []));
+    const collectionVideoIds = new Set((collectionItems.data ?? []).flatMap((item) => item.video_id ? [item.video_id] : []));
     setSongs(rows.map((song) => {
       const transcript = Array.isArray(song.transcripts) ? song.transcripts[0] : song.transcripts;
       return {
@@ -87,7 +95,7 @@ export default function DashboardPage() {
         difficulty: song.difficulty as SongDifficulty,
         transcripts: transcript ? { lines_json: transcript.lines_json as unknown as LyricLine[] } : null,
       };
-    }));
+    }).filter((song) => !collectionSongIds.has(song.id) && !collectionVideoIds.has(song.youtube_id)));
   }, [userId]);
   useEffect(() => { void Promise.resolve().then(refresh); }, [refresh]);
 

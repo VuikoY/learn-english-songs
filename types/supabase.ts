@@ -45,9 +45,9 @@ export type Database = {
               Relationships: [{ foreignKeyName: "user_course_progress_course_id_fkey"; columns: ["course_id"]; isOneToOne: false; referencedRelation: "courses"; referencedColumns: ["id"] }]
             }
             "collection_items": {
-              Row: { id: string; collection_id: string; user_id: string; song_id: string | null; video_id: string | null; video_title: string | null; source_language: string; line_text: string; start_time: number; end_time: number; broken_at: string | null; created_at: string }
-              Insert: { id?: string; collection_id: string; user_id: string; song_id?: string | null; video_id?: string | null; video_title?: string | null; source_language?: string; line_text: string; start_time: number; end_time: number; broken_at?: string | null; created_at?: string }
-              Update: { id?: string; collection_id?: string; user_id?: string; song_id?: string | null; video_id?: string | null; video_title?: string | null; source_language?: string; line_text?: string; start_time?: number; end_time?: number; broken_at?: string | null; created_at?: string }
+              Row: { id: string; collection_id: string; user_id: string; song_id: string | null; video_id: string | null; video_title: string | null; source_language: string; line_text: string; start_time: number; end_time: number; broken_at: string | null; has_hardcoded_subs: boolean; created_at: string }
+              Insert: { id?: string; collection_id: string; user_id: string; song_id?: string | null; video_id?: string | null; video_title?: string | null; source_language?: string; line_text: string; start_time: number; end_time: number; broken_at?: string | null; has_hardcoded_subs?: boolean; created_at?: string }
+              Update: { id?: string; collection_id?: string; user_id?: string; song_id?: string | null; video_id?: string | null; video_title?: string | null; source_language?: string; line_text?: string; start_time?: number; end_time?: number; broken_at?: string | null; has_hardcoded_subs?: boolean; created_at?: string }
               Relationships: [
                 { foreignKeyName: "collection_items_collection_id_fkey"; columns: ["collection_id"]; isOneToOne: false; referencedRelation: "word_collections"; referencedColumns: ["id"] },
                 { foreignKeyName: "collection_items_song_id_fkey"; columns: ["song_id"]; isOneToOne: false; referencedRelation: "songs"; referencedColumns: ["id"] }
