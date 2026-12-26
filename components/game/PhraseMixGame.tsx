@@ -2067,7 +2067,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
       </div>
 
       {!focusMode && phrase?.gameMode === "first-letter" && (
-        <p className="relative -top-3 -mb-3 hidden text-center text-xs font-medium leading-snug uppercase tracking-tight text-muted-foreground sm:block">
+        <p className={`${courseMix ? "relative -top-3 -mb-3" : "relative -top-1"} hidden text-center text-xs font-medium leading-snug uppercase tracking-tight text-muted-foreground sm:block`}>
           {t("game.phraseMix.firstLetterWordHint")}
         </p>
       )}

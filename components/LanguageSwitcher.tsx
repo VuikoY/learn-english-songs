@@ -102,13 +102,6 @@ export default function LanguageSwitcher() {
     setSourceLanguage,
   } = useLanguage();
 
-  useEffect(() => {
-    if (!showHint) return;
-    try {
-      localStorage.setItem(HINT_SEEN_KEY, "true");
-    } catch { /* The tooltip can still be dismissed for this visit. */ }
-  }, [showHint]);
-
   function dismissHint() {
     setDismissedInThisView(true);
     try {
