@@ -69,24 +69,16 @@ export default function DashboardPage() {
     const db = getSupabaseBrowserClient();
     if (!db || !userId) return;
     type DashboardSongRow = { id: string; youtube_id: string; title: string; artist: string | null; is_public: boolean; has_hardcoded_subs: boolean; genre: string; difficulty: string; content_type: ContentType; transcripts: SongTranscript | SongTranscript[] | null };
-    const query = await db.from("songs").select("id,youtube_id,title,artist,is_public,has_hardcoded_subs,genre,difficulty,content_type,transcripts(lines_json)").eq("created_by", userId).order("created_at", { ascending: false });
+    const query = await db.from("songs").select("id,youtube_id,title,artist,is_public,has_hardcoded_subs,genre,difficulty,content_type,transcripts(lines_json)").eq("created_by", userId).eq("language", sourceLanguage).order("created_at", { ascending: false });
     let rows: DashboardSongRow[];
     if (query.error) {
       console.error("[dashboard] Could not load song metadata columns; trying legacy schema.", query.error.code);
-      const legacy = await db.from("songs").select("id,youtube_id,title,is_public,has_hardcoded_subs,transcripts(lines_json)").eq("created_by", userId).order("created_at", { ascending: false });
+      const legacy = await db.from("songs").select("id,youtube_id,title,is_public,has_hardcoded_subs,transcripts(lines_json)").eq("created_by", userId).eq("language", sourceLanguage).order("created_at", { ascending: false });
       if (legacy.error) console.error("[dashboard] Legacy song query failed.", legacy.error.code);
       rows = (legacy.data ?? []).map((song) => ({ ...song, artist: null, genre: "other", difficulty: "intermediate", content_type: "music_video" })) as unknown as DashboardSongRow[];
     } else {
       rows = (query.data ?? []) as unknown as DashboardSongRow[];
     }
-    const collectionItems = await db.from("collection_items")
-      .select("song_id,video_id")
-      .eq("user_id", userId);
-    if (collectionItems.error) {
-      console.error("[dashboard] Could not load collection-linked media IDs.", collectionItems.error.code);
-    }
-    const collectionSongIds = new Set((collectionItems.data ?? []).flatMap((item) => item.song_id ? [item.song_id] : []));
-    const collectionVideoIds = new Set((collectionItems.data ?? []).flatMap((item) => item.video_id ? [item.video_id] : []));
     setSongs(rows.map((song) => {
       const transcript = Array.isArray(song.transcripts) ? song.transcripts[0] : song.transcripts;
       return {
@@ -95,8 +87,8 @@ export default function DashboardPage() {
         difficulty: song.difficulty as SongDifficulty,
         transcripts: transcript ? { lines_json: transcript.lines_json as unknown as LyricLine[] } : null,
       };
-    }).filter((song) => !collectionSongIds.has(song.id) && !collectionVideoIds.has(song.youtube_id)));
-  }, [userId]);
+    }));
+  }, [userId, sourceLanguage]);
   useEffect(() => { void Promise.resolve().then(refresh); }, [refresh]);
 
   async function fetchPreview(videoUrl: string) {
