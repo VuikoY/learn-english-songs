@@ -30,6 +30,7 @@ type CollectionSnippet = {
   lineText: string;
   start: number;
   duration: number;
+  hasHardcodedSubs?: boolean;
   allowDuplicate?: boolean;
 };
 type DraftSnippet = {
@@ -40,7 +41,20 @@ type DraftSnippet = {
   duration: number;
   text: string;
   source: "collection" | "db" | "youtube";
+  hasHardcodedSubs?: boolean;
 };
+
+async function loadHardcodedSubsByVideoId(videoIds: string[]): Promise<Map<string, boolean>> {
+  const db = getSupabaseBrowserClient();
+  const uniqueIds = [...new Set(videoIds)];
+  if (!db || uniqueIds.length === 0) return new Map();
+  const { data, error } = await db.from("songs").select("youtube_id,has_hardcoded_subs").in("youtube_id", uniqueIds);
+  if (error) {
+    console.error("[my-collections] Could not load hardcoded subtitle flags.", { code: error.code });
+    return new Map();
+  }
+  return new Map((data ?? []).map((song) => [song.youtube_id, song.has_hardcoded_subs]));
+}
 
 const SNIPPET_BATCH_SIZE = 5;
 
@@ -163,14 +177,15 @@ export default function MyCollectionsPage() {
 
           const songIds = [...new Set((itemRows ?? []).flatMap((item) => item.song_id ? [item.song_id] : []))];
           const { data: songRows, error: songError } = songIds.length > 0
-            ? await db.from("songs").select("id,title,youtube_id").in("id", songIds)
+            ? await db.from("songs").select("id,title,youtube_id,has_hardcoded_subs").in("id", songIds)
             : { data: [], error: null };
           if (songError) throw songError;
+          const hardcodedSubsByVideoId = await loadHardcodedSubsByVideoId((itemRows ?? []).flatMap((item) => item.video_id ? [item.video_id] : []));
           const titlesBySongId = new Map((songRows ?? []).map((song) => [song.id, song.title]));
           for (const item of itemRows ?? []) {
             const songTitle = (item.song_id ? titlesBySongId.get(item.song_id) : null) ?? item.video_title;
             const song = item.song_id ? (songRows ?? []).find((candidate) => candidate.id === item.song_id) : null;
-            const videoId = item.video_id ?? song?.youtube_id;
+            const videoId = song?.youtube_id ?? item.video_id;
             const start = Number(item.start_time);
             const end = Number(item.end_time);
             if (!songTitle || !videoId || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
@@ -182,6 +197,7 @@ export default function MyCollectionsPage() {
               lineText: item.line_text,
               start: roundToTenth(start),
               duration: roundDurationToTenth(end - start),
+              hasHardcodedSubs: hardcodedSubsByVideoId.get(videoId) ?? song?.has_hardcoded_subs ?? false,
             });
           }
         }
@@ -221,7 +237,8 @@ export default function MyCollectionsPage() {
       if (!response.ok || !Array.isArray(result?.snippets) || !result.snippets.every(isDraftSnippet)) {
         throw new Error("SNIPPET_SEARCH_FAILED");
       }
-      const foundSnippets = result.snippets.map((snippet, index) => ({ ...snippet, id: `${snippet.video_id}:${snippet.start}:${index}` }));
+      const hardcodedSubsByVideoId = await loadHardcodedSubsByVideoId(result.snippets.map((snippet) => snippet.video_id));
+      const foundSnippets = result.snippets.map((snippet, index) => ({ ...snippet, hasHardcodedSubs: hardcodedSubsByVideoId.get(snippet.video_id) ?? false, id: `${snippet.video_id}:${snippet.start}:${index}` }));
       setDraft(foundSnippets.slice(0, 10));
       setHasMoreSnippets(foundSnippets.length > 0);
       setDraftLanguage(sourceLanguage);
@@ -295,7 +312,8 @@ export default function MyCollectionsPage() {
         .filter((snippet) => !alreadyIncluded.has(snippet.video_id))
         .slice(0, SNIPPET_BATCH_SIZE)
         .map((snippet, index) => ({ ...snippet, id: `${snippet.video_id}:${snippet.start}:${draft.length + index}` }));
-      setDraft((current) => [...current, ...additions]);
+      const hardcodedSubsByVideoId = await loadHardcodedSubsByVideoId(additions.map((snippet) => snippet.video_id));
+      setDraft((current) => [...current, ...additions.map((snippet) => ({ ...snippet, hasHardcodedSubs: hardcodedSubsByVideoId.get(snippet.video_id) ?? false }))]);
       setHasMoreSnippets(additions.length > 0);
       setSearchWarning(result.warning === "YOUTUBE_SEARCH_FAILED");
     } catch (error) {
@@ -651,7 +669,9 @@ export default function MyCollectionsPage() {
           start: roundToTenth(item.start),
           duration: roundDurationToTenth(item.duration),
         }));
-      setSnippets((previous) => ({ ...previous, [collectionId]: [...(previous[collectionId] ?? []), ...additions] }));
+      const hardcodedSubsByVideoId = await loadHardcodedSubsByVideoId(additions.map((item) => item.videoId));
+      const flaggedAdditions = additions.map((item) => ({ ...item, hasHardcodedSubs: hardcodedSubsByVideoId.get(item.videoId) ?? false }));
+      setSnippets((previous) => ({ ...previous, [collectionId]: [...(previous[collectionId] ?? []), ...flaggedAdditions] }));
       setCollectionAddWarningId(result.warning === "YOUTUBE_SEARCH_FAILED" ? collectionId : null);
       if (additions.length === 0) setCollectionAddNoResultsId(collectionId);
     } catch (error) {
@@ -768,6 +788,7 @@ export default function MyCollectionsPage() {
                         videoId={playingSnippet.video_id}
                         startTime={playingSnippet.start}
                         endTime={playingSnippet.start + playingSnippet.duration}
+                        hasHardcodedSubs={playingSnippet.hasHardcodedSubs}
                         onTimeUpdate={() => undefined}
                         onPlayingChange={() => undefined}
                         onEnded={() => undefined}
@@ -926,6 +947,7 @@ export default function MyCollectionsPage() {
                             videoId={playingCollectionSnippet.videoId}
                             startTime={playingCollectionSnippet.start}
                             endTime={playingCollectionSnippet.start + playingCollectionSnippet.duration}
+                            hasHardcodedSubs={playingCollectionSnippet.hasHardcodedSubs}
                             onTimeUpdate={() => undefined}
                             onPlayingChange={() => undefined}
                             onEnded={() => undefined}

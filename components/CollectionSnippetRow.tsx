@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Languages, Loader2, Play, Trash2 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import HardcodedSubsToggle from "@/components/HardcodedSubsToggle";
 
 export type EditableCollectionSnippet = {
   id: string;
@@ -33,6 +34,8 @@ function roundToTenth(value: number): number {
 function roundDuration(value: number): number {
   return Math.max(0.1, roundToTenth(value));
 }
+
+const ITEM_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 export default function CollectionSnippetRow({
   snippet,
@@ -226,6 +229,7 @@ export default function CollectionSnippetRow({
           {collectionId && <div className="mt-2 flex gap-2"><input aria-label={t("lyrics.translateLine")} value={translationDraft || translation.text || ""} onChange={(event) => setTranslationDraft(event.target.value)} className={`h-8 min-w-0 flex-1 rounded border bg-background px-2 ${translation.cached ? "text-green-700 dark:text-green-400" : "text-foreground"}`}/><button type="button" disabled={translationSaving || !translationDraft.trim()} className="inline-flex h-8 items-center gap-1 rounded border px-2 text-foreground disabled:opacity-50" onClick={() => { void (async () => { setTranslationSaving(true); try { const response = await fetch(`/api/word-collections/${encodeURIComponent(collectionId)}/items`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId: snippet.id, translation: translationDraft, targetLang: targetLanguage }) }); if (!response.ok) throw new Error("save_failed"); setTranslation({ expanded: true, loading: false, text: translationDraft.trim(), cached: true }); } catch { setSaveError(true); } finally { setTranslationSaving(false); } })(); }}>{translationSaving ? <Loader2 className="size-4 animate-spin" aria-hidden="true"/> : <Check className="size-4" aria-hidden="true"/>}{t("collections.saveTranslation")}</button></div>}
         </div>
       )}
+      {collectionId && ITEM_ID_PATTERN.test(snippet.id) && <HardcodedSubsToggle videoId={snippet.videoId} collectionId={collectionId} itemId={snippet.id} />}
       {saveError && <p role="alert" className="mt-1 text-xs text-destructive">{t("collections.snippetUpdateError")}</p>}
     </div>
   );

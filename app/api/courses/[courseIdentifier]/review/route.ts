@@ -66,12 +66,21 @@ export async function GET(_request: Request, { params }: Context) {
 
   const songIds = [...new Set((itemRows ?? []).flatMap((item) => item.song_id ? [item.song_id] : []))];
   const { data: songs, error: songsError } = songIds.length
-    ? await db.from("songs").select("id,youtube_id,title,broken_at").in("id", songIds)
+    ? await db.from("songs").select("id,youtube_id,title,broken_at,has_hardcoded_subs").in("id", songIds)
     : { data: [], error: null };
   if (songsError) {
     console.error("[api/course-review] Could not load course songs", { code: songsError.code });
     return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
   }
+  const videoIds = [...new Set((itemRows ?? []).flatMap((item) => item.video_id ? [item.video_id] : []))];
+  const { data: videoSongs, error: videoSongsError } = videoIds.length
+    ? await db.from("songs").select("youtube_id,has_hardcoded_subs").in("youtube_id", videoIds)
+    : { data: [], error: null };
+  if (videoSongsError) {
+    console.error("[api/course-review] Could not load course video subtitle flags", { code: videoSongsError.code });
+    return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
+  }
+  const hardcodedSubsByVideoId = new Map((videoSongs ?? []).map((song) => [song.youtube_id, song.has_hardcoded_subs]));
   const songsById = new Map((songs ?? []).map((song) => [song.id, song]));
   const unique = new Map<string, CollectionPhrase>();
   for (const item of itemRows ?? []) {
@@ -89,6 +98,7 @@ export async function GET(_request: Request, { params }: Context) {
       startTime: Number(item.start_time),
       endTime: Number(item.end_time),
       songId: item.song_id ?? "",
+      hasHardcodedSubs: hardcodedSubsByVideoId.get(youtubeId) ?? song?.has_hardcoded_subs ?? false,
       collectionId: item.collection_id,
       collectionOwner: false,
       authorId: null,
@@ -201,6 +211,7 @@ type CollectionPhrase = {
   startTime: number;
   endTime: number;
   songId: string;
+  hasHardcodedSubs?: boolean;
   collectionId: string;
   collectionOwner: boolean;
   authorId: string | null;

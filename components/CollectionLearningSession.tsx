@@ -28,6 +28,7 @@ export type CollectionLearningItem = {
   authorId: string | null;
   sourceLineIndex: number | null;
   sourceLines: LyricLine[];
+  hasHardcodedSubs?: boolean;
   collectionId?: string;
   collectionOwner?: boolean;
 };
@@ -382,6 +383,7 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
             videoId={currentEntry.item.youtubeId}
             startTime={currentEntry.item.startTime}
             endTime={currentEntry.item.endTime}
+            hasHardcodedSubs={currentEntry.item.hasHardcodedSubs}
             autoPlay={trainingMode === "listening" && autoPlay}
             onTimeUpdate={(seconds) => handleTimeUpdate(position, seconds)}
             onPlayingChange={onPlayingChange}

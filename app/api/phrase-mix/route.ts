@@ -23,6 +23,7 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
   source_title: string;
   source_slug: string;
   is_public: boolean | null;
+  has_hardcoded_subs?: boolean;
 }, userId: string | null) {
   if (row.source_type !== "media" && row.source_type !== "collection") return null;
   let isFavorite = false;
@@ -40,6 +41,15 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
     isPublic: row.is_public,
     isFavorite,
   };
+  const { data: linkedSong, error: linkedSongError } = await db.from("songs")
+    .select("created_by,has_hardcoded_subs")
+    .eq("youtube_id", row.youtube_id)
+    .maybeSingle();
+  if (linkedSongError) {
+    console.error("[api/phrase-mix] Video metadata lookup failed", { code: linkedSongError.code });
+    return null;
+  }
+  const hasHardcodedSubs = linkedSong?.has_hardcoded_subs ?? row.has_hardcoded_subs;
   if (row.collection_item_id !== null) {
     if (
       typeof row.start_time !== "number" || !Number.isFinite(row.start_time) || row.start_time < 0 ||
@@ -78,6 +88,7 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
       text: row.line_text,
       start: row.start_time,
       duration: row.duration,
+      hasHardcodedSubs,
       isCollectionCompleted,
       ...source,
     };
@@ -96,7 +107,7 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
     typeof timing.start !== "number" || !Number.isFinite(timing.start) || timing.start < 0 ||
     typeof timing.duration !== "number" || !Number.isFinite(timing.duration) || timing.duration <= 0
   ) return null;
-  const { data: song, error: songError } = await db.from("songs").select("created_by").eq("id", row.song_id).maybeSingle();
+  const { data: song, error: songError } = await db.from("songs").select("created_by,has_hardcoded_subs").eq("id", row.song_id).maybeSingle();
   if (songError || !song) {
     console.error("[api/phrase-mix] Song owner lookup failed", { code: songError?.code });
     return null;
@@ -115,6 +126,7 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
     text: timing.text,
     start: timing.start,
     duration: timing.duration,
+    hasHardcodedSubs: song.has_hardcoded_subs,
     ...source,
     previousLine: toLine(transcript.lines_json[row.line_index - 1]),
     nextLine: toLine(transcript.lines_json[row.line_index + 1]),

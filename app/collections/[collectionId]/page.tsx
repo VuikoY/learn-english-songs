@@ -61,10 +61,27 @@ function WordCollectionContent() {
 
       const songIds = [...new Set((itemRows ?? []).flatMap((item) => item.song_id ? [item.song_id] : []))];
       const { data: songRows, error: songError } = songIds.length > 0
-        ? await db.from("songs").select("id,youtube_id,title,created_by,broken_at,transcripts(lines_json)").in("id", songIds)
+        ? await db.from("songs").select("id,youtube_id,title,created_by,broken_at,has_hardcoded_subs,transcripts(lines_json)").in("id", songIds)
         : { data: [], error: null };
       if (songError) throw songError;
       const songsById = new Map((songRows ?? []).map((song) => [song.id, song]));
+      const subtitleStateEntries = await Promise.all((itemRows ?? []).map(async (item) => {
+        const youtubeId = (item.song_id ? songsById.get(item.song_id)?.youtube_id : undefined) ?? item.video_id;
+        if (!youtubeId) return [item.id, undefined] as const;
+        const params = new URLSearchParams({ videoId: youtubeId, collectionId, itemId: item.id });
+        try {
+          const response = await fetch(`/api/video-subtitles?${params.toString()}`, { cache: "no-store" });
+          const payload: unknown = await response.json().catch(() => null);
+          const hasHardcodedSubs = typeof payload === "object" && payload !== null &&
+            "hasHardcodedSubs" in payload && typeof payload.hasHardcodedSubs === "boolean"
+            ? payload.hasHardcodedSubs
+            : false;
+          return [item.id, response.ok ? hasHardcodedSubs : undefined] as const;
+        } catch {
+          return [item.id, undefined] as const;
+        }
+      }));
+      const hardcodedSubsByItemId = new Map(subtitleStateEntries);
       const loadedItems = (itemRows ?? []).flatMap((item): CollectionLearningItem[] => {
         const song = item.song_id ? songsById.get(item.song_id) : undefined;
 
@@ -88,6 +105,7 @@ function WordCollectionContent() {
           startTime,
           endTime,
           songId: song?.id ?? "",
+          hasHardcodedSubs: hardcodedSubsByItemId.get(item.id) ?? song?.has_hardcoded_subs ?? false,
           authorId: song?.created_by ?? null,
           sourceLineIndex: sourceLineIndex < 0 ? null : sourceLineIndex,
           sourceLines,

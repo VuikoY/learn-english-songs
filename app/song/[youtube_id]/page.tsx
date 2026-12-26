@@ -43,6 +43,7 @@ function SongPageContent() {
   const [gameStartRequest, setGameStartRequest] = useState(0);
   const [songDbId, setSongDbId] = useState<string | null>(null);
   const [songOwnerId, setSongOwnerId] = useState<string | null>(null);
+  const [hasHardcodedSubs, setHasHardcodedSubs] = useState(false);
   const [mediaTitle, setMediaTitle] = useState(lyricsTitle);
   const [videoUnavailable, setVideoUnavailable] = useState(false);
   const [view, setView] = usePersistentState<View>(
@@ -71,6 +72,7 @@ function SongPageContent() {
     }
     return position;
   }, [currentTime, hasPlaybackStarted, playableLines]);
+  const overlayLine = playableLines[Math.max(0, Math.min(playableLines.length - 1, readLinePosition - 1))]?.line;
 
   const [error, setError] = useState<string | null>(null);
 
@@ -127,12 +129,13 @@ function SongPageContent() {
 
   async function handleLoad(id: string, title: string, artist: string) {
     setError(null);
+    setHasHardcodedSubs(false);
     try {
       const db = getSupabaseBrowserClient();
       if (db) {
         const { data: song, error: songError } = await db
           .from("songs")
-          .select("id,title,created_by,transcripts(lines_json)")
+          .select("id,title,created_by,has_hardcoded_subs,transcripts(lines_json)")
           .eq("youtube_id", id)
           .maybeSingle();
         if (songError) throw new Error(t("home.loadError"));
@@ -146,6 +149,7 @@ function SongPageContent() {
           showVideo(transcript.lines_json as unknown as LyricLine[], song.title || title);
           setSongDbId(song.id);
           setSongOwnerId(song.created_by);
+          setHasHardcodedSubs(song.has_hardcoded_subs);
           return;
         }
       }
@@ -211,7 +215,7 @@ function SongPageContent() {
           <p className="text-right text-xs text-muted-foreground" aria-live="polite">
             {t("game.line", { ...gameProgress, current: view === "read" ? readLinePosition : gameProgress.current })}
           </p>
-          <YouTubePlayer key={videoId} ref={playerRef} videoId={videoId} onTimeUpdate={setCurrentTime} onPlayingChange={handlePlayingChange} onPlayerError={handlePlayerError} />
+          <YouTubePlayer key={videoId} ref={playerRef} videoId={videoId} snippetRange={overlayLine ? { start: overlayLine.start, end: overlayLine.start + overlayLine.duration } : undefined} hasHardcodedSubs={hasHardcodedSubs} onTimeUpdate={setCurrentTime} onPlayingChange={handlePlayingChange} onPlayerError={handlePlayerError} />
         </div>
         <TrainingStatsBar />
 

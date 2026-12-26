@@ -85,11 +85,17 @@ export async function loadOnboardingCollection(
 
   const songIds = [...new Set((itemRows ?? []).flatMap((item) => item.song_id ? [item.song_id] : []))];
   const { data: songRows, error: songError } = songIds.length > 0
-    ? await db.from("songs").select("id,youtube_id,title,created_by,broken_at,transcripts(lines_json)").in("id", songIds)
+    ? await db.from("songs").select("id,youtube_id,title,created_by,broken_at,has_hardcoded_subs,transcripts(lines_json)").in("id", songIds)
     : { data: [], error: null };
   if (songError) throw new Error("ONBOARDING_COLLECTION_LOAD_FAILED");
 
   const songsById = new Map((songRows ?? []).map((song) => [song.id, song]));
+  const videoIds = [...new Set((itemRows ?? []).flatMap((item) => item.video_id ? [item.video_id] : []))];
+  const { data: videoSongs, error: videoSongsError } = videoIds.length
+    ? await db.from("songs").select("youtube_id,has_hardcoded_subs").in("youtube_id", videoIds)
+    : { data: [], error: null };
+  if (videoSongsError) throw new Error("ONBOARDING_COLLECTION_LOAD_FAILED");
+  const hardcodedSubsByVideoId = new Map((videoSongs ?? []).map((song) => [song.youtube_id, song.has_hardcoded_subs]));
   const items = (itemRows ?? []).flatMap((item): CollectionLearningItem[] => {
     const song = item.song_id ? songsById.get(item.song_id) : undefined;
 
@@ -114,6 +120,7 @@ export async function loadOnboardingCollection(
       startTime,
       endTime,
       songId: song?.id ?? "",
+      hasHardcodedSubs: hardcodedSubsByVideoId.get(youtubeId) ?? song?.has_hardcoded_subs ?? false,
       authorId: song?.created_by ?? null,
       sourceLineIndex: sourceLineIndex < 0 ? null : sourceLineIndex,
       sourceLines,

@@ -8,6 +8,7 @@ import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
 import { AUDIO_END_BUFFER_SECONDS, AUDIO_START_BUFFER_SECONDS, LINE_GAP_SECONDS } from "@/lib/lyricTiming";
 import { mergeShortLines } from "@/lib/lyricLines";
 import { Button } from "@/components/ui/button";
+import HardcodedSubsToggle from "@/components/HardcodedSubsToggle";
 
 export type TranscriptEditContext = {
   songId: string;
@@ -381,6 +382,7 @@ export default function TranscriptTimingModal({ context, onPause, onPlayLine, on
               return line;
             }))} compact onPlayLine={onPlayLine} activeLineIndex={activeLineIndex} onActiveLineIndexChange={setActiveLineIndex} />
           </div>
+          {activeContext.videoId && <HardcodedSubsToggle videoId={activeContext.videoId} collectionId={activeContext.collectionId} itemId={activeContext.collectionItemId} />}
           {status !== "idle" && status !== "saving" && <p role="alert" className="text-sm text-destructive">{messages[status]}</p>}
           <div className="flex shrink-0 justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={close}>{t("lineEdit.cancel")}</Button>

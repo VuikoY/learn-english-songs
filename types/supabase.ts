@@ -89,14 +89,14 @@ isOneToOne: false
                   ]
                 },"songs": {
                   Row: {
-                    "artist": string | null,"broken_at": string | null,"error_count": number,"last_error_code": number | null,"last_error_at": string | null,"content_type": string,"created_at": string,"created_by": string | null,"difficulty": string,"genre": string,"id": string,"is_public": boolean,"language": string,"raw_title": string | null,"thumbnail_url": string | null,"title": string,"youtube_id": string
+                    "artist": string | null,"broken_at": string | null,"error_count": number,"last_error_code": number | null,"last_error_at": string | null,"content_type": string,"created_at": string,"created_by": string | null,"difficulty": string,"genre": string,"has_hardcoded_subs": boolean,"id": string,"is_public": boolean,"language": string,"raw_title": string | null,"thumbnail_url": string | null,"title": string,"youtube_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "artist"?: string | null,"broken_at"?: string | null,"error_count"?: number,"last_error_code"?: number | null,"last_error_at"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title": string,"youtube_id": string
+                    "artist"?: string | null,"broken_at"?: string | null,"error_count"?: number,"last_error_code"?: number | null,"last_error_at"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"has_hardcoded_subs"?: boolean,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title": string,"youtube_id": string
                   }
                   Update: {
-                    "artist"?: string | null,"broken_at"?: string | null,"error_count"?: number,"last_error_code"?: number | null,"last_error_at"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title"?: string,"youtube_id"?: string
+                    "artist"?: string | null,"broken_at"?: string | null,"error_count"?: number,"last_error_code"?: number | null,"last_error_at"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"has_hardcoded_subs"?: boolean,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title"?: string,"youtube_id"?: string
                   }
                   Relationships: [
                     
