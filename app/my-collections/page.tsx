@@ -109,6 +109,9 @@ export default function MyCollectionsPage() {
   const { uiLanguage, sourceLanguage, t } = useLanguage();
   const text = PAGE_TEXT[uiLanguage];
   const [collections, setCollections] = useState<Collection[]>([]);
+  const [expandedCollections, setExpandedCollections] = useState<Record<string, boolean>>({});
+  const [loadedCollections, setLoadedCollections] = useState<Record<string, boolean>>({});
+  const [loadingCollectionContent, setLoadingCollectionContent] = useState<Record<string, boolean>>({});
   const [collectionTitles, setCollectionTitles] = useState<Record<string, string>>({});
   const [snippets, setSnippets] = useState<Record<string, CollectionSnippet[]>>({});
   const [persistedSnippets, setPersistedSnippets] = useState<Record<string, CollectionSnippet[]>>({});
@@ -162,51 +165,14 @@ export default function MyCollectionsPage() {
         const payload: unknown = await response.json().catch(() => null);
         if (!response.ok || !isCollectionList(payload)) throw new Error("COLLECTIONS_FAILED");
         const ownCollections = payload.collections.filter((collection) => collection.isOwner);
-        const db = getSupabaseBrowserClient();
-        if (!db && ownCollections.length > 0) throw new Error("SERVICE_UNAVAILABLE");
-
-        const loadedSnippets: Record<string, CollectionSnippet[]> = {};
-        for (const collection of ownCollections) loadedSnippets[collection.id] = [];
-        if (db && ownCollections.length > 0) {
-          const { data: itemRows, error: itemError } = await db
-            .from("collection_items")
-            .select("id,collection_id,song_id,video_id,video_title,line_text,start_time,end_time")
-            .in("collection_id", ownCollections.map((collection) => collection.id))
-            .order("created_at", { ascending: true });
-          if (itemError) throw itemError;
-
-          const songIds = [...new Set((itemRows ?? []).flatMap((item) => item.song_id ? [item.song_id] : []))];
-          const { data: songRows, error: songError } = songIds.length > 0
-            ? await db.from("songs").select("id,title,youtube_id,has_hardcoded_subs").in("id", songIds)
-            : { data: [], error: null };
-          if (songError) throw songError;
-          const hardcodedSubsByVideoId = await loadHardcodedSubsByVideoId((itemRows ?? []).flatMap((item) => item.video_id ? [item.video_id] : []));
-          const titlesBySongId = new Map((songRows ?? []).map((song) => [song.id, song.title]));
-          for (const item of itemRows ?? []) {
-            const songTitle = (item.song_id ? titlesBySongId.get(item.song_id) : null) ?? item.video_title;
-            const song = item.song_id ? (songRows ?? []).find((candidate) => candidate.id === item.song_id) : null;
-            const videoId = song?.youtube_id ?? item.video_id;
-            const start = Number(item.start_time);
-            const end = Number(item.end_time);
-            if (!songTitle || !videoId || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
-            loadedSnippets[item.collection_id]?.push({
-              id: item.id,
-              collectionId: item.collection_id,
-              videoId,
-              songTitle,
-              lineText: item.line_text,
-              start: roundToTenth(start),
-              duration: roundDurationToTenth(end - start),
-              hasHardcodedSubs: hardcodedSubsByVideoId.get(videoId) ?? song?.has_hardcoded_subs ?? false,
-            });
-          }
-        }
-
         if (active) {
           setCollections(ownCollections);
+          setExpandedCollections({});
           setCollectionTitles(Object.fromEntries(ownCollections.map((collection) => [collection.id, collection.title])));
-          setSnippets(loadedSnippets);
-          setPersistedSnippets(loadedSnippets);
+          setSnippets({});
+          setPersistedSnippets({});
+          setLoadedCollections({});
+          setLoadingCollectionContent({});
         }
       } catch (error: unknown) {
         console.error("[my-collections] Could not load word collections.", {
@@ -219,6 +185,48 @@ export default function MyCollectionsPage() {
     })();
     return () => { active = false; };
   }, [authLoading, sourceLanguage, userId]);
+
+  async function loadCollectionContent(collection: Collection) {
+    if (loadedCollections[collection.id] || loadingCollectionContent[collection.id]) return;
+    setLoadingCollectionContent((current) => ({ ...current, [collection.id]: true }));
+    try {
+      const db = getSupabaseBrowserClient();
+      if (!db) throw new Error("SERVICE_UNAVAILABLE");
+      const { data: itemRows, error: itemError } = await db.from("collection_items")
+        .select("id,collection_id,song_id,video_id,video_title,line_text,start_time,end_time")
+        .eq("collection_id", collection.id).order("created_at", { ascending: true });
+      if (itemError) throw itemError;
+      const songIds = [...new Set((itemRows ?? []).flatMap((item) => item.song_id ? [item.song_id] : []))];
+      const { data: songRows, error: songError } = songIds.length
+        ? await db.from("songs").select("id,title,youtube_id").in("id", songIds)
+        : { data: [], error: null };
+      if (songError) throw songError;
+      const titlesBySongId = new Map((songRows ?? []).map((song) => [song.id, song.title]));
+      const snippetsForCollection = await Promise.all((itemRows ?? []).map(async (item): Promise<CollectionSnippet | null> => {
+        const song = item.song_id ? (songRows ?? []).find((candidate) => candidate.id === item.song_id) : null;
+        const videoId = song?.youtube_id ?? item.video_id;
+        const songTitle = (item.song_id ? titlesBySongId.get(item.song_id) : null) ?? item.video_title;
+        const start = Number(item.start_time);
+        const end = Number(item.end_time);
+        if (!songTitle || !videoId || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+        let hasHardcodedSubs = false;
+        try {
+          const response = await fetch(`/api/video-subtitles?videoId=${encodeURIComponent(videoId)}&collectionId=${encodeURIComponent(collection.id)}&itemId=${encodeURIComponent(item.id)}`, { cache: "no-store" });
+          const payload: unknown = await response.json().catch(() => null);
+          hasHardcodedSubs = response.ok && typeof payload === "object" && payload !== null && "hasHardcodedSubs" in payload && typeof payload.hasHardcodedSubs === "boolean" ? payload.hasHardcodedSubs : false;
+        } catch { /* The snippet row retries this metadata request for edit controls. */ }
+        return { id: item.id, collectionId: collection.id, videoId, songTitle, lineText: item.line_text, start: roundToTenth(start), duration: roundDurationToTenth(end - start), hasHardcodedSubs };
+      })).then((rows) => rows.filter((item): item is CollectionSnippet => item !== null));
+      setSnippets((current) => ({ ...current, [collection.id]: snippetsForCollection }));
+      setPersistedSnippets((current) => ({ ...current, [collection.id]: snippetsForCollection }));
+      setLoadedCollections((current) => ({ ...current, [collection.id]: true }));
+    } catch (error) {
+      console.error("[my-collections] Could not load collection contents.", { errorType: error instanceof Error ? error.name : "UnknownError" });
+      setCollectionAddErrorId(collection.id);
+    } finally {
+      setLoadingCollectionContent((current) => ({ ...current, [collection.id]: false }));
+    }
+  }
 
   async function searchSnippets(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -819,17 +827,20 @@ export default function MyCollectionsPage() {
             <ul className="space-y-2">
               {collections.map((collection) => (
                 <li key={collection.id}>
-                  <details className="group rounded-md border bg-card">
+                  <details className="group rounded-md border bg-card" onToggle={(event) => {
+                    const isOpen = event.currentTarget.open;
+                    setExpandedCollections((current) => ({ ...current, [collection.id]: isOpen }));
+                    if (isOpen) void loadCollectionContent(collection);
+                  }}>
                     <summary className="flex min-h-[50px] cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm [&::-webkit-details-marker]:hidden">
                       <span className="size-0 border-y-[4px] border-l-[5px] border-y-transparent border-l-current text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true" />
                       <span className="min-w-0 flex-1 break-words font-medium">{collection.title}</span>
-                      <CollectionProgressBadge collectionId={collection.id} compact />
                       <span className="shrink-0 text-xs text-muted-foreground">{t("collections.phraseCount", { count: collection.itemCount })}</span>
                       <span className="shrink-0 text-xs text-muted-foreground">({t(collection.isPublic ? "collections.publicBadge" : "collections.privateBadge")})</span>
                     </summary>
-                    <div className="space-y-3 border-t px-3 py-3">
-                      <div>
-                        <label className="mb-1 block text-sm font-medium" htmlFor={`collection-title-${collection.id}`}>{t("collections.newName")}</label>
+                    {expandedCollections[collection.id] && <div className="space-y-3 border-t px-3 py-3">
+                      <div className="flex items-center gap-2">
+                        <label className="sr-only" htmlFor={`collection-title-${collection.id}`}>{t("collections.newName")}</label>
                         <input
                           id={`collection-title-${collection.id}`}
                           value={collectionTitles[collection.id] ?? collection.title}
@@ -837,32 +848,29 @@ export default function MyCollectionsPage() {
                           maxLength={80}
                           required
                           disabled={savingCollectionId === collection.id || addingSnippetsCollectionId === collection.id}
-                          className="h-10 w-full rounded-md border bg-background px-3"
+                          className="h-10 min-w-0 flex-1 rounded-md border bg-background px-3"
                         />
+                        <CollectionProgressBadge collectionId={collection.id} compact completionOnly />
+                        <CollectionFavoriteButton collectionId={collection.id} compact />
+                        <button
+                          type="button"
+                          disabled={visibilitySavingId !== null}
+                          onClick={() => void changeVisibility(collection)}
+                          className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                        >
+                          {visibilitySavingId === collection.id ? <Loader2 className="mr-2 inline size-4 animate-spin" aria-hidden="true" /> : null}
+                          {t(collection.isPublic ? "collections.makePrivate" : "collections.makePublic")}
+                        </button>
                       </div>
-                      <Link href={`/collections/${collection.id}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-                        {t("collections.open")}
-                      </Link>
-                      {collection.isPublic && <CollectionFavoriteButton collectionId={collection.id} compact />}
-                    <button
-                      type="button"
-                      disabled={visibilitySavingId !== null}
-                      onClick={() => void changeVisibility(collection)}
-                      className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                    >
-                      {visibilitySavingId === collection.id ? (
-                        <Loader2 className="mr-2 inline size-4 animate-spin" aria-hidden="true" />
-                      ) : null}
-                      {t(collection.isPublic ? "collections.makePrivate" : "collections.makePublic")}
-                    </button>
                     {visibilityErrorId === collection.id && (
                       <p role="alert" className="text-sm text-destructive">{t("collections.visibilityError")}</p>
                     )}
                     {visibilityMinimumId === collection.id && (
                       <p role="alert" className="text-sm text-destructive">{t("collections.minimumPublic")}</p>
                     )}
-                    <details className="rounded-md border p-3">
-                      <summary className="cursor-pointer font-medium">{t("collections.manageItems")}</summary>
+                    <section className="rounded-md border p-3">
+                      <h2 className="font-medium">{t("collections.manageItems")}</h2>
+                      {loadingCollectionContent[collection.id] && <p role="status" className="mt-2 text-sm text-muted-foreground">{t("collections.loading")}</p>}
                       <form
                         onSubmit={(event) => { event.preventDefault(); void addFiveSnippetsToCollection(collection); }}
                         className="mt-3 flex flex-wrap gap-2"
@@ -956,7 +964,7 @@ export default function MyCollectionsPage() {
                           {playerError && <p role="alert" className="mt-2 text-sm text-destructive">{t("collections.playerError")}</p>}
                         </div>
                       )}
-                    </details>
+                    </section>
                     <div className="space-y-2">
                       {collectionSaveErrorId === collection.id && (
                         <p role="alert" className="text-sm text-destructive">
@@ -975,8 +983,8 @@ export default function MyCollectionsPage() {
                           <><Loader2 className="mr-2 inline size-4 animate-spin" aria-hidden="true" />{t("collections.savingCollection")}</>
                         ) : t("collections.saveChanges")}
                       </button>
-                    </div>
-                    </div>
+                      </div>
+                    </div>}
                   </details>
                 </li>
               ))}

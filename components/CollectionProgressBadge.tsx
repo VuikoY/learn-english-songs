@@ -6,11 +6,11 @@ import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
-type Props = { collectionId: string; compact?: boolean };
+type Props = { collectionId: string; compact?: boolean; completionOnly?: boolean };
 type Progress = { isCompleted: boolean; difficulty: string | null; averageAccuracy: number | null } | null;
 const DIFFICULTY_ORDER: Record<string, number> = { Easy: 1, Medium: 2, Hard: 3 };
 
-export default function CollectionProgressBadge({ collectionId, compact = false }: Props) {
+export default function CollectionProgressBadge({ collectionId, compact = false, completionOnly = false }: Props) {
   const { userId } = useAuthState();
   const { t } = useLanguage();
   const [progress, setProgress] = useState<Progress>(null);
@@ -32,25 +32,28 @@ export default function CollectionProgressBadge({ collectionId, compact = false 
       return () => { active = false; };
     }
     const load = async () => {
-      const [progressResult, completionResult] = await Promise.all([
-        db.from("user_collection_progress")
-          .select("difficulty,accuracy,is_completed")
-          .eq("user_id", userId)
-          .eq("collection_id", collectionId),
-        db.from("user_collection_completion")
-          .select("is_completed")
-          .eq("user_id", userId)
-          .eq("collection_id", collectionId)
-          .maybeSingle(),
-      ]);
+      const completionQuery = db.from("user_collection_completion")
+        .select("is_completed")
+        .eq("user_id", userId)
+        .eq("collection_id", collectionId)
+        .maybeSingle();
+      const [progressResult, completionResult] = completionOnly
+        ? [null, await completionQuery]
+        : await Promise.all([
+          db.from("user_collection_progress")
+            .select("difficulty,accuracy,is_completed")
+            .eq("user_id", userId)
+            .eq("collection_id", collectionId),
+          completionQuery,
+        ]);
       if (!active) return;
-      if (progressResult.error || completionResult.error) {
-        console.error("[collection-progress] Could not load collection completion.", progressResult.error?.code ?? completionResult.error?.code);
+      if ((!completionOnly && progressResult?.error) || completionResult.error) {
+        console.error("[collection-progress] Could not load collection completion.", progressResult?.error?.code ?? completionResult.error?.code);
         setLoadFailedUserId(userId);
         setLoadedUserId(userId);
         return;
       }
-      const rows = progressResult.data ?? [];
+      const rows = progressResult?.data ?? [];
       const best = [...rows].filter((row) => row.is_completed).sort((a, b) =>
         (DIFFICULTY_ORDER[b.difficulty] ?? 0) - (DIFFICULTY_ORDER[a.difficulty] ?? 0),
       )[0];
@@ -74,7 +77,7 @@ export default function CollectionProgressBadge({ collectionId, compact = false 
       window.removeEventListener("collection-progress-saved", onSaved);
       window.removeEventListener("collection-completion-changed", onSaved);
     };
-  }, [collectionId, userId]);
+  }, [collectionId, completionOnly, userId]);
 
   const statusLoaded = loadedUserId === userId;
   const loadFailed = loadFailedUserId === userId;
@@ -143,16 +146,16 @@ export default function CollectionProgressBadge({ collectionId, compact = false 
             </span>
           </button>
           {saving && <Loader2 className="size-3 animate-spin text-muted-foreground" aria-hidden="true" />}
-          {isCompleted && currentProgress?.difficulty === "Hard" && (
+          {!completionOnly && isCompleted && currentProgress?.difficulty === "Hard" && (
             <span className={`flex items-center gap-1 text-xs font-bold ${highAccuracy ? "text-emerald-400" : "text-amber-400"}`}>
               <Crown className="size-3.5" aria-hidden="true" /> {difficultyLabel}
             </span>
           )}
-          {isCompleted && currentProgress?.difficulty === "Medium" && <span className={`text-xs font-semibold ${highAccuracy ? "text-emerald-400" : "text-blue-400"}`}>⚡ {difficultyLabel}</span>}
-          {isCompleted && currentProgress?.difficulty === "Easy" && <span className="text-xs font-semibold text-emerald-400">{difficultyLabel}</span>}
+          {!completionOnly && isCompleted && currentProgress?.difficulty === "Medium" && <span className={`text-xs font-semibold ${highAccuracy ? "text-emerald-400" : "text-blue-400"}`}>⚡ {difficultyLabel}</span>}
+          {!completionOnly && isCompleted && currentProgress?.difficulty === "Easy" && <span className="text-xs font-semibold text-emerald-400">{difficultyLabel}</span>}
         </div>
       )}
-      {!compact && currentProgress?.isCompleted && (
+      {!completionOnly && !compact && currentProgress?.isCompleted && (
         <div className="flex items-center gap-1.5 rounded-full bg-black/30 px-2.5 py-1 drop-shadow-md backdrop-blur-sm">
           <span className="text-xs font-bold text-emerald-400" aria-label={t("catalog.completedBadge")}>✓</span>
           {currentProgress.difficulty === "Hard" && (
@@ -164,7 +167,7 @@ export default function CollectionProgressBadge({ collectionId, compact = false 
           {currentProgress.difficulty === "Easy" && <span className="text-xs font-semibold text-emerald-400">{difficultyLabel}</span>}
         </div>
       )}
-      {currentProgress?.averageAccuracy !== null && currentProgress?.averageAccuracy !== undefined && (
+      {!completionOnly && currentProgress?.averageAccuracy !== null && currentProgress?.averageAccuracy !== undefined && (
         <span
           aria-label={t("catalog.averageAccuracy", { percent: currentProgress.averageAccuracy })}
           className={`rounded-full bg-black/30 px-2.5 py-1 text-xs font-bold drop-shadow-md backdrop-blur-sm ${currentProgress.averageAccuracy >= 80 ? "text-emerald-400" : "text-amber-300"}`}
