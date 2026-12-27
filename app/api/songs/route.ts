@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { extractVideoId } from "@/lib/youtube";
 import { isLearningLanguage } from "@/types/game";
 import { isSongDifficulty, isSongGenre } from "@/lib/songMetadata";
 import { cleanYouTubeTitle } from "@/lib/cleanYouTubeTitle";
-import type { LyricLine } from "@/lib/types";
+import { preserveTranscriptLineIds } from "@/lib/transcriptLines";
+import type { Json } from "@/types/supabase";
 
 const CONTENT_TYPES = ["music_video", "movie_clip", "interview", "podcast", "shorts", "other"] as const;
 const isContentType = (value: unknown): value is typeof CONTENT_TYPES[number] => typeof value === "string" && CONTENT_TYPES.includes(value as typeof CONTENT_TYPES[number]);
@@ -13,7 +15,8 @@ function isTranscriptLine(value: unknown): value is { text: string; start: numbe
   const line = value as Record<string, unknown>;
   return typeof line.text === "string" && Boolean(line.text.trim()) && line.text.length <= 10_000 &&
     typeof line.start === "number" && Number.isFinite(line.start) && line.start >= 0 &&
-    typeof line.duration === "number" && Number.isFinite(line.duration) && line.duration >= 0;
+    typeof line.duration === "number" && Number.isFinite(line.duration) && line.duration >= 0 &&
+    (line.id === undefined || (typeof line.id === "string" && line.id.trim().length > 0 && line.id.length <= 200));
 }
 function logDatabaseError(operation: string, error: { code?: string; message?: string; details?: string; hint?: string }) {
   console.error(`[api/songs] ${operation} failed`, {
@@ -22,6 +25,45 @@ function logDatabaseError(operation: string, error: { code?: string; message?: s
     details: error.details,
     hint: error.hint,
   });
+}
+
+type TranscriptAdmin = NonNullable<ReturnType<typeof createSupabaseAdminClient>>;
+
+async function saveSongTranscript(
+  admin: TranscriptAdmin,
+  input: {
+    songId: string;
+    videoId: string;
+    language: string;
+    lines: unknown;
+    hasHardcodedSubs?: boolean;
+  },
+) {
+  const lookup = await admin.from("transcripts")
+    .select("id,lines_json").eq("video_id", input.videoId).eq("language", input.language).maybeSingle();
+  if (lookup.error) return { error: lookup.error, lines: [] as Json[] };
+  let existing = lookup.data;
+  if (!existing) {
+    const songTranscript = await admin.from("transcripts")
+      .select("id,lines_json").eq("song_id", input.songId).maybeSingle();
+    if (songTranscript.error) return { error: songTranscript.error, lines: [] as Json[] };
+    existing = songTranscript.data;
+  }
+
+  const lines = preserveTranscriptLineIds(input.lines, existing?.lines_json);
+  const values = {
+    song_id: input.songId,
+    video_id: input.videoId,
+    language: input.language,
+    lines_json: lines,
+    is_verified: false,
+    verified: false,
+    ...(typeof input.hasHardcodedSubs === "boolean" ? { has_hardcoded_subs: input.hasHardcodedSubs } : {}),
+  };
+  const write = existing
+    ? await admin.from("transcripts").update(values).eq("id", existing.id)
+    : await admin.from("transcripts").insert(values);
+  return { error: write.error, lines };
 }
 
 export async function POST(request: Request) {
@@ -53,9 +95,15 @@ export async function POST(request: Request) {
     if (error) logDatabaseError("song upsert", error);
     return NextResponse.json({ error: "Could not save the song. Check the server log for the Supabase error." }, { status: 500 });
   }
-  const { error: transcriptError } = await db.from("transcripts").upsert({ song_id: song.id, video_id: youtubeId, language: body.language, lines_json: body.lines as LyricLine[], is_verified: false, verified: false }, { onConflict: "song_id" });
-  if (transcriptError) {
-    logDatabaseError("transcript upsert", transcriptError);
+  const transcriptAdmin = createSupabaseAdminClient();
+  if (!transcriptAdmin) {
+    return NextResponse.json({ error: "The song was saved, but its subtitles could not be saved." }, { status: 500 });
+  }
+  const transcriptWrite = await saveSongTranscript(transcriptAdmin, {
+    songId: song.id, videoId: youtubeId, language: body.language, lines: body.lines,
+  });
+  if (transcriptWrite.error) {
+    logDatabaseError("transcript save", transcriptWrite.error);
     return NextResponse.json({ error: "The song was saved, but its subtitles could not be saved." }, { status: 500 });
   }
   const { error: cacheError } = await db.from("line_explanations").delete().eq("song_id", song.id);
@@ -81,9 +129,13 @@ export async function PATCH(request: Request) {
       if (error) logDatabaseError("transcript edit song lookup", error);
       return NextResponse.json({ code: "SONG_NOT_FOUND" }, { status: 404 });
     }
-    const { error: transcriptError } = await db.from("transcripts").upsert({ song_id: song.id, video_id: song.youtube_id, language: song.language, lines_json: body.lines, is_verified: false, verified: false }, { onConflict: "song_id" });
-    if (transcriptError) {
-      logDatabaseError("full transcript update", transcriptError);
+    const admin = createSupabaseAdminClient();
+    if (!admin) return NextResponse.json({ code: "LINE_SAVE_FAILED" }, { status: 503 });
+    const transcriptWrite = await saveSongTranscript(admin, {
+      songId: song.id, videoId: song.youtube_id, language: song.language, lines: body.lines,
+    });
+    if (transcriptWrite.error) {
+      logDatabaseError("full transcript update", transcriptWrite.error);
       return NextResponse.json({ code: "LINE_SAVE_FAILED" }, { status: 500 });
     }
     const { error: cacheError } = await db.from("line_explanations").delete().eq("song_id", song.id);
@@ -91,7 +143,7 @@ export async function PATCH(request: Request) {
       logDatabaseError("transcript explanation cache invalidation", cacheError);
       return NextResponse.json({ code: "LINE_SAVE_FAILED" }, { status: 500 });
     }
-    return NextResponse.json({ saved: true, lines: body.lines });
+    return NextResponse.json({ saved: true, lines: transcriptWrite.lines });
   }
   if (!body || typeof body.id !== "string" || !Array.isArray(body.lines) || body.lines.some((x) => !x || typeof x.text !== "string" || typeof x.start !== "number" || typeof x.duration !== "number")) return NextResponse.json({ error: "Invalid subtitle data." }, { status: 400 });
   if (body.hasHardcodedSubs !== undefined && typeof body.hasHardcodedSubs !== "boolean") return NextResponse.json({ code: "INVALID_VIDEO_SUBTITLE_FLAG" }, { status: 400 });
@@ -103,8 +155,7 @@ export async function PATCH(request: Request) {
     }
     newVideoId = parsedVideoId;
   }
-  const metadataUpdate: { title?: string; genre?: string; difficulty?: string; content_type?: string; artist?: string | null; youtube_id?: string; thumbnail_url?: string; has_hardcoded_subs?: boolean } = {};
-  if (typeof body.hasHardcodedSubs === "boolean") metadataUpdate.has_hardcoded_subs = body.hasHardcodedSubs;
+  const metadataUpdate: { title?: string; genre?: string; difficulty?: string; content_type?: string; artist?: string | null; youtube_id?: string; thumbnail_url?: string } = {};
   if (body.title !== undefined) {
     if (typeof body.title !== "string" || !body.title.trim() || body.title.trim().length > 200) {
       return NextResponse.json({ code: "INVALID_TITLE" }, { status: 400 });
@@ -145,17 +196,45 @@ export async function PATCH(request: Request) {
   }
   const videoChanged = newVideoId !== undefined && previousSong.youtube_id !== newVideoId;
   if (videoChanged) {
-    // Keep the existing subtitle text and timing intact; only associate it with the selected video.
-    const { error: transcriptLinkError } = await db.from("transcripts").update({ video_id: song.youtube_id }).eq("song_id", song.id);
-    if (transcriptLinkError) {
-      logDatabaseError("transcript video link update", transcriptLinkError);
+    const admin = createSupabaseAdminClient();
+    if (!admin) return NextResponse.json({ error: "The video was changed, but its subtitle link could not be updated." }, { status: 503 });
+    const { data: oldTranscript, error: oldTranscriptError } = await admin.from("transcripts")
+      .select("id,video_id").eq("song_id", song.id).maybeSingle();
+    if (oldTranscriptError) {
+      logDatabaseError("previous transcript lookup", oldTranscriptError);
+      return NextResponse.json({ error: "The video was changed, but its subtitle link could not be updated." }, { status: 500 });
+    }
+    if (oldTranscript && oldTranscript.video_id !== song.youtube_id) {
+      const { error: detachError } = await admin.from("transcripts").update({ song_id: null }).eq("id", oldTranscript.id);
+      if (detachError) {
+        logDatabaseError("previous transcript detach", detachError);
+        return NextResponse.json({ error: "The video was changed, but its subtitle link could not be updated." }, { status: 500 });
+      }
+    }
+    const transcriptWrite = await saveSongTranscript(admin, {
+      songId: song.id,
+      videoId: song.youtube_id,
+      language: song.language,
+      lines: body.lines,
+      hasHardcodedSubs: typeof body.hasHardcodedSubs === "boolean" ? body.hasHardcodedSubs : undefined,
+    });
+    if (transcriptWrite.error) {
+      logDatabaseError("new transcript link", transcriptWrite.error);
       return NextResponse.json({ error: "The video was changed, but its subtitle link could not be updated." }, { status: 500 });
     }
     return NextResponse.json({ saved: true, youtubeId: song.youtube_id });
   }
-  const { error: transcriptError } = await db.from("transcripts").upsert({ song_id: song.id, video_id: song.youtube_id, language: song.language, lines_json: body.lines, is_verified: false, verified: false }, { onConflict: "song_id" });
-  if (transcriptError) {
-    logDatabaseError("transcript update", transcriptError);
+  const admin = createSupabaseAdminClient();
+  if (!admin) return NextResponse.json({ code: "VIDEO_UPDATE_FAILED" }, { status: 503 });
+  const transcriptWrite = await saveSongTranscript(admin, {
+    songId: song.id,
+    videoId: song.youtube_id,
+    language: song.language,
+    lines: body.lines,
+    hasHardcodedSubs: typeof body.hasHardcodedSubs === "boolean" ? body.hasHardcodedSubs : undefined,
+  });
+  if (transcriptWrite.error) {
+    logDatabaseError("transcript update", transcriptWrite.error);
     return NextResponse.json({ error: "Could not save subtitles." }, { status: 500 });
   }
   const { error: cacheError } = await db.from("line_explanations").delete().eq("song_id", song.id);

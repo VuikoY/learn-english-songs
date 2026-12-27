@@ -1,8 +1,10 @@
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isLearningLanguage } from "@/types/game";
 import type { LyricLine } from "@/lib/types";
+import { wordCollectionItemId } from "@/lib/wordCollectionRefs";
 
 const RECORD_LIMIT = 1_000_000;
 
@@ -23,8 +25,7 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
   source_title: string;
   source_slug: string;
   is_public: boolean | null;
-  has_hardcoded_subs?: boolean;
-}, userId: string | null) {
+}, userId: string | null, sourceLanguage: string) {
   if (row.source_type !== "media" && row.source_type !== "collection") return null;
   let isFavorite = false;
   if (userId && row.source_type === "media" && row.song_id) {
@@ -41,16 +42,25 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
     isPublic: row.is_public,
     isFavorite,
   };
-  const { data: linkedSong, error: linkedSongError } = await db.from("songs")
-    .select("created_by,has_hardcoded_subs")
-    .eq("youtube_id", row.youtube_id)
-    .maybeSingle();
-  if (linkedSongError) {
-    console.error("[api/phrase-mix] Video metadata lookup failed", { code: linkedSongError.code });
+  const transcriptDb = createSupabaseAdminClient();
+  if (!transcriptDb) {
+    console.error("[api/phrase-mix] Transcript metadata is unavailable");
     return null;
   }
-  const hasHardcodedSubs = linkedSong?.has_hardcoded_subs ?? row.has_hardcoded_subs;
-  if (row.collection_item_id !== null) {
+  const { data: transcript, error: transcriptError } = await transcriptDb.from("transcripts")
+    .select("lines_json,has_hardcoded_subs")
+    .eq("video_id", row.youtube_id)
+    .eq("language", sourceLanguage)
+    .maybeSingle();
+  if (transcriptError) {
+    console.error("[api/phrase-mix] Transcript metadata lookup failed", { code: transcriptError.code });
+    return null;
+  }
+  const hasHardcodedSubs = transcript?.has_hardcoded_subs ?? false;
+  const collectionItemId = row.collection_item_id === null
+    ? null
+    : wordCollectionItemId({ video_id: row.youtube_id, line_id: row.collection_item_id });
+  if (collectionItemId !== null) {
     if (
       typeof row.start_time !== "number" || !Number.isFinite(row.start_time) || row.start_time < 0 ||
       typeof row.duration !== "number" || !Number.isFinite(row.duration) || row.duration <= 0
@@ -82,9 +92,9 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
     return {
       songId: row.song_id ?? "",
       canEdit: Boolean(userId && collection?.user_id === userId),
-      collectionItemId: row.collection_item_id,
+      collectionItemId,
       youtubeId: row.youtube_id,
-      lineIndex: 0,
+      lineIndex: row.line_index ?? 0,
       text: row.line_text,
       start: row.start_time,
       duration: row.duration,
@@ -94,9 +104,8 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
     };
   }
   if (row.song_id === null || row.line_index === null) return null;
-  const { data: transcript, error } = await db.from("transcripts").select("lines_json").eq("song_id", row.song_id).maybeSingle();
-  if (error || !transcript || !Array.isArray(transcript.lines_json)) {
-    console.error("[api/phrase-mix] Transcript timing lookup failed", { code: error?.code });
+  if (!transcript || !Array.isArray(transcript.lines_json)) {
+    console.error("[api/phrase-mix] Transcript timing lookup failed");
     return null;
   }
   const line = transcript.lines_json[row.line_index];
@@ -107,16 +116,16 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
     typeof timing.start !== "number" || !Number.isFinite(timing.start) || timing.start < 0 ||
     typeof timing.duration !== "number" || !Number.isFinite(timing.duration) || timing.duration <= 0
   ) return null;
-  const { data: song, error: songError } = await db.from("songs").select("created_by,has_hardcoded_subs").eq("id", row.song_id).maybeSingle();
+  const { data: song, error: songError } = await db.from("songs").select("created_by").eq("id", row.song_id).maybeSingle();
   if (songError || !song) {
     console.error("[api/phrase-mix] Song owner lookup failed", { code: songError?.code });
     return null;
   }
   const toLine = (candidate: unknown): LyricLine | undefined => {
     if (typeof candidate !== "object" || candidate === null || Array.isArray(candidate)) return undefined;
-    const value = candidate as { text?: unknown; start?: unknown; duration?: unknown };
+    const value = candidate as LyricLine;
     if (typeof value.text !== "string" || typeof value.start !== "number" || typeof value.duration !== "number") return undefined;
-    return { text: value.text, start: value.start, duration: value.duration };
+    return { ...value };
   };
   return {
     songId: row.song_id,
@@ -126,7 +135,7 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
     text: timing.text,
     start: timing.start,
     duration: timing.duration,
-    hasHardcodedSubs: song.has_hardcoded_subs,
+    hasHardcodedSubs,
     ...source,
     previousLine: toLine(transcript.lines_json[row.line_index - 1]),
     nextLine: toLine(transcript.lines_json[row.line_index + 1]),
@@ -218,7 +227,7 @@ export async function GET(request: Request) {
     phrase = fallback?.[0];
   }
   if (!phrase) return NextResponse.json({ error: "NO_PHRASES" }, { status: 404 });
-  const result = await phraseResponse(db, phrase, account?.id ?? null);
+  const result = await phraseResponse(db, phrase, account?.id ?? null, language);
   if (!result) return NextResponse.json({ error: "PHRASE_TIMING_UNAVAILABLE" }, { status: 500 });
   return NextResponse.json({ phrase: result }, { headers: { "Cache-Control": "private, no-store" } });
 }

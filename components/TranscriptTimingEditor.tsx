@@ -7,6 +7,7 @@ import type { LyricLine } from "@/lib/types";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
 import { AUDIO_END_BUFFER_SECONDS, AUDIO_START_BUFFER_SECONDS, LINE_GAP_SECONDS } from "@/lib/lyricTiming";
 import { mergeShortLines } from "@/lib/lyricLines";
+import { createTranscriptLineId } from "@/lib/transcriptLines";
 import { Button } from "@/components/ui/button";
 import HardcodedSubsToggle from "@/components/HardcodedSubsToggle";
 
@@ -213,7 +214,7 @@ export function TranscriptTimingEditor({ videoId, lines, onLinesChange, compact 
                       }));
                       onLinesChange([
                         ...lines.slice(0, index + 1),
-                        { text: "", start: 0, duration: 0 },
+                        { id: createTranscriptLineId(), text: "", start: 0, duration: 0 },
                         ...lines.slice(index + 1),
                       ]);
                       if (activeLineIndex !== undefined && activeLineIndex > index) onActiveLineIndexChange?.(activeLineIndex + 1);
@@ -470,6 +471,7 @@ function splitLongLines(lines: LyricLine[]): LyricLine[] {
 
       return {
         ...lineWithoutTranslations,
+        id: index === 0 ? line.id ?? createTranscriptLineId() : createTranscriptLineId(),
         text,
         start,
         duration: Number(Math.max(0, end - start).toFixed(2)),

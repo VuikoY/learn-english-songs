@@ -33,15 +33,16 @@ export async function PATCH(request: Request, { params }: Context) {
     return NextResponse.json({ code: "ADMIN_REQUIRED" }, { status: 403 });
   }
   if (record.isPublic === true) {
-    const { count, error: countError } = await db
-      .from("collection_items")
-      .select("id", { count: "exact", head: true })
-      .eq("collection_id", collectionId);
+    const { data: collection, error: countError } = await db
+      .from("word_collections")
+      .select("items_jsonb")
+      .eq("id", collectionId)
+      .maybeSingle();
     if (countError) {
       console.error("[api/word-collections] Could not verify public collection minimum", { code: countError.code });
       return NextResponse.json({ code: "VISIBILITY_UPDATE_FAILED" }, { status: 500 });
     }
-    if ((count ?? 0) < 3) {
+    if (!collection || !Array.isArray(collection.items_jsonb) || collection.items_jsonb.length < 3) {
       return NextResponse.json({ code: "PUBLIC_COLLECTION_REQUIRES_THREE_ITEMS" }, { status: 400 });
     }
   }

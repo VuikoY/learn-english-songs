@@ -5,6 +5,7 @@ import type { Language } from "@/types/game";
 
 /** One subtitle line. All time values are in seconds. */
 export type LyricLine = {
+  id?: string;
   text: string;
   start: number; // Line start time.
   duration: number; // Line duration.

@@ -22,6 +22,16 @@ const FAVORITES_CHANGED = "lingo-clips:favorites-changed";
 type FavoriteCollection = { id: string; title: string; wordCount: number; previewVideoIds: string[]; previewPhrases: string[] };
 type FavoritesTab = "all" | "media" | "collections";
 
+function isFavoriteCollection(value: unknown): value is FavoriteCollection {
+  if (typeof value !== "object" || value === null) return false;
+  const collection = value as Record<string, unknown>;
+  return typeof collection.id === "string" && typeof collection.title === "string" &&
+    typeof collection.wordCount === "number" && Array.isArray(collection.previewVideoIds) &&
+    collection.previewVideoIds.every((videoId) => typeof videoId === "string") &&
+    Array.isArray(collection.previewPhrases) &&
+    collection.previewPhrases.every((phrase) => typeof phrase === "string");
+}
+
 function readGuestIds(key: string): string[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
@@ -105,42 +115,16 @@ export default function FavoritesPage() {
         setSongs(songsWithStats);
       }
 
-      const { data: collectionRows, error: collectionError } = collectionIds.length > 0
-        ? await db.from("word_collections").select("id,title")
-          .in("id", collectionIds).eq("is_public", true).eq("source_language", sourceLanguage)
-        : { data: [], error: null };
-      if (collectionError) throw collectionError;
-      const visibleCollectionIds = (collectionRows ?? []).map((collection) => collection.id);
-      const { data: itemRows, error: itemError } = visibleCollectionIds.length > 0
-        ? await db.from("collection_items").select("collection_id,video_id,line_text")
-          .in("collection_id", visibleCollectionIds).order("created_at", { ascending: true })
-        : { data: [], error: null };
-      if (itemError) throw itemError;
-      const wordCounts = new Map<string, number>();
-      const previewVideoIds = new Map<string, string[]>();
-      const previewPhrases = new Map<string, string[]>();
-      for (const item of itemRows ?? []) {
-        const phrases = previewPhrases.get(item.collection_id) ?? [];
-        if (phrases.length < 3 && item.line_text.trim()) {
-          phrases.push(item.line_text.trim());
-          previewPhrases.set(item.collection_id, phrases);
-        }
-        const wordCount = item.line_text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
-        wordCounts.set(item.collection_id, (wordCounts.get(item.collection_id) ?? 0) + wordCount);
-        const videos = previewVideoIds.get(item.collection_id) ?? [];
-        if (videos.length < 1 && item.video_id && !videos.includes(item.video_id)) {
-          videos.push(item.video_id);
-          previewVideoIds.set(item.collection_id, videos);
-        }
+      const collectionResponse = await fetch(`/api/word-collections?scope=public&language=${encodeURIComponent(sourceLanguage)}`, { cache: "no-store" });
+      const collectionPayload = await collectionResponse.json().catch(() => null) as { collections?: unknown } | null;
+      if (!collectionResponse.ok || !Array.isArray(collectionPayload?.collections) ||
+        !collectionPayload.collections.every(isFavoriteCollection)) {
+        throw new Error("COLLECTIONS_FAILED");
       }
+      const favoriteCollectionIds = new Set(collectionIds);
+      const favoriteCollections = collectionPayload.collections.filter((collection) => favoriteCollectionIds.has(collection.id));
       if (requestId !== refreshIdRef.current) return;
-      setCollections((collectionRows ?? []).map((collection) => ({
-        id: collection.id,
-        title: collection.title,
-        wordCount: wordCounts.get(collection.id) ?? 0,
-        previewVideoIds: previewVideoIds.get(collection.id) ?? [],
-        previewPhrases: previewPhrases.get(collection.id) ?? [],
-      })));
+      setCollections(favoriteCollections);
     } catch (error) {
       console.error("[favorites] Could not load language-filtered favorites.", {
         errorType: error instanceof Error ? error.name : "UnknownError",

@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ONBOARDING_COLLECTION_IDS } from "@/lib/onboarding-config";
 import { isLearningLanguage } from "@/types/game";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { createTranscriptLineId, ensureTranscriptLineIds } from "@/lib/transcriptLines";
+import { parseWordCollectionRefs, wordCollectionItemId } from "@/lib/wordCollectionRefs";
+import type { Json } from "@/types/supabase";
 
 async function getAccountClient() {
   const db = await createSupabaseServerClient();
@@ -49,29 +53,45 @@ export async function GET(request: Request) {
     const onboardingIds = new Set(Object.values(ONBOARDING_COLLECTION_IDS));
     const publicCollections = (data ?? []).filter((collection) => !onboardingIds.has(collection.id));
     const publicCollectionIds = publicCollections.map((collection) => collection.id);
-    const { data: previewItems, error: previewError } = publicCollectionIds.length > 0
-      ? await db.from("collection_items").select("collection_id,video_id,line_text").in("collection_id", publicCollectionIds).order("created_at", { ascending: true })
+    const { data: previewRows, error: previewError } = publicCollectionIds.length > 0
+      ? await db.from("word_collections").select("id,items_jsonb,source_language").in("id", publicCollectionIds)
       : { data: [], error: null };
     if (previewError) {
       console.error("[api/word-collections] Could not load collection previews", { code: previewError.code });
       return NextResponse.json({ code: "COLLECTIONS_FAILED" }, { status: 500 });
     }
+    const admin = createSupabaseAdminClient();
+    if (!admin && (previewRows ?? []).some((collection) => parseWordCollectionRefs(collection.items_jsonb).length > 0)) {
+      return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
+    }
+    const transcriptDb = admin ?? db;
+    const refs = (previewRows ?? []).flatMap((collection) => Array.isArray(collection.items_jsonb)
+      ? collection.items_jsonb.flatMap((ref) => typeof ref === "object" && ref !== null && "video_id" in ref && typeof ref.video_id === "string" && "line_id" in ref && typeof ref.line_id === "string" ? [{ collection_id: collection.id, video_id: ref.video_id, line_id: ref.line_id, language: collection.source_language }] : []) : []);
+    const refVideoIds = [...new Set(refs.map((ref) => ref.video_id))];
+    const { data: transcriptRows, error: transcriptError } = refVideoIds.length
+      ? await transcriptDb.from("transcripts").select("video_id,language,lines_json").in("video_id", refVideoIds)
+      : { data: [], error: null };
+    if (transcriptError) return NextResponse.json({ code: "COLLECTIONS_FAILED" }, { status: 500 });
     const previewVideoIds = new Map<string, string[]>();
     const previewPhrases = new Map<string, string[]>();
     const wordCountByCollection = new Map<string, number>();
-    for (const item of previewItems ?? []) {
-      const phrases = previewPhrases.get(item.collection_id) ?? [];
-      if (phrases.length < 3 && item.line_text.trim()) {
-        phrases.push(item.line_text.trim());
-        previewPhrases.set(item.collection_id, phrases);
+    for (const ref of refs) {
+      const transcript = (transcriptRows ?? []).find((row) => row.video_id === ref.video_id && row.language === ref.language);
+      const line = Array.isArray(transcript?.lines_json) ? transcript.lines_json.find((candidate) => typeof candidate === "object" && candidate !== null && "id" in candidate && candidate.id === ref.line_id) : null;
+      const lineText = typeof line === "object" && line !== null && "text" in line && typeof line.text === "string" ? line.text : "";
+      if (!lineText.trim()) continue;
+      const phrases = previewPhrases.get(ref.collection_id) ?? [];
+      if (phrases.length < 3) {
+        phrases.push(lineText.trim());
+        previewPhrases.set(ref.collection_id, phrases);
       }
-      const videos = previewVideoIds.get(item.collection_id) ?? [];
-      if (videos.length < 1 && item.video_id && !videos.includes(item.video_id)) {
-        videos.push(item.video_id);
-        previewVideoIds.set(item.collection_id, videos);
+      const videos = previewVideoIds.get(ref.collection_id) ?? [];
+      if (videos.length < 1) {
+        videos.push(ref.video_id);
+        previewVideoIds.set(ref.collection_id, videos);
       }
-      const wordCount = item.line_text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
-      wordCountByCollection.set(item.collection_id, (wordCountByCollection.get(item.collection_id) ?? 0) + wordCount);
+      const wordCount = lineText.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
+      wordCountByCollection.set(ref.collection_id, (wordCountByCollection.get(ref.collection_id) ?? 0) + wordCount);
     }
     return NextResponse.json({
       collections: publicCollections.map((collection) => ({
@@ -109,7 +129,7 @@ export async function GET(request: Request) {
 
   const collectionIds = (data ?? []).map((collection) => collection.id);
   const { data: itemCounts, error: itemCountError } = collectionIds.length > 0
-    ? await db.from("collection_items").select("collection_id").in("collection_id", collectionIds)
+    ? await db.from("word_collections").select("id,items_jsonb").in("id", collectionIds)
     : { data: [], error: null };
   if (itemCountError) {
     console.error("[api/word-collections] Could not count collection snippets", { code: itemCountError.code });
@@ -117,7 +137,7 @@ export async function GET(request: Request) {
   }
   const itemCountByCollection = new Map<string, number>();
   for (const item of itemCounts ?? []) {
-    itemCountByCollection.set(item.collection_id, (itemCountByCollection.get(item.collection_id) ?? 0) + 1);
+    itemCountByCollection.set(item.id, Array.isArray(item.items_jsonb) ? item.items_jsonb.length : 0);
   }
 
   const { data: publicStats, error: publicStatsError } = collectionIds.length > 0
@@ -177,9 +197,13 @@ export async function POST(request: Request) {
   }
 
   const role = auth.user.app_metadata?.role === "admin" ? "admin" : "user";
+  const wantsPublic = role === "admin" && record?.isPublic === true;
+  if (wantsPublic && snippets.length < 3) {
+    return NextResponse.json({ code: "PUBLIC_COLLECTION_REQUIRES_THREE_ITEMS" }, { status: 400 });
+  }
   const { data, error } = await auth.db
     .from("word_collections")
-    .insert({ user_id: auth.user.id, title, source_language: sourceLanguage, is_public: role === "admin" && record?.isPublic === true })
+    .insert({ user_id: auth.user.id, title, source_language: sourceLanguage, is_public: false })
     .select("id,title,is_public,source_language")
     .single();
   if (error || !data) {
@@ -187,51 +211,52 @@ export async function POST(request: Request) {
     return NextResponse.json({ code: "COLLECTION_CREATE_FAILED" }, { status: 500 });
   }
 
-  let savedItems: { id: string; video_id: string; video_title: string; line_text: string; start_time: number; end_time: number }[] = [];
-  {
-    const { data: insertedItems, error: itemsError } = await auth.db.from("collection_items").insert(snippets.map((snippet) => {
-      const item = snippet as Record<string, unknown>;
-      return {
-        collection_id: data.id,
-        user_id: auth.user.id,
-        song_id: null,
-        video_id: item.videoId as string,
-        video_title: (item.videoTitle as string).trim(),
-        source_language: sourceLanguage,
-        line_text: (item.text as string).trim(),
-        start_time: roundToTenth(item.start as number),
-        end_time: roundToTenth(item.start as number) + Math.max(0.1, roundToTenth(item.duration as number)),
-      };
-    })).select("id,video_id,video_title,line_text,start_time,end_time");
-    const validItems = (insertedItems ?? []).flatMap((item) =>
-      typeof item.video_id === "string" && typeof item.video_title === "string" &&
-      Number.isFinite(Number(item.start_time)) && Number.isFinite(Number(item.end_time))
-        ? [{
-          id: item.id,
-          video_id: item.video_id,
-          video_title: item.video_title,
-          line_text: item.line_text,
-          start_time: Number(item.start_time),
-          end_time: Number(item.end_time),
-        }]
-        : [],
+  const admin = createSupabaseAdminClient();
+  if (!admin) return NextResponse.json({ code: "COLLECTION_SAVE_FAILED" }, { status: 503 });
+  const savedItems: { id: string; line_id: string; video_id: string; video_title: string; line_text: string; start_time: number; end_time: number }[] = [];
+  for (const snippet of snippets) {
+    const item = snippet as Record<string, unknown>;
+    const videoId = item.videoId as string;
+    const lineText = (item.text as string).trim();
+    const start = roundToTenth(item.start as number);
+    const duration = Math.max(0.1, roundToTenth(item.duration as number));
+    const { data: transcript, error: transcriptError } = await admin.from("transcripts").select("id,lines_json").eq("video_id", videoId).eq("language", sourceLanguage).maybeSingle();
+    if (transcriptError) return NextResponse.json({ code: "COLLECTION_SAVE_FAILED" }, { status: 500 });
+    const lines = ensureTranscriptLineIds(transcript?.lines_json);
+    let line = lines.find((candidate) =>
+      typeof candidate === "object" && candidate !== null && !Array.isArray(candidate) &&
+      "text" in candidate && candidate.text === lineText &&
+      "start" in candidate && typeof candidate.start === "number" && Math.abs(candidate.start - start) <= 0.25 &&
+      "id" in candidate && typeof candidate.id === "string",
     );
-    if (itemsError || validItems.length !== snippets.length) {
-      const { error: rollbackError } = await auth.db.from("word_collections").delete().eq("id", data.id);
-      console.error("[api/word-collections] Could not save collection snippets", {
-        code: itemsError?.code ?? "INVALID_INSERT_RESULT",
-        rollbackCode: rollbackError?.code ?? null,
-      });
-      return NextResponse.json({ code: "COLLECTION_SAVE_FAILED" }, { status: 500 });
+    if (!line) {
+      line = { id: createTranscriptLineId(), text: lineText, start, duration, translations: {} } as unknown as Json;
+      lines.push(line);
     }
-    savedItems = validItems;
+    if (transcript) {
+      const { error: saveError } = await admin.from("transcripts").update({ lines_json: lines as NonNullable<Json> }).eq("id", transcript.id);
+      if (saveError) return NextResponse.json({ code: "COLLECTION_SAVE_FAILED" }, { status: 500 });
+    } else {
+      const { error: insertError } = await admin.from("transcripts").insert({ video_id: videoId, language: sourceLanguage, lines_json: lines as unknown as NonNullable<Json> });
+      if (insertError) return NextResponse.json({ code: "COLLECTION_SAVE_FAILED" }, { status: 500 });
+    }
+    const record = line as Record<string, Json>;
+    const lineId = record.id as string;
+    savedItems.push({ id: wordCollectionItemId({ video_id: videoId, line_id: lineId }), line_id: lineId, video_id: videoId, video_title: (item.videoTitle as string).trim(), line_text: record.text as string, start_time: record.start as number, end_time: (record.start as number) + (record.duration as number) });
+  }
+  const refs = savedItems.map((item) => ({ video_id: item.video_id, line_id: item.line_id }));
+  const { error: refsError } = await admin.from("word_collections").update({ items_jsonb: refs as unknown as NonNullable<Json> }).eq("id", data.id);
+  if (refsError) return NextResponse.json({ code: "COLLECTION_SAVE_FAILED" }, { status: 500 });
+  if (wantsPublic) {
+    const { error: publishError } = await admin.from("word_collections").update({ is_public: true }).eq("id", data.id);
+    if (publishError) return NextResponse.json({ code: "COLLECTION_SAVE_FAILED" }, { status: 500 });
   }
 
   return NextResponse.json({
     collection: {
       id: data.id,
       title: data.title,
-      isPublic: data.is_public,
+      isPublic: wantsPublic,
       isOwner: true,
       sourceLanguage: data.source_language,
       itemCount: snippets.length,

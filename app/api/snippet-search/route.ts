@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import YouTube from "youtube-sr";
 import { fetchYoutubeTranscript } from "@/lib/youtubeTranscript";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cleanTranscript } from "@/lib/utils/cleanTranscript";
 import { isValidVideoId } from "@/lib/youtube";
 import { isLearningLanguage } from "@/types/game";
+import { parseWordCollectionRefs } from "@/lib/wordCollectionRefs";
 import type { LyricLine } from "@/lib/types";
 
 export const maxDuration = 30;
@@ -110,33 +112,65 @@ export async function GET(request: Request) {
 
   const matcher = makeMatcher(phrase);
   const existingVideoIds = new Set<string>(excludedVideoIds);
-  const { data: collectionItems, error: collectionItemsError } = await db
-    .from("collection_items")
-    .select("video_id,video_title,line_text,start_time,end_time")
-    .eq("source_language", language)
-
-    .ilike("line_text", `%${phrase.replace(/[\\%_]/gu, "\\$&")}%`)
-    .not("video_id", "is", null)
-    .not("video_title", "is", null)
-    .order("created_at", { ascending: true })
-    .limit(1_000);
-  if (collectionItemsError) {
-    console.error("[api/snippet-search] Collection phrase lookup failed", { code: collectionItemsError.code });
+  const { data: collections, error: collectionsError } = await db
+    .from("word_collections")
+    .select("id,source_language,items_jsonb")
+    .eq("source_language", language);
+  if (collectionsError) {
+    console.error("[api/snippet-search] Collection phrase lookup failed", { code: collectionsError.code });
     return NextResponse.json({ code: "SNIPPET_SEARCH_FAILED" }, { status: 500 });
   }
 
+  const collectionRefs = (collections ?? []).flatMap((collection) =>
+    parseWordCollectionRefs(collection.items_jsonb).map((ref) => ({
+      ...ref,
+      collectionId: collection.id,
+      language: collection.source_language,
+    })),
+  );
+  const collectionVideoIds = [...new Set(collectionRefs.map((ref) => ref.video_id))];
+  const transcriptAdmin = createSupabaseAdminClient();
+  if (collectionVideoIds.length > 0 && !transcriptAdmin) {
+    return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
+  }
+  const transcriptDb = transcriptAdmin ?? db;
+  const [collectionTranscriptResult, collectionSongResult] = await Promise.all([
+    collectionVideoIds.length
+      ? transcriptDb.from("transcripts").select("video_id,language,lines_json").in("video_id", collectionVideoIds).eq("language", language)
+      : Promise.resolve({ data: [], error: null }),
+    collectionVideoIds.length
+      ? db.from("songs").select("youtube_id,title").in("youtube_id", collectionVideoIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (collectionTranscriptResult.error || collectionSongResult.error) {
+    console.error("[api/snippet-search] Collection transcript lookup failed", {
+      transcripts: collectionTranscriptResult.error?.code,
+      songs: collectionSongResult.error?.code,
+    });
+    return NextResponse.json({ code: "SNIPPET_SEARCH_FAILED" }, { status: 500 });
+  }
   const collectionSnippets: Snippet[] = [];
-  for (const item of collectionItems ?? []) {
-    if (!item.video_id || !item.video_title || !matcher.test(item.line_text) ||
-      !Number.isFinite(item.start_time) || !Number.isFinite(item.end_time) ||
-      item.start_time < 0 || item.end_time <= item.start_time || existingVideoIds.has(item.video_id)) continue;
-    existingVideoIds.add(item.video_id);
+  for (const ref of collectionRefs) {
+    const transcript = (collectionTranscriptResult.data ?? []).find((row) => row.video_id === ref.video_id && row.language === ref.language);
+    const line = Array.isArray(transcript?.lines_json)
+      ? transcript.lines_json.find((candidate) =>
+        isRecord(candidate) && candidate.id === ref.line_id &&
+        typeof candidate.text === "string" && typeof candidate.start === "number" &&
+        typeof candidate.duration === "number",
+      )
+      : null;
+    if (!isRecord(line) || typeof line.text !== "string" ||
+      typeof line.start !== "number" || typeof line.duration !== "number" || !matcher.test(line.text) ||
+      !Number.isFinite(line.start) || !Number.isFinite(line.duration) ||
+      line.start < 0 || line.duration <= 0 || existingVideoIds.has(ref.video_id)) continue;
+    existingVideoIds.add(ref.video_id);
+    const song = (collectionSongResult.data ?? []).find((row) => row.youtube_id === ref.video_id);
     collectionSnippets.push({
-      video_id: item.video_id,
-      title: item.video_title,
-      start: Number(item.start_time.toFixed(1)),
-      duration: Math.max(0.1, Number((item.end_time - item.start_time).toFixed(1))),
-      text: item.line_text,
+      video_id: ref.video_id,
+      title: song?.title ?? ref.video_id,
+      start: Number(line.start.toFixed(1)),
+      duration: Math.max(0.1, Number(line.duration.toFixed(1))),
+      text: line.text,
       source: "collection",
     });
     if (collectionSnippets.length >= requestedLimit) break;

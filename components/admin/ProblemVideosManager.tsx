@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import YouTubePlayer from "@/components/YouTubePlayer";
 import { useLanguage } from "@/context/LanguageContext";
 
-type Item = { id: string; collection_id: string; collection_title: string; line_text: string; broken_at: string | null; player_video_id: string | null };
+type Item = { id: string; collection_id: string; collection_title: string; language: string; video_id: string; line_text: string; broken_at: string | null; player_video_id: string | null };
 type Video = { id: string; youtube_id: string; title: string; broken_at: string | null; error_count: number; last_error_code: number | null; last_error_at: string | null; items: Item[] };
 type Payload = { videos: Video[]; orphans: Item[] };
 
@@ -67,10 +67,10 @@ export default function ProblemVideosManager() {
         {item.player_video_id && <Button type="button" variant={playingVideoId === item.player_video_id ? "outline" : "default"} size="sm" className="size-8 px-0" aria-label={playingVideoId === item.player_video_id ? t("admin.closePlayer") : t("admin.play")} title={playingVideoId === item.player_video_id ? t("admin.closePlayer") : t("admin.play")} aria-pressed={playingVideoId === item.player_video_id} onClick={() => setPlayingVideoId((current) => current === item.player_video_id ? null : item.player_video_id)}>
           {playingVideoId === item.player_video_id ? <Square className="size-3" aria-hidden="true" /> : <Play className="size-3.5" aria-hidden="true" />}
         </Button>}
-        {item.broken_at && <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void mutate("PATCH", { action: "restore-item", itemId: item.id })}>
+        {item.broken_at && <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void mutate("PATCH", { action: "restore-item", videoId: item.video_id, language: item.language })}>
           <RotateCcw className="size-3.5" aria-hidden="true" />{t("admin.restoreItem")}
         </Button>}
-        <Button type="button" variant="ghost" size="sm" className="size-8 px-0 text-destructive" aria-label={t("admin.delete")} disabled={busy !== null} onClick={() => void mutate("DELETE", { scope: "item", itemId: item.id }, t("admin.deleteItemConfirm"))}>
+        <Button type="button" variant="ghost" size="sm" className="size-8 px-0 text-destructive" aria-label={t("admin.delete")} disabled={busy !== null} onClick={() => void mutate("DELETE", { scope: "item", itemId: item.id, collectionId: item.collection_id }, t("admin.deleteItemConfirm"))}>
           <Trash2 className="size-4" aria-hidden="true" />
         </Button>
       </div>

@@ -54,9 +54,9 @@ export type Database = {
               ]
             }
             "word_collections": {
-              Row: { id: string; user_id: string; title: string; source_language: string; is_public: boolean; created_at: string }
-              Insert: { id?: string; user_id: string; title: string; source_language?: string; is_public?: boolean; created_at?: string }
-              Update: { id?: string; user_id?: string; title?: string; source_language?: string; is_public?: boolean; created_at?: string }
+              Row: { id: string; user_id: string; title: string; source_language: string; is_public: boolean; items_jsonb: Json; created_at: string }
+              Insert: { id?: string; user_id: string; title: string; source_language?: string; is_public?: boolean; items_jsonb?: Json; created_at?: string }
+              Update: { id?: string; user_id?: string; title?: string; source_language?: string; is_public?: boolean; items_jsonb?: Json; created_at?: string }
               Relationships: []
             }
             "user_favorite_collections": {
@@ -103,14 +103,14 @@ isOneToOne: false
                   ]
                 },"transcripts": {
                   Row: {
-                    "created_at": string,"id": string,"is_verified": boolean,"language": string | null,"lines_json": NonNullable<Json>,"song_id": string | null,"submitted_by": string | null,"updated_at": string,"verified": boolean,"video_id": string | null
+                    "broken_at": string | null,"created_at": string,"has_hardcoded_subs": boolean,"id": string,"is_verified": boolean,"language": string | null,"lines_json": NonNullable<Json>,"song_id": string | null,"submitted_by": string | null,"updated_at": string,"verified": boolean,"video_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"is_verified"?: boolean,"language"?: string | null,"lines_json": NonNullable<Json>,"song_id"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"verified"?: boolean,"video_id"?: string | null
+                    "broken_at"?: string | null,"created_at"?: string,"has_hardcoded_subs"?: boolean,"id"?: string,"is_verified"?: boolean,"language"?: string | null,"lines_json": NonNullable<Json>,"song_id"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"verified"?: boolean,"video_id"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"is_verified"?: boolean,"language"?: string | null,"lines_json"?: NonNullable<Json>,"song_id"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"verified"?: boolean,"video_id"?: string | null
+                    "broken_at"?: string | null,"created_at"?: string,"has_hardcoded_subs"?: boolean,"id"?: string,"is_verified"?: boolean,"language"?: string | null,"lines_json"?: NonNullable<Json>,"song_id"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"verified"?: boolean,"video_id"?: string | null
                   }
                   Relationships: [
                     {

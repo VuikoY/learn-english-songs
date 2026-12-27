@@ -67,7 +67,7 @@ export async function loadOnboardingCollection(
 
   const { data: collection, error: collectionError } = await db
     .from("word_collections")
-    .select("id,title,user_id")
+    .select("id,title,user_id,items_jsonb")
     .eq("id", collectionId)
     .eq("source_language", sourceLanguage)
     .eq("is_public", true)
@@ -75,54 +75,32 @@ export async function loadOnboardingCollection(
   if (collectionError) throw new Error("ONBOARDING_COLLECTION_LOAD_FAILED");
   if (!collection) return null;
 
-  const { data: itemRows, error: itemError } = await db
-    .from("collection_items")
-    .select("id,song_id,video_id,video_title,line_text,start_time,end_time")
-    .eq("collection_id", collectionId)
-
-    .order("created_at", { ascending: true });
-  if (itemError) throw new Error("ONBOARDING_COLLECTION_LOAD_FAILED");
-
-  const songIds = [...new Set((itemRows ?? []).flatMap((item) => item.song_id ? [item.song_id] : []))];
-  const { data: songRows, error: songError } = songIds.length > 0
-    ? await db.from("songs").select("id,youtube_id,title,created_by,broken_at,has_hardcoded_subs,transcripts(lines_json)").in("id", songIds)
-    : { data: [], error: null };
-  if (songError) throw new Error("ONBOARDING_COLLECTION_LOAD_FAILED");
-
-  const songsById = new Map((songRows ?? []).map((song) => [song.id, song]));
-  const videoIds = [...new Set((itemRows ?? []).flatMap((item) => item.video_id ? [item.video_id] : []))];
-  const { data: videoSongs, error: videoSongsError } = videoIds.length
-    ? await db.from("songs").select("youtube_id,has_hardcoded_subs").in("youtube_id", videoIds)
-    : { data: [], error: null };
-  if (videoSongsError) throw new Error("ONBOARDING_COLLECTION_LOAD_FAILED");
-  const hardcodedSubsByVideoId = new Map((videoSongs ?? []).map((song) => [song.youtube_id, song.has_hardcoded_subs]));
-  const items = (itemRows ?? []).flatMap((item): CollectionLearningItem[] => {
-    const song = item.song_id ? songsById.get(item.song_id) : undefined;
-
-    const youtubeId = song?.youtube_id ?? item.video_id;
-    const songTitle = song?.title ?? item.video_title;
-    if (!youtubeId || !songTitle || !item.line_text.trim()) return [];
-    const transcript = song ? (Array.isArray(song.transcripts) ? song.transcripts[0] : song.transcripts) : null;
-    const sourceLines = Array.isArray(transcript?.lines_json)
-      ? transcript.lines_json as unknown as LyricLine[]
-      : [];
-    const startTime = Number(item.start_time);
-    const endTime = Number(item.end_time);
-    if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime) return [];
-    const sourceLineIndex = sourceLines.findIndex((line) =>
-      line.text.trim() === item.line_text.trim() && Math.abs(line.start - startTime) < 0.25,
-    );
+  const itemsResponse = await fetch(`/api/word-collections/${encodeURIComponent(collectionId)}/items`, { cache: "no-store" });
+  const itemsPayload = await itemsResponse.json().catch(() => null) as { items?: unknown } | null;
+  if (!itemsResponse.ok || !Array.isArray(itemsPayload?.items)) throw new Error("ONBOARDING_COLLECTION_LOAD_FAILED");
+  const items = itemsPayload.items.flatMap((value): CollectionLearningItem[] => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
+    const item = value as Record<string, unknown>;
+    if (
+      typeof item.id !== "string" || typeof item.line_id !== "string" ||
+      typeof item.video_id !== "string" || typeof item.video_title !== "string" ||
+      typeof item.line_text !== "string" || typeof item.start_time !== "number" ||
+      typeof item.end_time !== "number" || typeof item.has_hardcoded_subs !== "boolean"
+    ) return [];
+    const sourceLines = Array.isArray(item.lines_json) ? item.lines_json as unknown as LyricLine[] : [];
+    const sourceLineIndex = sourceLines.findIndex((line) => line.id === item.line_id);
+    if (sourceLineIndex < 0 || !item.line_text.trim() || item.end_time <= item.start_time) return [];
     return [{
       id: item.id,
-      youtubeId,
-      songTitle,
+      youtubeId: item.video_id,
+      songTitle: item.video_title,
       lineText: item.line_text,
-      startTime,
-      endTime,
-      songId: song?.id ?? "",
-      hasHardcodedSubs: hardcodedSubsByVideoId.get(youtubeId) ?? song?.has_hardcoded_subs ?? false,
-      authorId: song?.created_by ?? null,
-      sourceLineIndex: sourceLineIndex < 0 ? null : sourceLineIndex,
+      startTime: item.start_time,
+      endTime: item.end_time,
+      songId: typeof item.song_id === "string" ? item.song_id : "",
+      hasHardcodedSubs: item.has_hardcoded_subs,
+      authorId: typeof item.created_by === "string" ? item.created_by : null,
+      sourceLineIndex,
       sourceLines,
       collectionId,
       collectionOwner: userId === collection.user_id,

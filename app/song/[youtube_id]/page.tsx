@@ -137,7 +137,7 @@ function SongPageContent() {
       if (db) {
         const { data: song, error: songError } = await db
           .from("songs")
-          .select("id,title,created_by,has_hardcoded_subs,transcripts(lines_json)")
+          .select("id,title,created_by,transcripts(lines_json,has_hardcoded_subs)")
           .eq("youtube_id", id)
           .maybeSingle();
         if (songError) throw new Error(t("home.loadError"));
@@ -151,7 +151,7 @@ function SongPageContent() {
           showVideo(transcript.lines_json as unknown as LyricLine[], song.title || title);
           setSongDbId(song.id);
           setSongOwnerId(song.created_by);
-          setHasHardcodedSubs(song.has_hardcoded_subs);
+          setHasHardcodedSubs(transcript.has_hardcoded_subs);
           return;
         }
       }

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCollectionsCompletedAt, getNextReviewAt } from "@/lib/courses/reviewSchedule";
 import { calculateCourseProgress, normalizeCoursePhrase } from "@/lib/courses/courseProgress";
+import { parseWordCollectionRefs, wordCollectionItemId } from "@/lib/wordCollectionRefs";
 
 type Context = { params: Promise<{ courseIdentifier: string }> };
 
@@ -45,50 +47,70 @@ export async function GET(_request: Request, { params }: Context) {
   }
   const collectionIds = [...new Set((lessons ?? []).map((lesson) => lesson.collection_id))];
   const { data: collections, error: collectionsError } = collectionIds.length
-    ? await db.from("word_collections").select("id,user_id").in("id", collectionIds)
+    ? await db.from("word_collections").select("id,user_id,source_language,items_jsonb").in("id", collectionIds)
     : { data: [], error: null };
   if (collectionsError) {
     console.error("[api/course-review] Could not load course collections", { code: collectionsError.code });
     return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
   }
   const collectionOwnerIds = new Map((collections ?? []).map((collection) => [collection.id, collection.user_id]));
-  const { data: itemRows, error: itemsError } = collectionIds.length
-    ? await db.from("collection_items")
-      .select("id,collection_id,song_id,video_id,video_title,line_text,start_time,end_time")
-      .in("collection_id", collectionIds)
-
-      .order("created_at", { ascending: true })
-    : { data: [], error: null };
-  if (itemsError) {
-    console.error("[api/course-review] Could not load course phrases", { code: itemsError.code });
+  const collectionRefs = (collections ?? []).flatMap((collection) =>
+    parseWordCollectionRefs(collection.items_jsonb).map((ref) => ({
+      ...ref,
+      collection_id: collection.id,
+      language: collection.source_language,
+    })),
+  );
+  const videoIds = [...new Set(collectionRefs.map((ref) => ref.video_id))];
+  const transcriptAdmin = createSupabaseAdminClient();
+  if (videoIds.length > 0 && !transcriptAdmin) {
+    return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
+  }
+  const transcriptDb = transcriptAdmin ?? db;
+  const [transcriptResult, songsResult] = await Promise.all([
+    videoIds.length
+      ? transcriptDb.from("transcripts").select("video_id,language,lines_json,has_hardcoded_subs").in("video_id", videoIds)
+      : Promise.resolve({ data: [], error: null }),
+    videoIds.length
+      ? db.from("songs").select("id,youtube_id,title").in("youtube_id", videoIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (transcriptResult.error || songsResult.error) {
+    console.error("[api/course-review] Could not load transcript-backed course phrases", { transcripts: transcriptResult.error?.code, songs: songsResult.error?.code });
     return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
   }
-
-  const songIds = [...new Set((itemRows ?? []).flatMap((item) => item.song_id ? [item.song_id] : []))];
-  const { data: songs, error: songsError } = songIds.length
-    ? await db.from("songs").select("id,youtube_id,title,broken_at,has_hardcoded_subs").in("id", songIds)
-    : { data: [], error: null };
-  if (songsError) {
-    console.error("[api/course-review] Could not load course songs", { code: songsError.code });
-    return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
-  }
-  const videoIds = [...new Set((itemRows ?? []).flatMap((item) => item.video_id ? [item.video_id] : []))];
-  const { data: videoSongs, error: videoSongsError } = videoIds.length
-    ? await db.from("songs").select("youtube_id,has_hardcoded_subs").in("youtube_id", videoIds)
-    : { data: [], error: null };
-  if (videoSongsError) {
-    console.error("[api/course-review] Could not load course video subtitle flags", { code: videoSongsError.code });
-    return NextResponse.json({ code: "COURSE_LOAD_FAILED" }, { status: 500 });
-  }
-  const hardcodedSubsByVideoId = new Map((videoSongs ?? []).map((song) => [song.youtube_id, song.has_hardcoded_subs]));
-  const songsById = new Map((songs ?? []).map((song) => [song.id, song]));
+  const songsByVideoId = new Map((songsResult.data ?? []).map((song) => [song.youtube_id, song]));
+  const itemRows = collectionRefs.flatMap((ref) => {
+    const transcript = (transcriptResult.data ?? []).find((row) => row.video_id === ref.video_id && row.language === ref.language);
+    const lines = Array.isArray(transcript?.lines_json) ? transcript.lines_json : [];
+    const lineIndex = lines.findIndex((candidate) =>
+      typeof candidate === "object" && candidate !== null && !Array.isArray(candidate) &&
+      "id" in candidate && candidate.id === ref.line_id,
+    );
+    const line = lineIndex < 0 ? null : lines[lineIndex];
+    if (typeof line !== "object" || line === null || Array.isArray(line) ||
+      !("text" in line) || typeof line.text !== "string" ||
+      !("start" in line) || typeof line.start !== "number" ||
+      !("duration" in line) || typeof line.duration !== "number") return [];
+    const song = songsByVideoId.get(ref.video_id);
+    return [{
+      id: wordCollectionItemId(ref),
+      collection_id: ref.collection_id,
+      video_id: ref.video_id,
+      song_id: song?.id ?? null,
+      video_title: song?.title ?? null,
+      line_text: line.text,
+      start_time: line.start,
+      end_time: line.start + line.duration,
+      has_hardcoded_subs: transcript?.has_hardcoded_subs ?? false,
+    }];
+  });
   const unique = new Map<string, CollectionPhrase>();
   for (const item of itemRows ?? []) {
     const normalized = normalizePhrase(item.line_text);
     if (!normalized || unique.has(normalized)) continue;
-    const song = item.song_id ? songsById.get(item.song_id) : undefined;
-
-    const youtubeId = song?.youtube_id ?? item.video_id;
+    const song = songsByVideoId.get(item.video_id);
+    const youtubeId = item.video_id;
     if (!youtubeId) continue;
     unique.set(normalized, {
       id: item.id,
@@ -98,7 +120,7 @@ export async function GET(_request: Request, { params }: Context) {
       startTime: Number(item.start_time),
       endTime: Number(item.end_time),
       songId: item.song_id ?? "",
-      hasHardcodedSubs: hardcodedSubsByVideoId.get(youtubeId) ?? song?.has_hardcoded_subs ?? false,
+      hasHardcodedSubs: item.has_hardcoded_subs,
       collectionId: item.collection_id,
       collectionOwner: false,
       authorId: null,

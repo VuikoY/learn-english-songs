@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isLanguage, isLearningLanguage } from "@/types/game";
 import { getCollectionsCompletedAt, getNextReviewAt, REVIEW_INTERVALS_DAYS } from "@/lib/courses/reviewSchedule";
 import { calculateCourseProgress, normalizeCoursePhrase } from "@/lib/courses/courseProgress";
+import { parseWordCollectionRefs } from "@/lib/wordCollectionRefs";
 
 function slugify(value: string): string {
   const slug = value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
@@ -56,24 +58,62 @@ export async function GET(request: Request) {
   }
   const collectionIds = [...new Set((lessons ?? []).map((lesson) => lesson.collection_id))];
   const { data: collections, error: collectionsError } = collectionIds.length
-    ? await db.from("word_collections").select("id,title").in("id", collectionIds)
+    ? await db.from("word_collections").select("id,title,source_language,items_jsonb").in("id", collectionIds)
     : { data: [], error: null };
   if (collectionsError) {
     console.error("[api/courses] Could not load course collection titles", { code: collectionsError.code });
     return NextResponse.json({ code: "COURSES_FAILED" }, { status: 500 });
   }
   const collectionTitles = new Map((collections ?? []).map((collection) => [collection.id, collection.title]));
-  const { data: collectionItems, error: itemError } = collectionIds.length
-    ? await db.from("collection_items").select("collection_id,line_text,video_id,song_id,created_at").in("collection_id", collectionIds).order("created_at", { ascending: true })
-    : { data: [], error: null };
-  if (itemError) {
-    console.error("[api/courses] Could not load course collection counts", { code: itemError.code });
+  const collectionRefs = (collections ?? []).flatMap((collection) =>
+    parseWordCollectionRefs(collection.items_jsonb).map((ref, index) => ({
+      ...ref,
+      collection_id: collection.id,
+      language: collection.source_language,
+      order: index,
+    })),
+  );
+  const videoIds = [...new Set(collectionRefs.map((ref) => ref.video_id))];
+  const transcriptAdmin = createSupabaseAdminClient();
+  if (videoIds.length > 0 && !transcriptAdmin) {
+    return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
+  }
+  const transcriptDb = transcriptAdmin ?? db;
+  const [transcriptResult, songResult] = await Promise.all([
+    videoIds.length
+      ? transcriptDb.from("transcripts").select("video_id,language,lines_json").in("video_id", videoIds)
+      : Promise.resolve({ data: [], error: null }),
+    videoIds.length
+      ? db.from("songs").select("id,youtube_id,thumbnail_url").in("youtube_id", videoIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (transcriptResult.error || songResult.error) {
+    console.error("[api/courses] Could not load transcript-backed course phrases", { transcripts: transcriptResult.error?.code, songs: songResult.error?.code });
     return NextResponse.json({ code: "COURSES_FAILED" }, { status: 500 });
   }
+  const songs = songResult.data ?? [];
+  const songsById = new Map(songs.map((song) => [song.id, song]));
+  const songsByVideoId = new Map(songs.map((song) => [song.youtube_id, song]));
+  const collectionItems = collectionRefs.flatMap((ref) => {
+    const transcript = (transcriptResult.data ?? []).find((row) => row.video_id === ref.video_id && row.language === ref.language);
+    const line = Array.isArray(transcript?.lines_json)
+      ? transcript.lines_json.find((candidate) =>
+        typeof candidate === "object" && candidate !== null && !Array.isArray(candidate) &&
+        "id" in candidate && candidate.id === ref.line_id,
+      )
+      : null;
+    if (typeof line !== "object" || line === null || Array.isArray(line) || !("text" in line) || typeof line.text !== "string") return [];
+    return [{
+      collection_id: ref.collection_id,
+      line_text: line.text,
+      video_id: ref.video_id,
+      song_id: songsByVideoId.get(ref.video_id)?.id ?? null,
+      order: ref.order,
+    }];
+  });
   const phraseCounts = new Map<string, number>();
   const wordCounts = new Map<string, number>();
   const thumbnailVideoIds = new Map<string, string>();
-  const songIds = new Set<string>();
   for (const item of collectionItems ?? []) {
     phraseCounts.set(item.collection_id, (phraseCounts.get(item.collection_id) ?? 0) + 1);
     wordCounts.set(
@@ -83,23 +123,8 @@ export async function GET(request: Request) {
     if (!thumbnailVideoIds.has(item.collection_id)) {
       if (typeof item.video_id === "string" && item.video_id) {
         thumbnailVideoIds.set(item.collection_id, item.video_id);
-      } else if (typeof item.song_id === "string" && item.song_id) {
-        songIds.add(item.song_id);
       }
     }
-  }
-  const { data: songs, error: songsError } = songIds.size
-    ? await db.from("songs").select("id,youtube_id,thumbnail_url").in("id", [...songIds])
-    : { data: [], error: null };
-  if (songsError) {
-    console.error("[api/courses] Could not load course collection thumbnails", { code: songsError.code });
-    return NextResponse.json({ code: "COURSES_FAILED" }, { status: 500 });
-  }
-  const songsById = new Map((songs ?? []).map((song) => [song.id, song]));
-  for (const item of collectionItems ?? []) {
-    if (thumbnailVideoIds.has(item.collection_id) || typeof item.song_id !== "string") continue;
-    const song = songsById.get(item.song_id);
-    if (song?.youtube_id) thumbnailVideoIds.set(item.collection_id, song.youtube_id);
   }
   const thumbnailUrls = new Map<string, string>();
   for (const item of collectionItems ?? []) {

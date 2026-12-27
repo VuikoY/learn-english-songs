@@ -15,7 +15,7 @@ import SongSearch from "@/components/SongSearch";
 import { notifyHardcodedSubsChanged } from "@/components/HardcodedSubsToggle";
 import { useVideoVisibility } from "@/context/VideoVisibilityContext";
 
-type SongTranscript = { lines_json: LyricLine[] };
+type SongTranscript = { lines_json: LyricLine[]; has_hardcoded_subs: boolean };
 type Song = { id: string; youtube_id: string; title: string; artist: string | null; is_public: boolean; has_hardcoded_subs: boolean; genre: SongGenre; difficulty: SongDifficulty; content_type: ContentType; transcripts?: SongTranscript | SongTranscript[] | null };
 const contentTypeLabel = (type: ContentType, t: ReturnType<typeof useLanguage>["t"]) => ({ music_video: t("favorites.music"), movie_clip: t("favorites.movieClips"), interview: t("favorites.interviews"), podcast: t("favorites.podcasts"), shorts: t("favorites.shorts"), other: t("favorites.other") })[type];
 const videoEditorText = {
@@ -68,12 +68,12 @@ export default function DashboardPage() {
   const refresh = useCallback(async () => {
     const db = getSupabaseBrowserClient();
     if (!db || !userId) return;
-    type DashboardSongRow = { id: string; youtube_id: string; title: string; artist: string | null; is_public: boolean; has_hardcoded_subs: boolean; genre: string; difficulty: string; content_type: ContentType; transcripts: SongTranscript | SongTranscript[] | null };
-    const query = await db.from("songs").select("id,youtube_id,title,artist,is_public,has_hardcoded_subs,genre,difficulty,content_type,transcripts(lines_json)").eq("created_by", userId).eq("language", sourceLanguage).order("created_at", { ascending: false });
+    type DashboardSongRow = { id: string; youtube_id: string; title: string; artist: string | null; is_public: boolean; genre: string; difficulty: string; content_type: ContentType; transcripts: SongTranscript | SongTranscript[] | null };
+    const query = await db.from("songs").select("id,youtube_id,title,artist,is_public,genre,difficulty,content_type,transcripts(lines_json,has_hardcoded_subs)").eq("created_by", userId).eq("language", sourceLanguage).order("created_at", { ascending: false });
     let rows: DashboardSongRow[];
     if (query.error) {
       console.error("[dashboard] Could not load song metadata columns; trying legacy schema.", query.error.code);
-      const legacy = await db.from("songs").select("id,youtube_id,title,is_public,has_hardcoded_subs,transcripts(lines_json)").eq("created_by", userId).eq("language", sourceLanguage).order("created_at", { ascending: false });
+      const legacy = await db.from("songs").select("id,youtube_id,title,is_public,transcripts(lines_json,has_hardcoded_subs)").eq("created_by", userId).eq("language", sourceLanguage).order("created_at", { ascending: false });
       if (legacy.error) console.error("[dashboard] Legacy song query failed.", legacy.error.code);
       rows = (legacy.data ?? []).map((song) => ({ ...song, artist: null, genre: "other", difficulty: "intermediate", content_type: "music_video" })) as unknown as DashboardSongRow[];
     } else {
@@ -83,9 +83,13 @@ export default function DashboardPage() {
       const transcript = Array.isArray(song.transcripts) ? song.transcripts[0] : song.transcripts;
       return {
         ...song,
+        has_hardcoded_subs: transcript?.has_hardcoded_subs ?? false,
         genre: song.genre as SongGenre,
         difficulty: song.difficulty as SongDifficulty,
-        transcripts: transcript ? { lines_json: transcript.lines_json as unknown as LyricLine[] } : null,
+        transcripts: transcript ? {
+          lines_json: transcript.lines_json as unknown as LyricLine[],
+          has_hardcoded_subs: transcript.has_hardcoded_subs,
+        } : null,
       };
     }));
   }, [userId, sourceLanguage]);

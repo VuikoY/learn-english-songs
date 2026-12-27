@@ -5,7 +5,6 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import CollectionLearningSession, { type CollectionLearningItem } from "@/components/CollectionLearningSession";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { LyricLine } from "@/lib/types";
 import LearningPageSidebar from "@/components/LearningPageSidebar";
 import DailyPlanLauncher from "@/components/DailyPlanLauncher";
@@ -46,74 +45,18 @@ function WordCollectionContent() {
     setLoading(true);
     setError(false);
     try {
-      const response = await fetch("/api/word-collections");
-      const payload: unknown = await response.json().catch(() => null);
-      if (!response.ok || !isCollectionList(payload)) throw new Error("COLLECTIONS_FAILED");
-      const selected = payload.collections.find((item) => item.id === collectionId);
+      const collectionsResponse = await fetch("/api/word-collections");
+      const collectionsPayload: unknown = await collectionsResponse.json().catch(() => null);
+      if (!collectionsResponse.ok || !isCollectionList(collectionsPayload)) throw new Error("COLLECTIONS_FAILED");
+      const selected = collectionsPayload.collections.find((item) => item.id === collectionId);
       if (!selected) throw new Error("COLLECTION_NOT_FOUND");
-      const db = getSupabaseBrowserClient();
-      if (!db) throw new Error("SERVICE_UNAVAILABLE");
-      const { data: itemRows, error: itemError } = await db
-        .from("collection_items")
-        .select("id,song_id,video_id,video_title,line_text,start_time,end_time")
-        .eq("collection_id", collectionId)
-
-        .order("created_at", { ascending: true });
-      if (itemError) throw itemError;
-
-      const songIds = [...new Set((itemRows ?? []).flatMap((item) => item.song_id ? [item.song_id] : []))];
-      const { data: songRows, error: songError } = songIds.length > 0
-        ? await db.from("songs").select("id,youtube_id,title,created_by,broken_at,has_hardcoded_subs,transcripts(lines_json)").in("id", songIds)
-        : { data: [], error: null };
-      if (songError) throw songError;
-      const songsById = new Map((songRows ?? []).map((song) => [song.id, song]));
-      const subtitleStateEntries = await Promise.all((itemRows ?? []).map(async (item) => {
-        const youtubeId = (item.song_id ? songsById.get(item.song_id)?.youtube_id : undefined) ?? item.video_id;
-        if (!youtubeId) return [item.id, undefined] as const;
-        const params = new URLSearchParams({ videoId: youtubeId, collectionId, itemId: item.id });
-        try {
-          const response = await fetch(`/api/video-subtitles?${params.toString()}`, { cache: "no-store" });
-          const payload: unknown = await response.json().catch(() => null);
-          const hasHardcodedSubs = typeof payload === "object" && payload !== null &&
-            "hasHardcodedSubs" in payload && typeof payload.hasHardcodedSubs === "boolean"
-            ? payload.hasHardcodedSubs
-            : false;
-          return [item.id, response.ok ? hasHardcodedSubs : undefined] as const;
-        } catch {
-          return [item.id, undefined] as const;
-        }
-      }));
-      const hardcodedSubsByItemId = new Map(subtitleStateEntries);
-      const loadedItems = (itemRows ?? []).flatMap((item): CollectionLearningItem[] => {
-        const song = item.song_id ? songsById.get(item.song_id) : undefined;
-
-        const youtubeId = song?.youtube_id ?? item.video_id;
-        const songTitle = song?.title ?? item.video_title;
-        if (!youtubeId || !songTitle) return [];
-        const transcript = song ? (Array.isArray(song.transcripts) ? song.transcripts[0] : song.transcripts) : null;
-        const sourceLines = Array.isArray(transcript?.lines_json)
-          ? transcript.lines_json as unknown as LyricLine[]
-          : [];
-        const startTime = Number(item.start_time);
-        const endTime = Number(item.end_time);
-        const sourceLineIndex = sourceLines.findIndex((line) =>
-          line.text.trim() === item.line_text.trim() && Math.abs(line.start - startTime) < 0.25,
-        );
-        return [{
-          id: item.id,
-          youtubeId,
-          songTitle,
-          lineText: item.line_text,
-          startTime,
-          endTime,
-          songId: song?.id ?? "",
-          hasHardcodedSubs: hardcodedSubsByItemId.get(item.id) ?? song?.has_hardcoded_subs ?? false,
-          authorId: song?.created_by ?? null,
-          sourceLineIndex: sourceLineIndex < 0 ? null : sourceLineIndex,
-          sourceLines,
-          collectionId,
-          collectionOwner: selected.isOwner,
-        }];
+      const itemsResponse = await fetch(`/api/word-collections/${encodeURIComponent(collectionId)}/items`, { cache: "no-store" });
+      const itemsPayload = await itemsResponse.json().catch(() => null) as { items?: Array<{ id: string; line_id: string; video_id: string; video_title: string; created_by: string | null; line_text: string; start_time: number; end_time: number; has_hardcoded_subs: boolean; lines_json: unknown }> } | null;
+      if (!itemsResponse.ok || !Array.isArray(itemsPayload?.items)) throw new Error("COLLECTIONS_FAILED");
+      const loadedItems = itemsPayload.items.map((item): CollectionLearningItem => {
+        const sourceLines = Array.isArray(item.lines_json) ? item.lines_json as unknown as LyricLine[] : [];
+        const sourceLineIndex = sourceLines.findIndex((line) => line.id === item.line_id);
+        return { id: item.id, youtubeId: item.video_id, songTitle: item.video_title, lineText: item.line_text, startTime: item.start_time, endTime: item.end_time, songId: "", hasHardcodedSubs: item.has_hardcoded_subs, authorId: item.created_by, sourceLineIndex: sourceLineIndex < 0 ? null : sourceLineIndex, sourceLines, collectionId, collectionOwner: selected.isOwner };
       });
       setCollection(selected);
       setItems(loadedItems);

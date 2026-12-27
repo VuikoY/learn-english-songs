@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isValidVideoId } from "@/lib/youtube";
 import type { Json } from "@/types/supabase";
+import { createTranscriptLineId, ensureTranscriptLineIds } from "@/lib/transcriptLines";
 import { isLanguage, isLearningLanguage, type Language, type LearningLanguage } from "@/types/game";
 
 const MAX_TEXT_LENGTH = 500;
@@ -176,12 +177,12 @@ export async function POST(request: Request) {
       if (error) {
         logDatabaseError("transcript_save_lookup", error);
       } else if (transcript && Array.isArray(transcript.lines_json)) {
-        const lines = [...transcript.lines_json];
+        const lines = ensureTranscriptLineIds(transcript.lines_json);
         const line = lineIndex === null ? undefined : lines[lineIndex];
         if (lineIndex === null) {
           // Collection snippets can combine several caption rows into one phrase.
           // Keep the phrase as its own cache entry in the existing transcript.
-          lines.push({ text, start: 0, duration: 0, translations: { [targetLang]: translation } });
+          lines.push({ id: createTranscriptLineId(), text, start: 0, duration: 0, translations: { [targetLang]: translation } });
           const { data: saved, error: saveError } = await admin.from("transcripts")
             .update({ lines_json: lines }).eq("id", transcript.id).select("id").maybeSingle();
           if (saveError || !saved) logDatabaseError("transcript_translation_append", saveError ?? {});
@@ -212,12 +213,12 @@ export async function POST(request: Request) {
   } else if (admin && videoId && !transcriptRowsFound) {
     const cacheLineIndex = requestedLineIndex ?? 0;
     if (cacheLineIndex <= 10_000) {
-      const sparseLines: Json[] = Array.from({ length: cacheLineIndex + 1 }, () => ({ text: "", start: 0, duration: 0 }));
+      const sparseLines: Json[] = Array.from({ length: cacheLineIndex + 1 }, () => ({ id: createTranscriptLineId(), text: "", start: 0, duration: 0 }));
       sparseLines[cacheLineIndex] = { text, start: 0, duration: 0, translations: { [targetLang]: translation } };
       const { error: insertError } = await admin.from("transcripts").insert({
         video_id: videoId,
         language: sourceLang,
-        lines_json: sparseLines,
+        lines_json: ensureTranscriptLineIds(sparseLines),
         verified: false,
         is_verified: false,
       });

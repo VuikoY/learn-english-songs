@@ -15,6 +15,7 @@ import { cleanTranscript } from "@/lib/utils/cleanTranscript";
 import { isValidVideoId } from "@/lib/youtube";
 import type { LyricLine } from "@/lib/types";
 import { isLearningLanguage } from "@/types/game";
+import { preserveTranscriptLineIds } from "@/lib/transcriptLines";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -192,11 +193,16 @@ export async function POST(request: Request) {
     }
     transcriptSize += line.text.length;
     if (transcriptSize > 1_000_000) return NextResponse.json({ error: "Transcript is too large." }, { status: 413 });
-    lines.push({ text: line.text.trim(), start: line.start, duration: line.duration });
+    lines.push({
+      ...(typeof line.id === "string" && line.id.trim() ? { id: line.id } : {}),
+      text: line.text.trim(),
+      start: line.start,
+      duration: line.duration,
+    });
   }
 
   const { data: existing, error: lookupError } = await admin.from("transcripts")
-    .select("submitted_by").eq("video_id", body.videoId).eq("language", body.language).maybeSingle();
+    .select("submitted_by,lines_json").eq("video_id", body.videoId).eq("language", body.language).maybeSingle();
   if (lookupError) {
     logTranscriptDatabaseError("confirmation_lookup", lookupError);
     const schemaUnavailable = lookupError.code === "PGRST205" || lookupError.code === "42P01" || lookupError.code === "PGRST204" || lookupError.code === "42703";
@@ -212,11 +218,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "This transcript was already confirmed by another user." }, { status: 409 });
   }
 
+  const stableLines = preserveTranscriptLineIds(lines, existing?.lines_json);
+
   const { error } = existing
-    ? await admin.from("transcripts").update({ lines_json: lines, verified: true, submitted_by: user.id })
+    ? await admin.from("transcripts").update({ lines_json: stableLines, verified: true, submitted_by: user.id })
       .eq("video_id", body.videoId).eq("language", body.language)
     : await admin.from("transcripts").insert({
-      video_id: body.videoId, language: body.language, lines_json: lines,
+      video_id: body.videoId, language: body.language, lines_json: stableLines,
     verified: true, submitted_by: user.id,
     });
   if (error) {
