@@ -7,6 +7,8 @@ import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { LyricLine } from "@/lib/types";
+import LearningPageSidebar from "@/components/LearningPageSidebar";
+import DailyPlanLauncher from "@/components/DailyPlanLauncher";
 
 type Collection = { id: string; title: string; isPublic: boolean; isOwner: boolean };
 
@@ -24,7 +26,7 @@ function isCollectionList(value: unknown): value is { collections: Collection[] 
 
 export default function WordCollectionPage() {
   return (
-    <Suspense fallback={<main className="mx-auto w-full max-w-6xl px-4 pb-8 pt-3 sm:pb-8 sm:pt-6" aria-busy="true" />}>
+    <Suspense fallback={<main className="home-course-layout mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 pb-8 pt-1 sm:px-4 sm:pt-6 xl:gap-4" aria-busy="true" />}>
       <WordCollectionContent />
     </Suspense>
   );
@@ -133,12 +135,15 @@ function WordCollectionContent() {
   }, [authLoading, loadCollection]);
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-6 px-4 pb-3 pt-3 sm:pb-5 sm:pt-6">
+    <main className="home-course-layout mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 pb-3 pt-1 sm:px-4 sm:pb-5 sm:pt-6 xl:gap-4">
+      <LearningPageSidebar side="left" />
+      <section className="min-w-0 space-y-6 px-3 xl:col-start-2 xl:row-start-1 sm:px-0">
+      <DailyPlanLauncher />
       {authLoading || loading ? null : error ? (
         <p role="alert" className="text-destructive">{t("collections.loadError")}</p>
       ) : collection ? (
         <>
-          <div className="mx-auto w-full lg:w-[65%]">
+          <div className="w-full">
             <h1 title={collection.title} className="truncate text-xl font-bold tracking-tight sm:text-2xl">{collection.title}</h1>
             <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("collections.instruction")}</p>
           </div>
@@ -153,6 +158,8 @@ function WordCollectionContent() {
           )}
         </>
       ) : null}
+      </section>
+      <LearningPageSidebar side="right" />
     </main>
   );
 }

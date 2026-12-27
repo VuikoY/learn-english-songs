@@ -9,6 +9,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import TranscriptTimingModal, { type TranscriptEditContext, type TranscriptEditSave } from "@/components/TranscriptTimingEditor";
 import PhraseMixFavoriteButton from "@/components/game/PhraseMixFavoriteButton";
 import TrainingStatsBar from "@/components/game/TrainingStatsBar";
+import DailyPlanLauncher from "@/components/DailyPlanLauncher";
 import TranslatableWord from "@/components/game/TranslatableWord";
 import WordBank from "@/components/game/WordBank";
 import LearningModeControls from "@/components/LearningModeControls";
@@ -1564,13 +1565,13 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
   return (
     <section
       ref={gameSectionRef}
-      className={`flex flex-col ${focusMode ? "gap-1" : "gap-3"} ${compactMobileLayout ? "max-md:gap-0.5" : ""} ${courseMix ? "mx-auto w-full lg:w-[65%]" : ""}`}
+      className={`flex flex-col ${focusMode ? "gap-1" : "gap-3"} ${compactMobileLayout ? "max-md:gap-0.5" : ""} ${courseMix ? "w-full" : ""}`}
       style={keyboardViewportHeight === null
         ? undefined
         : { height: `${keyboardViewportHeight}px`, overflowY: "auto" }}
       aria-busy={loadingPhrase}
     >
-      <header className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 ${focusMode ? "mt-[350px]" : ""} ${compactMobileLayout && !focusMode ? "order-[50] md:order-none" : ""} ${focusOrder(focusMode ? 80 : 60)}`}>
+      <header className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 ${focusMode ? "mt-[350px]" : ""} ${compactMobileLayout && !focusMode ? "order-[51] md:order-none" : ""} ${focusOrder(focusMode ? 80 : 60)}`}>
         <h1 className="col-start-1 row-start-1 text-left text-xl font-bold tracking-tight max-md:text-center sm:text-2xl">{courseMix?.title ?? t("game.phraseMix.title")}</h1>
         <p className="col-start-1 row-start-2 hidden text-left text-sm leading-relaxed text-muted-foreground sm:block max-md:block max-md:text-center">{courseMix ? t("courses.mixDescription") : t("game.phraseMix.description")}</p>
         <>
@@ -1587,6 +1588,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
           </Button>
         </>
       </header>
+      {!courseMix && <DailyPlanLauncher className={compactMobileLayout && !focusMode ? "max-md:order-[50]" : ""} />}
       {filtersOpen && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setFiltersOpen(false); }}>
           <div role="dialog" aria-modal="true" aria-label={t("game.phraseMix.settings")} className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl border bg-card p-3 pt-11 text-sm shadow-xl sm:p-4 sm:pt-11">
             <Button type="button" size="sm" variant="ghost" className="absolute right-2 top-2 size-8 min-h-8 p-0" aria-label={t("game.phraseMix.closeSettings")} title={t("game.phraseMix.closeSettings")} onClick={() => setFiltersOpen(false)}>

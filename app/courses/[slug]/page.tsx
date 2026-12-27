@@ -8,6 +8,8 @@ import { ArrowRight, ChevronDown, Loader2, Lock } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { Button } from "@/components/ui/button";
 import { calculateCourseProgress } from "@/lib/courses/courseProgress";
+import LearningPageSidebar from "@/components/LearningPageSidebar";
+import DailyPlanLauncher from "@/components/DailyPlanLauncher";
 
 type Lesson = {
   id: string;
@@ -205,7 +207,10 @@ export default function CoursePage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl overflow-x-hidden px-3 pb-8 pt-4 sm:px-4 sm:pt-6">
+    <main className="home-course-layout mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 pb-8 pt-1 sm:px-4 sm:pt-6 xl:gap-4">
+      <LearningPageSidebar side="left" />
+      <section className="min-w-0 overflow-x-hidden px-3 pb-2 sm:px-0 sm:pb-4 xl:col-start-2 xl:row-start-1">
+      <DailyPlanLauncher />
       <header className="space-y-2">
         <h1 title={course.title} className="truncate text-xl font-bold sm:text-2xl">{course.title}</h1>
         <p className="hidden break-words text-sm text-muted-foreground sm:block">{course.description || t("courses.subtitle")}</p>
@@ -297,6 +302,8 @@ export default function CoursePage() {
           })
         )}
       </section>
+      </section>
+      <LearningPageSidebar side="right" />
     </main>
   );
 }

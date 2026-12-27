@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { calculateGameAccuracy } from "@/lib/game/accuracy";
+import LearningPageSidebar from "@/components/LearningPageSidebar";
+import DailyPlanLauncher from "@/components/DailyPlanLauncher";
 
 type CourseReview = {
   id: string;
@@ -417,7 +419,10 @@ export default function CourseReviewPage() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-3 px-1 pb-5 pt-3 sm:px-4 sm:pt-5">
+    <main className="home-course-layout mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 pb-5 pt-1 sm:px-4 sm:pt-5 xl:gap-4">
+      <LearningPageSidebar side="left" />
+      <section className="min-w-0 space-y-3 xl:col-start-2 xl:row-start-1">
+      <DailyPlanLauncher />
       {items.length === 0 ? (
         <section>
           <h1 className="text-xl font-bold sm:text-2xl">{course.title}</h1>
@@ -477,6 +482,8 @@ export default function CourseReviewPage() {
       ) : (
         <PhraseMixGame key={`${course.slug}:${roundIndex}`} courseMix={mixConfig} />
       )}
+      </section>
+      <LearningPageSidebar side="right" />
     </main>
   );
 }

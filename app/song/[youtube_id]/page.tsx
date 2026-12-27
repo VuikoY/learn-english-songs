@@ -16,12 +16,14 @@ import { useAuthState } from "@/context/AuthContext";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { AUDIO_START_BUFFER_SECONDS } from "@/lib/lyricTiming";
 import type { TranscriptEditSave } from "@/components/TranscriptTimingEditor";
+import LearningPageSidebar from "@/components/LearningPageSidebar";
+import DailyPlanLauncher from "@/components/DailyPlanLauncher";
 
 type View = "read" | "play";
 
 export default function HomePage() {
   return (
-    <Suspense fallback={<main className="mx-auto w-full max-w-6xl pb-8 pt-3 sm:pb-8 sm:pt-6" aria-busy="true" />}>
+    <Suspense fallback={<main className="home-course-layout mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 pb-8 pt-1 sm:px-4 sm:pt-6 xl:gap-4" aria-busy="true" />}>
       <SongPageContent />
     </Suspense>
   );
@@ -192,15 +194,18 @@ function SongPageContent() {
   const canEditSong = Boolean(songDbId && userId && songOwnerId === userId);
 
   return (
-    <main className="mx-auto w-full max-w-6xl pb-3 pt-3 sm:pb-5 sm:pt-6">
-      <header className="mx-auto mb-3 w-full lg:w-[65%]">
+    <main className="home-course-layout mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 pb-3 pt-1 sm:px-4 sm:pb-5 sm:pt-6 xl:gap-4">
+      <LearningPageSidebar side="left" />
+      <section className="min-w-0 pb-2 xl:col-start-2 xl:row-start-1">
+      <DailyPlanLauncher />
+      <header className="mb-3 w-full">
         <h1 title={mediaTitle || t("media.trainingTitle")} className="truncate text-xl font-bold tracking-tight sm:text-2xl">{mediaTitle || t("media.trainingTitle")}</h1>
         <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("media.trainingSubtitle")}</p>
       </header>
-      {error && <p role="alert" className="mx-auto mb-3 w-full text-sm text-destructive lg:w-[65%]">{error}</p>}
-      {videoUnavailable && <p role="status" className="mx-auto mb-3 w-full text-sm text-muted-foreground lg:w-[65%]">{t("media.videoUnavailable")}</p>}
+      {error && <p role="alert" className="mb-3 w-full text-sm text-destructive">{error}</p>}
+      {videoUnavailable && <p role="status" className="mb-3 w-full text-sm text-muted-foreground">{t("media.videoUnavailable")}</p>}
 
-      <div className="mx-auto mt-1 flex w-full flex-col gap-3 lg:w-[65%]">
+      <div className="mt-1 flex w-full flex-col gap-3">
         <LearningModeControls
           view={view}
           gameMode={gameSettings.mode}
@@ -219,7 +224,7 @@ function SongPageContent() {
         </div>
         <TrainingStatsBar />
 
-        <div className={view === "read" ? "mx-auto w-full lg:w-[85%]" : "hidden"}>
+        <div className={view === "read" ? "w-full" : "hidden"}>
           <InteractiveLyrics
             lines={lines}
             currentTime={currentTime}
@@ -250,6 +255,8 @@ function SongPageContent() {
           }} settings={gameSettings} onDifficultyChange={(difficulty) => setGameSettings((previous) => ({ ...previous, difficulty }))} onProgressChange={updateGameProgress} onPlayLine={playGameLine} onEditPlayLine={playEditedLine} onPauseAtBoundary={pausePlayer} onPause={pausePlayer} />
         </div>
       </div>
+      </section>
+      <LearningPageSidebar side="right" />
     </main>
   );
 }

@@ -7,9 +7,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { DICTIONARY } from "@/lib/i18n/dictionary";
 import { getInitialLanguages } from "@/lib/i18n/initial-languages";
 import { LANGUAGE_SETTINGS_COOKIE, UI_LANGUAGE_COOKIE } from "@/lib/i18n/settings";
-import RecommendedCourseCard from "@/components/courses/RecommendedCourseCard";
-import DailyPlanCard from "@/components/DailyPlanCard";
-import DailyPlanLauncher from "@/components/DailyPlanLauncher";
+import LearningPageSidebar from "@/components/LearningPageSidebar";
 
 type SeoMedia = { youtubeId: string; title: string; contentType: string };
 
@@ -66,9 +64,9 @@ export default async function HomePage() {
 
   return (
     <main className="home-course-layout mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 pb-8 pt-1 sm:px-4 sm:pt-6 xl:gap-4">
-      <aside className="hidden xl:grid xl:col-start-1 xl:row-start-1 content-start gap-3"><DailyPlanCard /></aside>
-      <div className="w-full min-w-0 max-w-3xl xl:col-start-2 xl:row-start-1 xl:justify-self-center"><DailyPlanLauncher /><PhraseMixGame fallbackPreviewMedia={roundFallbackMedia} /></div>
-      <aside className="grid w-full min-w-0 content-start gap-3 xl:col-start-3 xl:row-start-1"><RecommendedCourseCard /></aside>
+      <LearningPageSidebar side="left" />
+      <div className="w-full min-w-0 max-w-3xl xl:col-start-2 xl:row-start-1 xl:justify-self-center"><PhraseMixGame fallbackPreviewMedia={roundFallbackMedia} /></div>
+      <LearningPageSidebar side="right" />
       <div className="xl:col-start-2 xl:col-span-1"><PhraseMixSeoSection heroMedia={heroMedia} popularMedia={popularMedia} randomPreviewMedia={randomPreviewMedia} /></div>
     </main>
   );

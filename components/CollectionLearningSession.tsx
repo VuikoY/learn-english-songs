@@ -346,7 +346,7 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
   if (!currentEntry) return null;
 
   return (
-    <div className="mx-auto mt-3 flex w-full flex-col gap-3 lg:w-[65%]">
+    <div className="mx-auto mt-3 flex w-full flex-col gap-3">
       <div className="flex w-full max-w-full flex-col gap-2 overflow-x-hidden sm:flex-row sm:items-center sm:justify-between">
         <div className="grid w-full grid-cols-2 gap-1.5 rounded-lg border bg-muted/40 p-1 sm:w-auto" role="radiogroup" aria-label={t("collections.trainingMode")}>
           <Button type="button" size="sm" className="flex h-auto min-h-[36px] min-w-0 items-center justify-center gap-1 whitespace-normal px-2 py-1.5 text-center text-xs leading-tight sm:gap-2 sm:text-sm" variant={trainingMode === "listening" ? "default" : "outline"} role="radio" aria-checked={trainingMode === "listening"} onClick={() => handleTrainingMode("listening")}>
@@ -416,7 +416,7 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
         </p>
       )}
 
-      <div className={view === "read" ? "mx-auto w-full lg:w-[85%]" : "hidden"}>
+      <div className={view === "read" ? "w-full" : "hidden"}>
         <InteractiveLyrics
           lines={lines}
           currentTime={currentTime}
