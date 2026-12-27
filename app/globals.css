@@ -146,3 +146,8 @@ body {
   }
 }
 
+@media (min-width: 1280px) {
+  main.home-course-layout {
+    grid-template-columns: 300px minmax(0, calc(100% - 632px)) 300px;
+  }
+}

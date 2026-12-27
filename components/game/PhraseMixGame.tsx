@@ -1667,7 +1667,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
               : "game.skipLimit")}
         </p>
       )}
-      {!courseMix && <div className={`flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100 ${focusMode ? "mt-1" : ""} ${compactMobileLayout && !focusMode ? "order-[52] md:order-none" : ""} ${focusOrder(focusMode ? 15 : 70)}`} aria-live="polite">
+      {!courseMix && <div className={`flex h-10 min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100 ${focusMode ? "mt-1" : ""} ${focusMode ? "max-md:order-[48] md:order-[15]" : compactMobileLayout ? "order-[48] md:order-none" : ""}`} aria-live="polite">
         {phrase ? <>
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-xs font-medium text-zinc-200">{t(phrase.sourceType === "collection" ? "favorites.collectionBadge" : "favorites.mediaBadge")}</span>
@@ -2085,7 +2085,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
         </div>
       )}
 
-      {!courseMix && <div className={`hidden max-md:block ${focusOrder(50)}`}><TrainingStatsBar hideToday /></div>}
+      {!courseMix && <div className="order-[49] hidden max-md:block"><TrainingStatsBar hideToday /></div>}
 
       {!phrase && loadingPhrase && <p className={`flex items-center justify-center gap-2 rounded-xl border bg-card p-5 text-sm text-muted-foreground ${focusOrder(30)}`} role="status"><Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("game.phraseMix.next")}</p>}
       {phrase && loadingPhrase && <span className="sr-only" role="status">{t("game.phraseMix.next")}</span>}

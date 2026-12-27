@@ -40,7 +40,7 @@ export default function Header() {
 
   return (
     <header className="relative z-50 w-full overflow-x-clip border-b border-border bg-card/85 shadow-sm backdrop-blur-sm">
-      <div className="mx-auto flex w-full max-w-7xl flex-nowrap items-center justify-between gap-x-1 px-2 py-2 sm:h-14 sm:gap-x-2 sm:px-4 sm:py-0">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-nowrap items-center justify-between gap-x-1 px-2 py-2 sm:h-14 sm:gap-x-2 sm:px-4 sm:py-0">
         <Link href="/" className="inline-flex shrink-0 items-center gap-1 font-semibold tracking-tight text-sm sm:gap-1.5 sm:text-base">
           <Shuffle className="size-4" aria-hidden="true" />
           LingoMix
