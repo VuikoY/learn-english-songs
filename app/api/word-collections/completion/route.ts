@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { syncCompletedUserCourses } from "@/lib/courses/syncCompletedUserCourses";
+import type { Json } from "@/types/supabase";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -127,5 +128,11 @@ export async function POST(request: Request) {
     console.error("[api/word-collections/completion] Could not sync completed courses", syncError);
     return NextResponse.json({ error: "COMPLETION_SAVE_FAILED" }, { status: 500 });
   }
+  const { data: settings } = await auth.db.from("user_settings").select("learning_plan").eq("user_id", auth.user.id).maybeSingle();
+  const current = settings?.learning_plan && typeof settings.learning_plan === "object" ? settings.learning_plan as Record<string, unknown> : {};
+  const oldToday = current.today && typeof current.today === "object" ? current.today as Record<string, unknown> : {};
+  const date = new Date().toISOString().slice(0, 10);
+  const learningPlan = { config: current.config ?? { daily_words_goal: 300, mistakes_enabled: true, media_enabled: true, collection_enabled: true, sprint_enabled: true }, today: { date, media_done: date === oldToday.date && oldToday.media_done === true, collection_done: true, sprint_done: date === oldToday.date && oldToday.sprint_done === true } } as NonNullable<Json>;
+  await auth.db.from("user_settings").upsert({ user_id: auth.user.id, learning_plan: learningPlan }, { onConflict: "user_id" });
   return NextResponse.json({ completed: true, collectionId });
 }

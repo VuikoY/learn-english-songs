@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { syncCompletedUserCourses } from "@/lib/courses/syncCompletedUserCourses";
+import type { Json } from "@/types/supabase";
 
 const DIFFICULTIES = ["Easy", "Medium", "Hard"] as const;
 
@@ -80,6 +81,16 @@ export async function POST(request: Request) {
   if (saveError) {
     console.error("[api/media-progress] Progress save failed", saveError);
     return NextResponse.json({ error: "PROGRESS_SAVE_FAILED" }, { status: 500 });
+  }
+
+  if (completed) {
+    const { data: settings } = await db.from("user_settings").select("learning_plan").eq("user_id", user.id).maybeSingle();
+    const current = settings?.learning_plan && typeof settings.learning_plan === "object" ? settings.learning_plan as Record<string, unknown> : {};
+    const today = current.today && typeof current.today === "object" ? current.today as Record<string, unknown> : {};
+    const date = new Date().toISOString().slice(0, 10);
+    const sameDay = date === today.date;
+    const next = { config: current.config ?? { daily_words_goal: 300, mistakes_enabled: true, media_enabled: true, collection_enabled: true, sprint_enabled: true }, today: { date, media_done: collectionId ? sameDay && today.media_done === true : true, collection_done: collectionId ? true : sameDay && today.collection_done === true, sprint_done: sameDay && today.sprint_done === true } } as NonNullable<Json>;
+    await db.from("user_settings").upsert({ user_id: user.id, learning_plan: next }, { onConflict: "user_id" });
   }
 
   if (collectionId && completed) {

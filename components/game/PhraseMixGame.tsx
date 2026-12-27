@@ -870,6 +870,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
   const completeSprintSession = useCallback(() => {
     if (sprintTarget === 0 || sprintCompletedRef.current) return;
     sprintCompletedRef.current = true;
+    void fetch("/api/learning-plan", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done: "sprint" }) }).catch(() => {});
     playerRef.current?.pause();
 
     const words = sprintWordsRef.current;
@@ -967,6 +968,15 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
 
     if (target > 0) trackAnalyticsEvent("sprint_started", { target_words: target });
   }, []);
+
+  useEffect(() => {
+    if (courseMix || new URLSearchParams(window.location.search).get("sprint") !== "1") return;
+    const timeoutId = window.setTimeout(() => {
+      startSprintSession(100);
+      window.history.replaceState(null, "", window.location.pathname);
+    }, 0);
+    return () => window.clearTimeout(timeoutId);
+  }, [courseMix, startSprintSession]);
 
   const ensureSprintStarted = useCallback(() => {
     if (sprintTarget === 0 || sprintCompletedRef.current || sprintRunning) return;

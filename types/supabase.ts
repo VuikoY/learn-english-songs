@@ -194,14 +194,14 @@ isOneToOne: false
                   Relationships: []
                 },"user_settings": {
                   Row: {
-                    "settings_json": NonNullable<Json>,"source_language": string,"target_language": string,"ui_language": string,"updated_at": string,"user_id": string
+                    "settings_json": NonNullable<Json>,"learning_plan": NonNullable<Json>,"source_language": string,"target_language": string,"ui_language": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "settings_json"?: NonNullable<Json>,"source_language"?: string,"target_language"?: string,"ui_language"?: string,"updated_at"?: string,"user_id": string
+                    "settings_json"?: NonNullable<Json>,"learning_plan"?: NonNullable<Json>,"source_language"?: string,"target_language"?: string,"ui_language"?: string,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "settings_json"?: NonNullable<Json>,"source_language"?: string,"target_language"?: string,"ui_language"?: string,"updated_at"?: string,"user_id"?: string
+                    "settings_json"?: NonNullable<Json>,"learning_plan"?: NonNullable<Json>,"source_language"?: string,"target_language"?: string,"ui_language"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     

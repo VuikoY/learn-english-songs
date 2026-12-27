@@ -1,0 +1,92 @@
+﻿"use client";
+
+import Link from "next/link";
+import { Settings2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useAuthState } from "@/context/AuthContext";
+import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
+import { useLanguage } from "@/context/LanguageContext";
+
+type Plan = {
+  config: { daily_words_goal: number; mistakes_enabled: boolean; media_enabled: boolean; collection_enabled: boolean; sprint_enabled: boolean };
+  today: { date: string; media_done: boolean; collection_done: boolean; sprint_done: boolean };
+};
+const fallback: Plan = { config: { daily_words_goal: 300, mistakes_enabled: true, media_enabled: true, collection_enabled: true, sprint_enabled: true }, today: { date: "", media_done: false, collection_done: false, sprint_done: false } };
+
+export default function DailyPlanCard({ compact = false, onClose }: { compact?: boolean; onClose?: () => void }) {
+  const { t } = useLanguage();
+  const { userId } = useAuthState();
+  const { wordsToday } = useDailyWordCounter();
+  const [plan, setPlan] = useState(fallback);
+  const [settings, setSettings] = useState(false);
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void fetch("/api/learning-plan", { cache: "no-store" }).then((response) => response.json()).then((value: { plan?: Plan }) => {
+      if (active && value.plan) setPlan(value.plan);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [userId]);
+
+  async function save(next: Plan) {
+    setPlan(next);
+    await fetch("/api/learning-plan", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: next.config }) });
+  }
+
+  const goal = plan.config.daily_words_goal;
+  const estimatedMinutes = goal === 100 ? 5 : goal === 700 ? 40 : 15;
+  const wordsGoalDone = wordsToday !== null && wordsToday >= goal;
+  const options = ["mistakes", "media", "collection", "sprint"] as const;
+  const optionKeys = { mistakes: "dailyPlan.mistakes", media: "dailyPlan.media", collection: "dailyPlan.collection", sprint: "dailyPlan.sprint" } as const;
+
+  return <div className={`grid w-full gap-3 ${compact ? "max-w-md" : "xl:max-w-none"}`}>
+    <section className="w-full rounded-xl border border-border bg-card p-4 shadow-sm">
+      <h2 className="text-base font-semibold">🎯 {t("dailyPlan.title")}</h2>
+      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{t("dailyPlan.description")}</p>
+      {userId ? <>
+        <button type="button" onClick={() => setSettings((open) => !open)} className="mt-3 flex min-h-9 w-full items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Settings2 className="size-4" aria-hidden="true" />{t("dailyPlan.configure")}
+        </button>
+        {settings && <div className="mt-3 space-y-2 rounded-lg border border-border bg-muted/30 p-3">
+          <label className="flex items-center justify-between gap-3 text-sm">{t("dailyPlan.goal")}<select className="rounded border border-border bg-background px-2 py-1" value={goal} onChange={(event) => void save({ ...plan, config: { ...plan.config, daily_words_goal: Number(event.target.value) } })}>{([100, 300, 700] as const).map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+          {options.map((key) => {
+            const property = `${key}_enabled` as keyof Plan["config"];
+            return <div key={key}>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(plan.config[property])} onChange={(event) => void save({ ...plan, config: { ...plan.config, [property]: event.target.checked } })} />{t(optionKeys[key])}</label>
+              {key === "media" && <p className="ml-6 mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("dailyPlan.mediaNote")}</p>}
+              {key === "collection" && <p className="ml-6 mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("dailyPlan.collectionNote")}</p>}
+            </div>;
+          })}
+        </div>}
+      </> : null}
+    </section>
+
+    <section aria-label={t("dailyPlan.title")} className="w-full rounded-xl border border-border bg-card p-3 shadow-sm">
+      <h3 className="mb-2 text-xs text-muted-foreground">{t("dailyPlan.todayGoal")}</h3>
+      {userId ? <ul className="space-y-2">
+        <li className="flex items-center gap-2 text-sm"><StatusMark done={wordsGoalDone} /><span>{t("dailyPlan.words")}</span><span className="ml-auto text-right text-xs leading-4 text-muted-foreground">{goal} {t("dailyPlan.wordsUnit")} · {t("dailyPlan.estimatedTime", { minutes: estimatedMinutes })}</span></li>
+        {plan.config.media_enabled && <li><Link onClick={onClose} href="/media" className="flex items-center gap-2 text-sm hover:text-primary"><StatusMark done={plan.today.media_done} />{t("dailyPlan.media")}</Link></li>}
+        {plan.config.collection_enabled && <li><Link onClick={onClose} href="/collections" className="flex items-center gap-2 text-sm hover:text-primary"><StatusMark done={plan.today.collection_done} />{t("dailyPlan.collection")}</Link></li>}
+        {plan.config.sprint_enabled && <li><Link onClick={onClose} href="/?sprint=1" className="flex items-center gap-2 text-sm hover:text-primary"><StatusMark done={plan.today.sprint_done} />{t("dailyPlan.sprint")}</Link></li>}
+        {plan.config.mistakes_enabled && <li className="flex items-center gap-2 text-sm"><StatusMark done={false} /><span>{t("dailyPlan.mistakes")}</span><span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{t("dailyPlan.soon")}</span></li>}
+      </ul> : <div className="relative min-h-28 overflow-hidden rounded-md">
+        <ul aria-hidden="true" className="space-y-2 p-1 opacity-40 blur-[2px]">
+          {["dailyPlan.words", "dailyPlan.media", "dailyPlan.collection", "dailyPlan.sprint"].map((key) => <li key={key} className="flex items-center gap-2 text-sm"><StatusMark done={false} />{t(key as "dailyPlan.words" | "dailyPlan.media" | "dailyPlan.collection" | "dailyPlan.sprint")}</li>)}
+        </ul>
+        <div className="absolute inset-0 flex flex-col items-center justify-center rounded-md bg-card/75 px-3 text-center backdrop-blur-[1px]">
+          <span aria-hidden="true" className="text-lg">🔒</span>
+          <p className="mt-1 text-xs font-medium">{t("dailyPlan.unlock")}</p>
+          <Link href="/auth" className="mt-2 inline-flex min-h-8 items-center justify-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:opacity-90">{t("dailyPlan.login")}</Link>
+        </div>
+      </div>}
+    </section>
+  </div>;
+}
+
+function StatusMark({ done }: { done: boolean }) {
+  return done
+    ? <span aria-hidden="true" className="text-emerald-600 dark:text-emerald-400">✓</span>
+    : <span aria-hidden="true" className="ml-0.5 size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />;
+}
+
