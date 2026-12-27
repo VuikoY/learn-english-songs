@@ -20,6 +20,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
   const { userId } = useAuthState();
   const { wordsToday } = useDailyWordCounter();
   const [plan, setPlan] = useState(fallback);
+  const [loadedPlanUserId, setLoadedPlanUserId] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
   const [sprintTarget, setSprintTarget] = useState(0);
 
@@ -53,9 +54,13 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
   useEffect(() => {
     if (!userId) return;
     let active = true;
-    void fetch("/api/learning-plan", { cache: "no-store" }).then((response) => response.json()).then((value: { plan?: Plan }) => {
-      if (active && value.plan) setPlan(value.plan);
-    }).catch(() => {});
+    void fetch("/api/learning-plan", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((value: { plan?: Plan }) => {
+        if (active && value.plan) setPlan(value.plan);
+      })
+      .catch(() => {})
+      .finally(() => { if (active) setLoadedPlanUserId(userId); });
     return () => { active = false; };
   }, [userId]);
 
@@ -69,6 +74,13 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
   const wordsGoalDone = wordsToday !== null && wordsToday >= goal;
   const options = ["mistakes", "media", "collection", "sprint"] as const;
   const optionKeys = { mistakes: "dailyPlan.mistakes", media: "dailyPlan.media", collection: "dailyPlan.collection", sprint: "dailyPlan.sprint" } as const;
+
+  if (userId && loadedPlanUserId !== userId) {
+    return <div aria-hidden="true" className={`grid w-full gap-3 ${compact ? "max-w-md" : "xl:max-w-none"}`}>
+      <div className="h-28 animate-pulse rounded-xl border border-border bg-card" />
+      <div className="h-32 animate-pulse rounded-xl border border-border bg-card" />
+    </div>;
+  }
 
   return <div className={`grid w-full gap-3 ${compact ? "max-w-md" : "xl:max-w-none"}`}>
     <section className="w-full rounded-xl border border-border bg-card p-4 shadow-sm">
