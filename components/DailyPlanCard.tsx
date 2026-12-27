@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuthState } from "@/context/AuthContext";
@@ -15,10 +16,39 @@ const fallback: Plan = { config: { daily_words_goal: 300, mistakes_enabled: true
 
 export default function DailyPlanCard({ compact = false, onClose }: { compact?: boolean; onClose?: () => void }) {
   const { t } = useLanguage();
+  const router = useRouter();
   const { userId } = useAuthState();
   const { wordsToday } = useDailyWordCounter();
   const [plan, setPlan] = useState(fallback);
   const [settings, setSettings] = useState(false);
+  const [sprintTarget, setSprintTarget] = useState(0);
+
+  useEffect(() => {
+    const syncSprintTarget = (event?: Event) => {
+      const eventTarget = (event as CustomEvent<number> | undefined)?.detail;
+      if (typeof eventTarget === "number") {
+        setSprintTarget(eventTarget);
+        return;
+      }
+      try { setSprintTarget(Number(localStorage.getItem("lingo-clips:phrase-mix-sprint-target:v2")) || 0); } catch {}
+    };
+    syncSprintTarget();
+    window.addEventListener("phrase-mix-sprint-target", syncSprintTarget);
+    window.addEventListener("storage", syncSprintTarget);
+    return () => {
+      window.removeEventListener("phrase-mix-sprint-target", syncSprintTarget);
+      window.removeEventListener("storage", syncSprintTarget);
+    };
+  }, []);
+
+  useEffect(() => {
+    const markSprintDone = () => setPlan((current) => ({
+      ...current,
+      today: { ...current.today, sprint_done: true },
+    }));
+    window.addEventListener("learning-sprint-completed", markSprintDone);
+    return () => window.removeEventListener("learning-sprint-completed", markSprintDone);
+  }, []);
 
   useEffect(() => {
     if (!userId) return;
@@ -53,7 +83,18 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
           {options.map((key) => {
             const property = `${key}_enabled` as keyof Plan["config"];
             return <div key={key}>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(plan.config[property])} onChange={(event) => void save({ ...plan, config: { ...plan.config, [property]: event.target.checked } })} />{t(optionKeys[key])}</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(plan.config[property])} onChange={(event) => {
+                const enabled = event.target.checked;
+                void save({ ...plan, config: { ...plan.config, [property]: enabled } });
+                if (key === "sprint" && enabled && sprintTarget === 0) {
+                  const target = 100;
+                  setSprintTarget(target);
+                  try { localStorage.setItem("lingo-clips:phrase-mix-sprint-target:v2", String(target)); } catch {}
+                  window.dispatchEvent(new CustomEvent("phrase-mix-sprint-target", { detail: target }));
+                  onClose?.();
+                  router.push(`/?sprint=${target}`);
+                }
+              }} />{t(optionKeys[key])}</label>
               {key === "media" && <p className="ml-6 mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("dailyPlan.mediaNote")}</p>}
               {key === "collection" && <p className="ml-6 mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("dailyPlan.collectionNote")}</p>}
             </div>;
@@ -68,7 +109,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
         <li className="flex items-center gap-2 text-sm"><StatusMark done={wordsGoalDone} /><span>{t("dailyPlan.words")}</span><span className="ml-auto text-right text-xs leading-4 text-muted-foreground">{goal} {t("dailyPlan.wordsUnit")} · {t("dailyPlan.estimatedTime", { minutes: estimatedMinutes })}</span></li>
         {plan.config.media_enabled && <li><Link onClick={onClose} href="/media" className="flex items-center gap-2 text-sm hover:text-primary"><StatusMark done={plan.today.media_done} />{t("dailyPlan.media")}</Link></li>}
         {plan.config.collection_enabled && <li><Link onClick={onClose} href="/collections" className="flex items-center gap-2 text-sm hover:text-primary"><StatusMark done={plan.today.collection_done} />{t("dailyPlan.collection")}</Link></li>}
-        {plan.config.sprint_enabled && <li><Link onClick={onClose} href="/?sprint=1" className="flex items-center gap-2 text-sm hover:text-primary"><StatusMark done={plan.today.sprint_done} />{t("dailyPlan.sprint")}</Link></li>}
+        {plan.config.sprint_enabled && <li className="flex items-center gap-2 text-sm"><StatusMark done={plan.today.sprint_done} /><label htmlFor="daily-plan-sprint" className="shrink-0">{t("dailyPlan.sprint")}</label><select id="daily-plan-sprint" aria-label={t("game.phraseMix.sprint.label")} value={sprintTarget} onChange={(event) => { const target = Number(event.target.value); setSprintTarget(target); try { if (target === 0) localStorage.removeItem("lingo-clips:phrase-mix-sprint-target:v2"); else localStorage.setItem("lingo-clips:phrase-mix-sprint-target:v2", String(target)); } catch {} window.dispatchEvent(new CustomEvent("phrase-mix-sprint-target", { detail: target })); onClose?.(); router.push(`/?sprint=${target}`); }} className="ml-auto h-8 rounded-md border border-input bg-background px-2 text-xs"><option value={0}>{t("game.phraseMix.sprint.none")}</option><option value={100}>{t("game.phraseMix.sprint.words100")}</option><option value={200}>{t("game.phraseMix.sprint.words200")}</option><option value={500}>{t("game.phraseMix.sprint.words500")}</option><option value={1000}>{t("game.phraseMix.sprint.words1000")}</option></select></li>}
         {plan.config.mistakes_enabled && <li className="flex items-center gap-2 text-sm"><StatusMark done={false} /><span>{t("dailyPlan.mistakes")}</span><span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{t("dailyPlan.soon")}</span></li>}
       </ul> : <div className="relative min-h-28 overflow-hidden rounded-md">
         <ul aria-hidden="true" className="space-y-2 p-1 opacity-40 blur-[2px]">

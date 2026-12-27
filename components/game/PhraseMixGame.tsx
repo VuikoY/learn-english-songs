@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Loader2, LockKeyhole, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
@@ -157,6 +158,7 @@ function createSessionId(): string {
 }
 
 export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: PhraseMixGameProps = {}) {
+  const searchParams = useSearchParams();
   const { t, sourceLanguage, targetLanguage } = useLanguage();
   const { incrementWordsToday, syncLearningActivity } = useDailyWordCounter();
   const { loading: statsLoading, error: statsError, recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
@@ -871,7 +873,12 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
   const completeSprintSession = useCallback(() => {
     if (sprintTarget === 0 || sprintCompletedRef.current) return;
     sprintCompletedRef.current = true;
-    void fetch("/api/learning-plan", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done: "sprint" }) }).catch(() => {});
+    void fetch("/api/learning-plan", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done: "sprint" }) })
+      .then((response) => {
+        if (!response.ok) throw new Error(`Learning plan update failed (${response.status}).`);
+        window.dispatchEvent(new Event("learning-sprint-completed"));
+      })
+      .catch((reason) => console.error("[phrase-mix] Could not mark the daily sprint as completed.", reason));
     playerRef.current?.pause();
 
     const words = sprintWordsRef.current;
@@ -966,18 +973,23 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
         code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
       });
     }
+    window.dispatchEvent(new CustomEvent("phrase-mix-sprint-target", { detail: target }));
 
     if (target > 0) trackAnalyticsEvent("sprint_started", { target_words: target });
   }, []);
 
   useEffect(() => {
-    if (courseMix || new URLSearchParams(window.location.search).get("sprint") !== "1") return;
+    if (courseMix) return;
+    const sprintParam = searchParams.get("sprint");
+    if (sprintParam === null) return;
+    const requestedTarget = Number(sprintParam);
+    if (![0, 100, 200, 500, 1000].includes(requestedTarget)) return;
     const timeoutId = window.setTimeout(() => {
-      startSprintSession(100);
+      startSprintSession(requestedTarget as SprintTarget);
       window.history.replaceState(null, "", window.location.pathname);
     }, 0);
     return () => window.clearTimeout(timeoutId);
-  }, [courseMix, startSprintSession]);
+  }, [courseMix, searchParams, startSprintSession]);
 
   const ensureSprintStarted = useCallback(() => {
     if (sprintTarget === 0 || sprintCompletedRef.current || sprintRunning) return;
@@ -1691,9 +1703,9 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
         </> : <span className="text-muted-foreground">&nbsp;</span>}
       </div>}
       {!courseMix && sprintTarget > 0 && (
-        <div className={`grid h-10 grid-cols-[auto_minmax(40px,1fr)_auto] items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-800 px-2.5 text-xs text-neutral-100 sm:text-sm ${focusMode ? "mb-1" : ""} ${focusOrder(30)}`} aria-live="polite">
+        <div className={`grid h-10 grid-cols-[auto_minmax(40px,1fr)_auto] items-center gap-2 rounded-xl border border-[#8295a8] bg-[#8295a8] px-2.5 text-xs text-white sm:text-sm ${focusMode ? "mb-1" : ""} ${focusOrder(30)}`} aria-live="polite">
           <span className="shrink-0 font-semibold tabular-nums">🏃 {sprintWords} / {sprintTarget}</span>
-          <div className="h-1.5 overflow-hidden rounded-full bg-neutral-700" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(sprintWords / sprintTarget * 100))}>
+          <div className="h-1.5 overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(sprintWords / sprintTarget * 100))}>
             <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-300" style={{ width: `${Math.min(100, sprintWords / sprintTarget * 100)}%` }} />
           </div>
           <div className="flex items-center gap-1.5">
@@ -1744,21 +1756,21 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
         </p>
       )}
       <div className={`relative w-full min-w-0 bg-card ${keyboardViewportHeight !== null ? "shrink-0" : ""}`}>
-      {compactMobileLayout && (
+      {(compactMobileLayout || focusMode) && (
       <div className={`absolute inset-y-0 left-0.5 z-20 w-9 ${focusMode ? "flex" : "hidden max-md:flex"}`}>
-        {compactMobileLayout && !courseMix && (
+        {(!courseMix || focusMode) && (
           <PlayerControlBar
             phraseMixLayout
             compactMobile
             compactRail="left"
             compactTodayDesktopVisible={focusMode}
-            replayDisabled={!playerReady || loadingPhrase || Boolean(mixRoundModal)}
+            replayDisabled={!playerReady || loadingPhrase || (courseMix ? (Boolean(phrase?.activeRecall) && !rewardReady) : Boolean(mixRoundModal))}
             replayLocked={Boolean(phrase?.activeRecall)}
-            accuracy={mixRoundAccuracy}
-            progressPercent={mixRoundProgress * 20}
-            progressLabel={t("game.phraseMix.round.phraseInRound", { phrase: mixRoundProgress })}
-            compactProgressLabel={`${mixRoundProgress}/5`}
-            progressAriaLabel={t("game.phraseMix.round.progress", { roundNumber: mixRoundNumber, progress: mixRoundProgress })}
+            accuracy={courseMix ? courseMixAccuracy : mixRoundAccuracy}
+            progressPercent={courseMix ? courseMixProgressPercent : mixRoundProgress * 20}
+            progressLabel={courseMix ? `${courseMixCompletedWords}/${courseMixTotalWords} ${t("game.words").toLowerCase()}` : t("game.phraseMix.round.phraseInRound", { phrase: mixRoundProgress })}
+            compactProgressLabel={courseMix ? `${courseMixCompletedWords}/${courseMixTotalWords}` : `${mixRoundProgress}/5`}
+            progressAriaLabel={courseMix ? t("game.wordProgress") : t("game.phraseMix.round.progress", { roundNumber: mixRoundNumber, progress: mixRoundProgress })}
             mistakeCount={consecutiveMistakes}
             translationLoading={lineTranslationStatus === "loading"}
             translationExpanded={translationExpanded}
@@ -1796,22 +1808,23 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
           </div>
         )}
       </div>
-      {compactMobileLayout && (
+      {(compactMobileLayout || focusMode) && (
       <div className={`absolute inset-y-0 right-0.5 z-20 w-9 ${focusMode ? "flex" : "hidden max-md:flex"}`}>
-        {compactMobileLayout && !courseMix && (
+        {(!courseMix || focusMode) && (
           <PlayerControlBar
             phraseMixLayout
             compactMobile
             compactRail="right"
             onCompactSettings={() => setFiltersOpen((open) => !open)}
             compactSettingsExpanded={filtersOpen}
-            replayDisabled={!playerReady || loadingPhrase || Boolean(mixRoundModal)}
+            compactTodayDesktopVisible={focusMode}
+            replayDisabled={!playerReady || loadingPhrase || (courseMix ? (Boolean(phrase?.activeRecall) && !rewardReady) : Boolean(mixRoundModal))}
             replayLocked={Boolean(phrase?.activeRecall)}
-            accuracy={mixRoundAccuracy}
-            progressPercent={mixRoundProgress * 20}
-            progressLabel={t("game.phraseMix.round.phraseInRound", { phrase: mixRoundProgress })}
-            compactProgressLabel={`${mixRoundProgress}/5`}
-            progressAriaLabel={t("game.phraseMix.round.progress", { roundNumber: mixRoundNumber, progress: mixRoundProgress })}
+            accuracy={courseMix ? courseMixAccuracy : mixRoundAccuracy}
+            progressPercent={courseMix ? courseMixProgressPercent : mixRoundProgress * 20}
+            progressLabel={courseMix ? `${courseMixCompletedWords}/${courseMixTotalWords} ${t("game.words").toLowerCase()}` : t("game.phraseMix.round.phraseInRound", { phrase: mixRoundProgress })}
+            compactProgressLabel={courseMix ? `${courseMixCompletedWords}/${courseMixTotalWords}` : `${mixRoundProgress}/5`}
+            progressAriaLabel={courseMix ? t("game.wordProgress") : t("game.phraseMix.round.progress", { roundNumber: mixRoundNumber, progress: mixRoundProgress })}
             mistakeCount={consecutiveMistakes}
             translationLoading={lineTranslationStatus === "loading"}
             translationExpanded={translationExpanded}
