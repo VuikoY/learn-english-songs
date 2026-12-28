@@ -14,10 +14,10 @@ import type { CatalogSong } from "@/components/SongCatalog";
 import { songMetadataLabels } from "@/lib/songMetadata";
 import { fetchMediaCompletion } from "@/lib/mediaProgress";
 import { fetchSongTranscriptStats } from "@/lib/songTranscriptStats";
+import { FAVORITES_CHANGED, isFavoritesStorageEvent } from "@/lib/favoritesEvents";
 
 const GUEST_FAVORITES_KEY = "lingo-clips:favorites:v1";
 const GUEST_COLLECTION_FAVORITES_KEY = "lingo-clips:collection-favorites:v1";
-const FAVORITES_CHANGED = "lingo-clips:favorites-changed";
 
 type FavoriteCollection = { id: string; title: string; wordCount: number; previewVideoIds: string[]; previewPhrases: string[] };
 type FavoritesTab = "all" | "media" | "collections";
@@ -140,10 +140,16 @@ export default function FavoritesPage() {
   }, [authLoading, sourceLanguage, userId]);
 
   useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (isFavoritesStorageEvent(event)) refresh();
+    };
     queueMicrotask(() => { void refresh(); });
     window.addEventListener(FAVORITES_CHANGED, refresh);
-    window.addEventListener("storage", refresh);
-    return () => { window.removeEventListener(FAVORITES_CHANGED, refresh); window.removeEventListener("storage", refresh); };
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener(FAVORITES_CHANGED, refresh);
+      window.removeEventListener("storage", handleStorage);
+    };
   }, [refresh]);
 
   const visibleSongs = tab === "collections" ? [] : songs;

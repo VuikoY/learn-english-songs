@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { FAVORITES_CHANGED, isFavoritesStorageEvent } from "@/lib/favoritesEvents";
 
 const GUEST_FAVORITES_KEY = "lingo-clips:favorites:v1";
 const GUEST_COLLECTION_FAVORITES_KEY = "lingo-clips:collection-favorites:v1";
-const FAVORITES_CHANGED = "lingo-clips:favorites-changed";
 
 function readGuestIds(key: string): string[] {
   try {
@@ -75,12 +75,15 @@ export default function useFavoritesCount() {
   }, [loading, sourceLanguage, userId]);
 
   useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (isFavoritesStorageEvent(event)) refresh();
+    };
     queueMicrotask(() => { void refresh(); });
     window.addEventListener(FAVORITES_CHANGED, refresh);
-    window.addEventListener("storage", refresh);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener(FAVORITES_CHANGED, refresh);
-      window.removeEventListener("storage", refresh);
+      window.removeEventListener("storage", handleStorage);
     };
   }, [refresh]);
 

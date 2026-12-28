@@ -5,9 +5,9 @@ import { Heart, Loader2 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { FAVORITES_CHANGED, isFavoritesStorageEvent, notifyFavoritesChanged } from "@/lib/favoritesEvents";
 
 const GUEST_FAVORITES_KEY = "lingo-clips:favorites:v1";
-const FAVORITES_CHANGED = "lingo-clips:favorites-changed";
 function readGuestFavorites(): string[] {
   try {
     const stored = localStorage.getItem(GUEST_FAVORITES_KEY);
@@ -18,7 +18,7 @@ function readGuestFavorites(): string[] {
 
 function writeGuestFavorites(ids: string[]) {
   localStorage.setItem(GUEST_FAVORITES_KEY, JSON.stringify([...new Set(ids)]));
-  window.dispatchEvent(new Event(FAVORITES_CHANGED));
+  notifyFavoritesChanged();
 }
 
 export default function FavoriteButton({ songId, compact = false }: { songId: string; compact?: boolean }) {
@@ -44,11 +44,14 @@ export default function FavoriteButton({ songId, compact = false }: { songId: st
     void Promise.resolve().then(refresh);
     if (userId) return;
     const sync = () => setFavorite(readGuestFavorites().includes(songId));
+    const handleStorage = (event: StorageEvent) => {
+      if (isFavoritesStorageEvent(event)) sync();
+    };
     window.addEventListener(FAVORITES_CHANGED, sync);
-    window.addEventListener("storage", sync);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener(FAVORITES_CHANGED, sync);
-      window.removeEventListener("storage", sync);
+      window.removeEventListener("storage", handleStorage);
     };
   }, [refresh, songId, userId]);
 
@@ -69,7 +72,7 @@ export default function FavoriteButton({ songId, compact = false }: { songId: st
         : await db.from("user_favorites").upsert({ user_id: userId, song_id: songId }, { onConflict: "user_id,song_id", ignoreDuplicates: true });
       if (!result.error) {
         setFavorite(!favorite);
-        window.dispatchEvent(new Event(FAVORITES_CHANGED));
+        notifyFavoritesChanged();
       }
     } finally { setBusy(false); }
   }

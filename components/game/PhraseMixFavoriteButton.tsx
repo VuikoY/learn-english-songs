@@ -5,8 +5,7 @@ import { Heart, Loader2 } from "lucide-react";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-
-const FAVORITES_CHANGED = "lingo-clips:favorites-changed";
+import { notifyFavoritesChanged } from "@/lib/favoritesEvents";
 
 export default function PhraseMixFavoriteButton({
   sourceType,
@@ -48,7 +47,7 @@ export default function PhraseMixFavoriteButton({
           ? await db.from("user_favorite_collections").delete().eq("user_id", userId).eq("collection_id", sourceId)
           : await db.from("user_favorite_collections").upsert({ user_id: userId, collection_id: sourceId }, { onConflict: "user_id,collection_id", ignoreDuplicates: true });
       if (result.error) throw result.error;
-      window.dispatchEvent(new Event(FAVORITES_CHANGED));
+      notifyFavoritesChanged();
     } catch (reason) {
       setFavorite(previous);
       setError(true);

@@ -5,9 +5,9 @@ import { Heart, Loader2 } from "lucide-react";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { FAVORITES_CHANGED, isFavoritesStorageEvent, notifyFavoritesChanged } from "@/lib/favoritesEvents";
 
 const GUEST_COLLECTION_FAVORITES_KEY = "lingo-clips:collection-favorites:v1";
-const FAVORITES_CHANGED = "lingo-clips:favorites-changed";
 
 function readGuestFavorites(): string[] {
   try {
@@ -59,10 +59,13 @@ export default function CollectionFavoriteButton({
   useEffect(() => {
     void Promise.resolve().then(refresh);
     window.addEventListener(FAVORITES_CHANGED, refresh);
-    window.addEventListener("storage", refresh);
+    const handleStorage = (event: StorageEvent) => {
+      if (isFavoritesStorageEvent(event)) refresh();
+    };
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener(FAVORITES_CHANGED, refresh);
-      window.removeEventListener("storage", refresh);
+      window.removeEventListener("storage", handleStorage);
     };
   }, [refresh]);
 
@@ -76,7 +79,7 @@ export default function CollectionFavoriteButton({
         const next = favorite ? ids.filter((id) => id !== collectionId) : [...ids, collectionId];
         localStorage.setItem(GUEST_COLLECTION_FAVORITES_KEY, JSON.stringify(next));
         setFavorite(!favorite);
-        window.dispatchEvent(new Event(FAVORITES_CHANGED));
+        notifyFavoritesChanged();
         return;
       }
       const db = getSupabaseBrowserClient();
@@ -90,7 +93,7 @@ export default function CollectionFavoriteButton({
         );
       if (result.error) throw result.error;
       setFavorite(!favorite);
-      window.dispatchEvent(new Event(FAVORITES_CHANGED));
+      notifyFavoritesChanged();
     } catch (reason) {
       console.error("[collection-favorites] Could not update favorite.", {
         errorType: reason instanceof Error ? reason.name : "UnknownError",
