@@ -105,7 +105,7 @@ function isDraftSnippet(value: unknown): value is Omit<DraftSnippet, "id"> {
 }
 
 export default function MyCollectionsPage() {
-  const { userId, loading: authLoading } = useAuthState();
+  const { userId, role, loading: authLoading } = useAuthState();
   const { uiLanguage, sourceLanguage, t } = useLanguage();
   const text = PAGE_TEXT[uiLanguage];
   const [collections, setCollections] = useState<Collection[]>([]);
@@ -829,7 +829,7 @@ export default function MyCollectionsPage() {
                         />
                         <CollectionProgressBadge collectionId={collection.id} compact completionOnly />
                         <CollectionFavoriteButton collectionId={collection.id} compact />
-                        <button
+                        {role === "admin" && <button
                           type="button"
                           disabled={visibilitySavingId !== null}
                           onClick={() => void changeVisibility(collection)}
@@ -837,7 +837,7 @@ export default function MyCollectionsPage() {
                         >
                           {visibilitySavingId === collection.id ? <Loader2 className="mr-2 inline size-4 animate-spin" aria-hidden="true" /> : null}
                           {t(collection.isPublic ? "collections.makePrivate" : "collections.makePublic")}
-                        </button>
+                        </button>}
                       </div>
                     {visibilityErrorId === collection.id && (
                       <p role="alert" className="text-sm text-destructive">{t("collections.visibilityError")}</p>

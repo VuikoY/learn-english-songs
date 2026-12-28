@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Loader2, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ type Course = {
 
 export default function MyCoursesPage() {
   const { t } = useLanguage();
+  const router = useRouter();
   const { userId, role, loading: authLoading } = useAuthState();
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
@@ -30,6 +32,7 @@ export default function MyCoursesPage() {
     if (!userId || role !== "admin") {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(false);
+      router.replace("/");
       return;
     }
     let active = true;
@@ -49,7 +52,7 @@ export default function MyCoursesPage() {
       }
     })();
     return () => { active = false; };
-  }, [authLoading, role, userId]);
+  }, [authLoading, role, router, userId]);
 
   async function togglePublished(course: Course) {
     if (busyId) return;

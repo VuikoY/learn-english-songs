@@ -84,8 +84,6 @@ export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
       <Link href="/my-data" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{text.myData}</Link>
       <Link href="/auth/reset-password" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{text.changePassword}</Link>
       <Link href="/dashboard" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{text.mySongs}</Link>
-      {isAdmin({ role }) && <Link href="/my-courses" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("courses.myCourses")}</Link>}
-      {isAdmin({ role }) && <Link href="/admin/problem-videos" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("admin.problemVideos")}</Link>}
       <Link href="/my-collections" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("collections.myCollections")}</Link>
       <Link href="/learning-stats" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("nav.learningStats")}</Link>
       <Link href="/achievements" onClick={() => menuRef.current?.removeAttribute("open")} className="flex items-center justify-between rounded-md px-3 py-2 text-sm hover:bg-muted">
@@ -94,7 +92,13 @@ export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
           {!userId || achievementCount === null ? `— / ${ACHIEVEMENT_TOTAL}` : `${achievementCount} / ${ACHIEVEMENT_TOTAL}`}
         </span>
       </Link>
-      <button type="button" onClick={() => void signOut()} className="block w-full rounded-md px-3 py-2 text-left text-sm text-destructive hover:bg-muted">{text.signOut}</button>
+      {isAdmin({ role }) && <div className="mt-1 border-t border-border pt-1">
+        <Link href="/my-courses" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("courses.myCourses")}</Link>
+        <Link href="/admin/problem-videos" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("admin.problemVideos")}</Link>
+      </div>}
+      <div className="mt-1 border-t border-border pt-1">
+        <button type="button" onClick={() => void signOut()} className="block w-full rounded-md px-3 py-2 text-left text-sm text-destructive hover:bg-muted">{text.signOut}</button>
+      </div>
     </div>
   </details>;
 }
