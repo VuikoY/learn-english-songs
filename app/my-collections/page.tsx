@@ -526,8 +526,8 @@ export default function MyCollectionsPage() {
         });
         if (!response.ok) throw new Error("COLLECTION_TITLE_UPDATE_FAILED");
       }
-      const requests = [
-        ...updates.map(async (item) => {
+      const requests: Array<() => Promise<void>> = [
+        ...updates.map((item) => async () => {
           const response = await fetch(`/api/word-collections/${encodeURIComponent(collectionId)}/items`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -538,7 +538,7 @@ export default function MyCollectionsPage() {
             throw new Error("ITEM_UPDATE_FAILED");
           }
         }),
-        ...deleted.map(async (item) => {
+        ...deleted.map((item) => async () => {
           const response = await fetch(`/api/word-collections/${encodeURIComponent(collectionId)}/items`, {
             method: "DELETE",
             headers: { "Content-Type": "application/json" },
@@ -547,7 +547,7 @@ export default function MyCollectionsPage() {
           if (response.status === 404) return;
           if (!response.ok) throw new Error("ITEM_DELETE_FAILED");
         }),
-        ...additions.map(async (item) => {
+        ...additions.map((item) => async () => {
           const response = await fetch(`/api/word-collections/${encodeURIComponent(collectionId)}/items`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -567,8 +567,15 @@ export default function MyCollectionsPage() {
           savedIds.set(item.id, result.id);
         }),
       ];
-      const results = await Promise.allSettled(requests);
-      if (results.some((result) => result.status === "rejected")) throw new Error("COLLECTION_ITEMS_SAVE_FAILED");
+      let requestFailed = false;
+      for (const request of requests) {
+        try {
+          await request();
+        } catch {
+          requestFailed = true;
+        }
+      }
+      if (requestFailed) throw new Error("COLLECTION_ITEMS_SAVE_FAILED");
       const savedCollectionItems = current.map(({ allowDuplicate: _allowDuplicate, ...item }) => ({
         ...item,
         id: savedIds.get(item.id) ?? item.id,
