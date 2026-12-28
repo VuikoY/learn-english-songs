@@ -1243,11 +1243,10 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
             due_count: attempt.due_count,
             resolved_mistakes_count: 0,
           });
+          mistakeMix.onResolved(`${phrase.youtubeId}:${phrase.lineIndex}`);
           window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {
             detail: { total_count: attempt.total_count, due_count: attempt.due_count },
           }));
-          const mistakeId = `${phrase.youtubeId}:${phrase.lineIndex}`;
-          mistakeMix.onResolved(mistakeId);
           setPhrase(null);
           setRound(null);
         } else {
@@ -1356,7 +1355,12 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
             if (attempt.resolved) {
               mistakeMix.onResolved(mistakeId);
               void getMistakeCounts().then(({ data: counts, error: countsError }) => {
-                if (!countsError && counts) mistakeMix.onCountsChange(counts);
+                if (!countsError && counts) {
+                  mistakeMix.onCountsChange(counts);
+                  window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {
+                    detail: counts,
+                  }));
+                }
               });
             } else {
               mistakeMix.onResolved(mistakeId);

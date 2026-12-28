@@ -155,22 +155,16 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
         {plan.config.collection_enabled && <li><Link onClick={onClose} href="/collections" className="flex items-center gap-2 text-sm hover:text-primary"><StatusMark done={plan.today.collection_done} />{t("dailyPlan.collection")}</Link></li>}
         {plan.config.sprint_enabled && <li className="flex items-center gap-2 text-sm"><StatusMark done={plan.today.sprint_done} /><label htmlFor="daily-plan-sprint" className="shrink-0">{t("dailyPlan.sprint")}</label><select id="daily-plan-sprint" aria-label={t("game.phraseMix.sprint.label")} value={sprintTarget} onChange={(event) => { const target = Number(event.target.value); setSprintTarget(target); try { if (target === 0) localStorage.removeItem("lingo-clips:phrase-mix-sprint-target:v2"); else localStorage.setItem("lingo-clips:phrase-mix-sprint-target:v2", String(target)); } catch {} window.dispatchEvent(new CustomEvent("phrase-mix-sprint-target", { detail: target })); onClose?.(); router.push(`/?sprint=${target}`); }} className="ml-auto h-8 rounded-md border border-input bg-background px-2 text-xs"><option value={0}>{t("game.phraseMix.sprint.none")}</option><option value={100}>{t("game.phraseMix.sprint.words100")}</option><option value={200}>{t("game.phraseMix.sprint.words200")}</option><option value={500}>{t("game.phraseMix.sprint.words500")}</option><option value={1000}>{t("game.phraseMix.sprint.words1000")}</option></select></li>}
         {plan.config.mistakes_enabled && <li>
-          <Link onClick={onClose} href="/mistakes" className="flex min-w-0 items-center gap-2 text-sm hover:text-primary">
+          <Link onClick={onClose} href="/mistakes" className="flex min-w-0 items-start gap-2 text-sm hover:text-primary">
             <StatusMark done={Boolean(mistakeCounts && mistakeCounts.due_count === 0)} />
-            <span className="truncate">{t("dailyPlan.mistakes")}</span>
-            <span
-              className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] tabular-nums text-muted-foreground"
-              title={t("mistakes.dailyPlanTooltip", { due: mistakeCounts?.due_count ?? 0, total: mistakeCounts?.total_count ?? 0 })}
-              aria-label={t("mistakes.dailyPlanTooltip", { due: mistakeCounts?.due_count ?? 0, total: mistakeCounts?.total_count ?? 0 })}
-            >
-              {mistakeCounts
-                ? mistakeCounts.due_count > 0
-                  ? t("mistakes.dueBadge", { due: mistakeCounts.due_count, total: mistakeCounts.total_count })
-                  : mistakeCounts.total_count > 0
-                    ? t("mistakes.doneBadge", { total: mistakeCounts.total_count })
-                    : t("mistakes.emptyBadge")
-                : "—"}
-            </span>
+            <div className="min-w-0 flex-1">
+              <span className="block">{t("dailyPlan.mistakes")}</span>
+              <dl className="mt-1 space-y-0.5 text-right text-[11px] leading-4 text-muted-foreground">
+                <div><dt className="inline">{t("mistakes.statsDue")}</dt><dd className="inline tabular-nums"> {mistakeCounts?.due_count ?? 0}</dd></div>
+                <div><dt className="inline">{t("mistakes.statsActive")}</dt><dd className="inline tabular-nums"> {mistakeCounts?.total_count ?? 0}</dd></div>
+                <div><dt className="inline">{t("mistakes.statsResolved")}</dt><dd className="inline tabular-nums"> {mistakeCounts?.resolved_mistakes_count ?? 0}</dd></div>
+              </dl>
+            </div>
           </Link>
         </li>}
       </ul> : <div className="relative min-h-28 overflow-hidden rounded-md">

@@ -673,10 +673,13 @@ const ru = {
   "mistakes.signInDescription": "Активные фразы доступны только для авторизованных пользователей.",
   "mistakes.saveError": "Не удалось сохранить попытку. Попробуйте позже.",
   "mistakes.loadError": "Не удалось загрузить очередь ошибок.",
+  "mistakes.statsDue": "До проработки:",
+  "mistakes.statsActive": "Активных:",
+  "mistakes.statsResolved": "Всего проработано:",
   "mistakes.dueBadge": "{due} до повтору · {total} всего",
   "mistakes.doneBadge": "✓ Готово · {total} всего",
   "mistakes.emptyBadge": "✓ Нет активных ошибок",
-  "dailyPlan.mistakesExplanation": "Повторите фразу 3 раза подряд (1 день → 3 дня → 7 дней исправлено ✓), чтобы убрать её из списка. Две ошибки подряд сбрасывают прогресс.",
+  "dailyPlan.mistakesExplanation": "Повторите фразу 3 раза подряд (через 1 д → 3 д → 7 д → исправлено ✓), чтобы убрать её из списка. Две ошибки подряд сбрасывают прогресс.",
 } as const;
 
 export type TranslationKey = keyof typeof ru;
@@ -1334,10 +1337,13 @@ const en: Dictionary = {
   "mistakes.signInDescription": "Active mistake phrases are available only to signed-in users.",
   "mistakes.saveError": "Could not save the mistake attempt. Please try again.",
   "mistakes.loadError": "Could not load the mistake queue.",
+  "mistakes.statsDue": "To review:",
+  "mistakes.statsActive": "Active:",
+  "mistakes.statsResolved": "Resolved overall:",
   "mistakes.dueBadge": "{due} due · {total} total",
   "mistakes.doneBadge": "✓ Done · {total} total",
   "mistakes.emptyBadge": "✓ No active mistakes",
-  "dailyPlan.mistakesExplanation": "Review phrases 3 times in a row (1d → 3d → 7d resolved ✓) to clear them. Two wrong attempts in a row reset the streak.",
+  "dailyPlan.mistakesExplanation": "Review each mistake 3 times in a row (1d → 3d → 7d → resolved) to clear it. Two wrong attempts in a row reset the streak.",
 };
 
 const pl: Dictionary = {
@@ -1992,10 +1998,13 @@ const pl: Dictionary = {
   "mistakes.signInDescription": "Aktywne frazy z błędami są dostępne tylko dla zalogowanych.",
   "mistakes.saveError": "Nie udało się zapisać próby. Spróbuj ponownie.",
   "mistakes.loadError": "Nie udało się wczytać kolejki błędów.",
+  "mistakes.statsDue": "Do powtórki:",
+  "mistakes.statsActive": "Aktywnych:",
+  "mistakes.statsResolved": "Rozwiązane łącznie:",
   "mistakes.dueBadge": "{due} do powtórki · {total} łącznie",
   "mistakes.doneBadge": "✓ Gotowe · {total} łącznie",
   "mistakes.emptyBadge": "✓ Brak aktywnych błędów",
-  "dailyPlan.mistakesExplanation": "Powtarzaj frazę 3 razy z rzędu (1 d → 3 d → 7 d rozwiązane ✓), aby usunąć ją z listy. Dwie pomyłki z rzędu resetują serię.",
+  "dailyPlan.mistakesExplanation": "Powtarzaj błędną frazę 3 razy z rzędu (po 1 d → 3 d → 7 d → rozwiązane), aby usunąć ją z listy. Dwie pomyłki z rzędu resetują serię.",
 };
 
 const es: Dictionary = {
@@ -2650,10 +2659,13 @@ const es: Dictionary = {
   "mistakes.signInDescription": "Las frases con errores activos solo están disponibles para usuarios autenticados.",
   "mistakes.saveError": "No se pudo guardar el intento. Inténtalo de nuevo.",
   "mistakes.loadError": "No se pudo cargar la cola de errores.",
+  "mistakes.statsDue": "Por repasar:",
+  "mistakes.statsActive": "Activos:",
+  "mistakes.statsResolved": "Resueltos en total:",
   "mistakes.dueBadge": "{due} por repasar · {total} totales",
   "mistakes.doneBadge": "✓ Hecho · {total} totales",
   "mistakes.emptyBadge": "✓ No hay errores activos",
-  "dailyPlan.mistakesExplanation": "Repite la frase 3 veces seguidas (1 d → 3 d → 7 d resuelta ✓) para retirarla de la lista. Dos errores seguidos reinician la serie.",
+  "dailyPlan.mistakesExplanation": "Repasa cada error 3 veces seguidas (1 d → 3 d → 7 d → resuelto) para retirarlo de la lista. Dos errores seguidos reinician la serie.",
 };
 
 const uk: Dictionary = {
@@ -2979,10 +2991,13 @@ const uk: Dictionary = {
   "mistakes.signInDescription": "Активні фрази з помилками доступні лише авторизованим користувачам.",
   "mistakes.saveError": "Не вдалося зберегти спробу. Спробуйте пізніше.",
   "mistakes.loadError": "Не вдалося завантажити чергу помилок.",
+  "mistakes.statsDue": "До опрацювання:",
+  "mistakes.statsActive": "Активних:",
+  "mistakes.statsResolved": "Всього опрацьовано за весь час:",
   "mistakes.dueBadge": "{due} до повтору · {total} всього",
   "mistakes.doneBadge": "✓ Готово · {total} всього",
   "mistakes.emptyBadge": "✓ Немає активних помилок",
-  "dailyPlan.mistakesExplanation": "Повторіть фразу 3 рази поспіль (1 д → 3 д → 7 д виправлено ✓), щоб прибрати її зі списку. Дві помилки поспіль скидають прогрес.",
+  "dailyPlan.mistakesExplanation": "Повторіть фразу 3 рази поспіль (через 1 д → 3 д → 7 д → виправлено), щоб прибрати її зі списку. Дві помилки поспіль скидають прогрес.",
 };
 
 export const DICTIONARY: Record<Language, Dictionary> = { ru, uk, en, pl, es };
