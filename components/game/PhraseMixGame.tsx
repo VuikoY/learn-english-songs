@@ -1514,7 +1514,6 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
     ensureSprintStarted();
     consecutiveMistakesRef.current = 0;
     setConsecutiveMistakes(0);
-    setEliminatedBankIds([]);
     phraseCorrectCountRef.current += 1;
     if (sprintTarget > 0 && !sprintCompletedRef.current) {
       sprintWordsRef.current += 1;
@@ -1614,6 +1613,10 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
   useEffect(() => {
     pickWordHandlerRef.current = handlePickWord;
   });
+  const wrongAnswerHandlerRef = useRef(registerWrongAnswer);
+  useEffect(() => {
+    wrongAnswerHandlerRef.current = registerWrongAnswer;
+  });
 
   const focusListeningInput = useCallback(() => {
     if (!phrase || phrase.activeRecall || phrase.gameMode !== "first-letter") return;
@@ -1680,7 +1683,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
           if (wrongItem) {
             pickWordHandlerRef.current(wrongItem);
           } else {
-            registerWrongAnswer();
+            wrongAnswerHandlerRef.current();
           }
         }
         return;

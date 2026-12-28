@@ -510,7 +510,6 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     void recordCorrectAnswer();
     consecutiveMistakesRef.current = 0;
     setConsecutiveMistakes(0);
-    setEliminatedBankIds([]);
     const hiddenCount = round?.tokens.filter((token) => token.hidden).length ?? 0;
     const phraseCompletedCorrectly = Boolean(
       round &&
@@ -648,6 +647,10 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   useEffect(() => {
     pickWordHandlerRef.current = handlePickWord;
   });
+  const wrongHandlerRef = useRef(registerWrong);
+  useEffect(() => {
+    wrongHandlerRef.current = registerWrong;
+  });
 
   // ---------- Physical keyboard support for first-letter mode ----------
 
@@ -724,7 +727,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
           if (wrongItem) {
             pickWordHandlerRef.current(wrongItem);
           } else {
-            registerWrong(nextBlank);
+            wrongHandlerRef.current(nextBlank);
           }
         }
         return;
