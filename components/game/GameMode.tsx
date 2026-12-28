@@ -564,8 +564,13 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
         setMistakeSaveError(true);
       } else {
         void recordMistakeAttempt({ videoId, lineIndex, isCorrect: false })
-          .then(({ error }) => {
-            if (!error) return;
+          .then(({ data: attempt, error }) => {
+            if (!error && attempt) {
+              window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {
+                detail: { total_count: attempt.total_count, due_count: attempt.due_count },
+              }));
+              return;
+            }
             console.error("[game-mode] Could not record a mistake.", { code: error.message });
             setMistakeSaveError(true);
           })

@@ -663,6 +663,16 @@ const ru = {
   "seo.faq.youtube.a": "Да. Войдите в аккаунт и добавьте ссылку на видео с доступными субтитрами, чтобы тренироваться с его фразами.",
   "seo.faq.courses.q": "Чем курсы отличаются от списков слов и фраз?",
   "seo.faq.courses.a": "Курс объединяет тематические списки в последовательные уроки и показывает прогресс. Списки можно изучать отдельно и в любом порядке.",
+  "mistakes.title": "Работа над ошибками",
+  "mistakes.description": "Повторяйте фразы до достижения трёх правильных ответов подряд.",
+  "mistakes.dailyPlanTooltip": "Готово сейчас: {due}; всего активных: {total}",
+  "mistakes.completedTitle": "На сегодня все задания выполнены!",
+  "mistakes.completedDescription": "Активных в списке: {total}. Исправлено за всё время: {resolved}.",
+  "mistakes.backHome": "Вернуться на главную",
+  "mistakes.signIn": "Войдите, чтобы повторять ошибки",
+  "mistakes.signInDescription": "Активные фразы доступны только для авторизованных пользователей.",
+  "mistakes.saveError": "Не удалось сохранить попытку. Попробуйте позже.",
+  "mistakes.loadError": "Не удалось загрузить очередь ошибок.",
 } as const;
 
 export type TranslationKey = keyof typeof ru;
@@ -957,7 +967,7 @@ const en: Dictionary = {
   "courses.completedBadge": "🏆 Course completed",
   "courses.inProgress": "In progress",
   "courses.progress": "Course progress: {percent}%",
-  "dailyPlan.title": "Daily plan", "dailyPlan.description": "Create your personal learning plan or choose a ready-made one for your level.", "dailyPlan.configure": "Set up plan", "dailyPlan.todayGoal": "Goal today", "dailyPlan.estimatedTime": "~{minutes} min", "dailyPlan.goalOption": "{words} words · ~{minutes} min", "dailyPlan.wordsUnit": "words", "dailyPlan.settings": "Plan settings", "dailyPlan.teaser": "Track your daily words, media & sprints to reach your goal.", "dailyPlan.words": "Words today", "dailyPlan.media": "1 Media", "dailyPlan.mediaNote": "Picks are random for now. In development: AI picks based on your interests.", "dailyPlan.collectionNote": "Picks are random for now. In development: AI picks based on your mistakes.", "dailyPlan.collection": "1 Word list / Collection", "dailyPlan.sprint": "Sprint", "dailyPlan.mistakes": "Mistakes", "dailyPlan.goal": "Daily words goal", "dailyPlan.aiSoon": "· AI pick soon", "dailyPlan.soon": "Coming soon", "dailyPlan.login": "Sign up / Log in", "dailyPlan.unlock": "Log in to unlock your daily plan.", "dailyPlan.pill": "Daily plan · {count} words", "courses.recommended": "Recommended course", "courses.recommendedMix": "Course mix", "courses.tryNext": "Try the next course /", "courses.startCourse": "Course trainer →", "courses.progressPercent": "{percent}% complete",
+  "dailyPlan.title": "Daily plan", "dailyPlan.description": "Create your personal learning plan or choose a ready-made one for your level.", "dailyPlan.configure": "Set up plan", "dailyPlan.todayGoal": "Goal today", "dailyPlan.estimatedTime": "~{minutes} min", "dailyPlan.goalOption": "{words} words · ~{minutes} min", "dailyPlan.wordsUnit": "words", "dailyPlan.settings": "Plan settings", "dailyPlan.teaser": "Track your daily words, media & sprints to reach your goal.", "dailyPlan.words": "Words today", "dailyPlan.media": "1 Media", "dailyPlan.mediaNote": "Picks are random for now. In development: AI picks based on your interests.", "dailyPlan.collectionNote": "Picks are random for now. In development: AI picks based on your mistakes.", "dailyPlan.collection": "1 Word list / Collection", "dailyPlan.sprint": "Sprint", "dailyPlan.mistakes": "Work on mistakes", "dailyPlan.goal": "Daily words goal", "dailyPlan.aiSoon": "· AI pick soon", "dailyPlan.soon": "Coming soon", "dailyPlan.login": "Sign up / Log in", "dailyPlan.unlock": "Log in to unlock your daily plan.", "dailyPlan.pill": "Daily plan · {count} words", "courses.recommended": "Recommended course", "courses.recommendedMix": "Course mix", "courses.tryNext": "Try the next course /", "courses.startCourse": "Course trainer →", "courses.progressPercent": "{percent}% complete",
   "courses.courseStats": "{collections} collections · {phrases} phrases · {words} words",
   "courses.moreCollections": "+ {count} more",
   "courses.mixTitle": "🔁 Course mix",
@@ -1310,6 +1320,16 @@ const en: Dictionary = {
   "seo.faq.youtube.a": "Yes. Sign in and add a video link with available subtitles to practice its phrases.",
   "seo.faq.courses.q": "How are courses different from word and phrase lists?",
   "seo.faq.courses.a": "A course groups themed lists into lessons and tracks your progress. You can study lists separately in any order.",
+  "mistakes.title": "Work on mistakes",
+  "mistakes.description": "Review phrases until you answer correctly three times in a row.",
+  "mistakes.dailyPlanTooltip": "{due} to review · {total} active",
+  "mistakes.completedTitle": "You have reviewed everything for today!",
+  "mistakes.completedDescription": "Active in the list: {total}. Resolved overall: {resolved}.",
+  "mistakes.backHome": "Back to home",
+  "mistakes.signIn": "Sign in to review mistakes",
+  "mistakes.signInDescription": "Active mistake phrases are available only to signed-in users.",
+  "mistakes.saveError": "Could not save the mistake attempt. Please try again.",
+  "mistakes.loadError": "Could not load the mistake queue.",
 };
 
 const pl: Dictionary = {
@@ -1954,6 +1974,16 @@ const pl: Dictionary = {
   "seo.faq.youtube.a": "Tak. Zaloguj się i dodaj link do filmu z dostępnymi napisami, aby ćwiczyć jego frazy.",
   "seo.faq.courses.q": "Czym kursy różnią się od list słów i fraz?",
   "seo.faq.courses.a": "Kurs łączy tematyczne listy w lekcje i pokazuje postępy. List możesz uczyć się osobno i w dowolnej kolejności.",
+  "mistakes.title": "Praca nad błędami",
+  "mistakes.description": "Powtarzaj frazy, aż odpowiesz poprawnie trzy razy z rzędu.",
+  "mistakes.dailyPlanTooltip": "Do powtórki: {due} · aktywnych: {total}",
+  "mistakes.completedTitle": "Na dziś wszystko zostało przećwiczone!",
+  "mistakes.completedDescription": "Aktywne na liście: {total}. Naprawione łącznie: {resolved}.",
+  "mistakes.backHome": "Wróć na stronę główną",
+  "mistakes.signIn": "Zaloguj się, aby powtarzać błędy",
+  "mistakes.signInDescription": "Aktywne frazy z błędami są dostępne tylko dla zalogowanych.",
+  "mistakes.saveError": "Nie udało się zapisać próby. Spróbuj ponownie.",
+  "mistakes.loadError": "Nie udało się wczytać kolejki błędów.",
 };
 
 const es: Dictionary = {
@@ -2245,7 +2275,7 @@ const es: Dictionary = {
   "courses.completedBadge": "🏆 Curso completado",
   "courses.inProgress": "En curso",
   "courses.progress": "Progreso del curso: {percent}%",
-  "dailyPlan.title": "Plan diario", "dailyPlan.description": "Crea tu plan de aprendizaje o elige uno preparado para tu nivel.", "dailyPlan.configure": "Configurar plan", "dailyPlan.todayGoal": "Objetivo de hoy", "dailyPlan.estimatedTime": "~{minutes} min", "dailyPlan.goalOption": "{words} palabras · ~{minutes} min", "dailyPlan.wordsUnit": "palabras", "dailyPlan.settings": "Ajustes del plan", "dailyPlan.teaser": "Sigue tus palabras, medios y sprints para alcanzar tu objetivo.", "dailyPlan.words": "Palabras de hoy", "dailyPlan.media": "1 medio", "dailyPlan.mediaNote": "Por ahora, la selección es aleatoria. En desarrollo: la IA elegirá según tus intereses.", "dailyPlan.collectionNote": "Por ahora, la selección es aleatoria. En desarrollo: la IA elegirá según tus errores.", "dailyPlan.collection": "1 lista de palabras / colección", "dailyPlan.sprint": "Sprint", "dailyPlan.mistakes": "Errores", "dailyPlan.goal": "Objetivo diario de palabras", "dailyPlan.aiSoon": "· selección IA pronto", "dailyPlan.soon": "Próximamente", "dailyPlan.login": "Regístrate / Inicia sesión", "dailyPlan.unlock": "Inicia sesión para desbloquear tu plan diario.", "dailyPlan.pill": "Plan diario · {count} palabras", "courses.recommended": "Curso recomendado", "courses.recommendedMix": "Mezcla del curso", "courses.tryNext": "Prueba el siguiente curso /", "courses.startCourse": "Practicar el curso →", "courses.progressPercent": "Completado {percent}%",
+  "dailyPlan.title": "Plan diario", "dailyPlan.description": "Crea tu plan de aprendizaje o elige uno preparado para tu nivel.", "dailyPlan.configure": "Configurar plan", "dailyPlan.todayGoal": "Objetivo de hoy", "dailyPlan.estimatedTime": "~{minutes} min", "dailyPlan.goalOption": "{words} palabras · ~{minutes} min", "dailyPlan.wordsUnit": "palabras", "dailyPlan.settings": "Ajustes del plan", "dailyPlan.teaser": "Sigue tus palabras, medios y sprints para alcanzar tu objetivo.", "dailyPlan.words": "Palabras de hoy", "dailyPlan.media": "1 medio", "dailyPlan.mediaNote": "Por ahora, la selección es aleatoria. En desarrollo: la IA elegirá según tus intereses.", "dailyPlan.collectionNote": "Por ahora, la selección es aleatoria. En desarrollo: la IA elegirá según tus errores.", "dailyPlan.collection": "1 lista de palabras / colección", "dailyPlan.sprint": "Sprint", "dailyPlan.mistakes": "Trabajar los errores", "dailyPlan.goal": "Objetivo diario de palabras", "dailyPlan.aiSoon": "· selección IA pronto", "dailyPlan.soon": "Próximamente", "dailyPlan.login": "Regístrate / Inicia sesión", "dailyPlan.unlock": "Inicia sesión para desbloquear tu plan diario.", "dailyPlan.pill": "Plan diario · {count} palabras", "courses.recommended": "Curso recomendado", "courses.recommendedMix": "Mezcla del curso", "courses.tryNext": "Prueba el siguiente curso /", "courses.startCourse": "Practicar el curso →", "courses.progressPercent": "Completado {percent}%",
   "courses.courseStats": "{collections} colecciones · {phrases} frases · {words} palabras",
   "courses.moreCollections": "+ {count} más",
   "courses.mixTitle": "🔁 Mezcla del curso",
@@ -2598,6 +2628,16 @@ const es: Dictionary = {
   "seo.faq.youtube.a": "Sí. Inicia sesión y añade un enlace con subtítulos disponibles para practicar sus frases.",
   "seo.faq.courses.q": "¿En qué se diferencian los cursos de las listas de palabras y frases?",
   "seo.faq.courses.a": "Un curso agrupa listas temáticas en lecciones y registra tu progreso. Puedes estudiar las listas por separado y en cualquier orden.",
+  "mistakes.title": "Trabajar los errores",
+  "mistakes.description": "Repite las frases hasta acertarlas tres veces seguidas.",
+  "mistakes.dailyPlanTooltip": "Listas para repasar: {due} · activas: {total}",
+  "mistakes.completedTitle": "¡Ya has repasado todo por hoy!",
+  "mistakes.completedDescription": "Activas en la lista: {total}. Resueltas en total: {resolved}.",
+  "mistakes.backHome": "Volver al inicio",
+  "mistakes.signIn": "Inicia sesión para repasar errores",
+  "mistakes.signInDescription": "Las frases con errores activos solo están disponibles para usuarios autenticados.",
+  "mistakes.saveError": "No se pudo guardar el intento. Inténtalo de nuevo.",
+  "mistakes.loadError": "No se pudo cargar la cola de errores.",
 };
 
 const uk: Dictionary = {
@@ -2913,6 +2953,16 @@ const uk: Dictionary = {
   "seo.faq.courses.q": "Чим курси відрізняються від списків слів і фраз?",
   "seo.faq.courses.a": "Курс об’єднує тематичні списки в послідовні уроки й показує прогрес. Списки можна вивчати окремо та в будь-якому порядку.",
   "collections.subtitle": "Вивчайте фразові дієслова, скорочення у зв’язному мовленні та складну граматику на прикладах реальних відео.",
+  "mistakes.title": "Робота над помилками",
+  "mistakes.description": "Повторюйте фрази, доки не дасте три правильні відповіді поспіль.",
+  "mistakes.dailyPlanTooltip": "До опрацювання: {due} · активних: {total}",
+  "mistakes.completedTitle": "На сьогодні все відпрацьовано!",
+  "mistakes.completedDescription": "Усього у списку: {total}. Виправлено за весь час: {resolved}.",
+  "mistakes.backHome": "Повернутися на головну",
+  "mistakes.signIn": "Увійдіть, щоб опрацьовувати помилки",
+  "mistakes.signInDescription": "Активні фрази з помилками доступні лише авторизованим користувачам.",
+  "mistakes.saveError": "Не вдалося зберегти спробу. Спробуйте пізніше.",
+  "mistakes.loadError": "Не вдалося завантажити чергу помилок.",
 };
 
 export const DICTIONARY: Record<Language, Dictionary> = { ru, uk, en, pl, es };

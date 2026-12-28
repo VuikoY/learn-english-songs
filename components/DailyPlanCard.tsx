@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { useAuthState } from "@/context/AuthContext";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
 import { useLanguage } from "@/context/LanguageContext";
+import { getMistakeCounts, type MistakeCounts } from "@/lib/game/mistakes";
 
 type Plan = {
   config: { daily_words_goal: number; mistakes_enabled: boolean; media_enabled: boolean; collection_enabled: boolean; sprint_enabled: boolean };
@@ -23,6 +24,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
   const [loadedPlanUserId, setLoadedPlanUserId] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
   const [sprintTarget, setSprintTarget] = useState(0);
+  const [mistakeCounts, setMistakeCounts] = useState<MistakeCounts | null>(null);
 
   useEffect(() => {
     const syncSprintTarget = (event?: Event) => {
@@ -50,6 +52,35 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
     window.addEventListener("learning-sprint-completed", markSprintDone);
     return () => window.removeEventListener("learning-sprint-completed", markSprintDone);
   }, []);
+
+  useEffect(() => {
+    if (!userId) {
+      setMistakeCounts(null);
+      return;
+    }
+    let active = true;
+    const loadCounts = () => {
+      void getMistakeCounts().then(({ data, error }) => {
+        if (active && !error && data) setMistakeCounts(data);
+        if (error) console.error("[daily-plan] Could not load mistake counts.", { code: error.message });
+      });
+    };
+    loadCounts();
+    const handleCountsChanged = (event: Event) => {
+      const detail = (event as CustomEvent<Partial<MistakeCounts>>).detail;
+      if (!detail) return;
+      setMistakeCounts((current) => ({
+        total_count: detail.total_count ?? current?.total_count ?? 0,
+        due_count: detail.due_count ?? current?.due_count ?? 0,
+        resolved_mistakes_count: detail.resolved_mistakes_count ?? current?.resolved_mistakes_count ?? 0,
+      }));
+    };
+    window.addEventListener("lingomix-mistake-counts-changed", handleCountsChanged);
+    return () => {
+      active = false;
+      window.removeEventListener("lingomix-mistake-counts-changed", handleCountsChanged);
+    };
+  }, [userId]);
 
   useEffect(() => {
     if (!userId) return;
@@ -122,7 +153,19 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
         {plan.config.media_enabled && <li><Link onClick={onClose} href="/media" className="flex items-center gap-2 text-sm hover:text-primary"><StatusMark done={plan.today.media_done} />{t("dailyPlan.media")}</Link></li>}
         {plan.config.collection_enabled && <li><Link onClick={onClose} href="/collections" className="flex items-center gap-2 text-sm hover:text-primary"><StatusMark done={plan.today.collection_done} />{t("dailyPlan.collection")}</Link></li>}
         {plan.config.sprint_enabled && <li className="flex items-center gap-2 text-sm"><StatusMark done={plan.today.sprint_done} /><label htmlFor="daily-plan-sprint" className="shrink-0">{t("dailyPlan.sprint")}</label><select id="daily-plan-sprint" aria-label={t("game.phraseMix.sprint.label")} value={sprintTarget} onChange={(event) => { const target = Number(event.target.value); setSprintTarget(target); try { if (target === 0) localStorage.removeItem("lingo-clips:phrase-mix-sprint-target:v2"); else localStorage.setItem("lingo-clips:phrase-mix-sprint-target:v2", String(target)); } catch {} window.dispatchEvent(new CustomEvent("phrase-mix-sprint-target", { detail: target })); onClose?.(); router.push(`/?sprint=${target}`); }} className="ml-auto h-8 rounded-md border border-input bg-background px-2 text-xs"><option value={0}>{t("game.phraseMix.sprint.none")}</option><option value={100}>{t("game.phraseMix.sprint.words100")}</option><option value={200}>{t("game.phraseMix.sprint.words200")}</option><option value={500}>{t("game.phraseMix.sprint.words500")}</option><option value={1000}>{t("game.phraseMix.sprint.words1000")}</option></select></li>}
-        {plan.config.mistakes_enabled && <li className="flex items-center gap-2 text-sm"><StatusMark done={false} /><span>{t("dailyPlan.mistakes")}</span><span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{t("dailyPlan.soon")}</span></li>}
+        {plan.config.mistakes_enabled && <li>
+          <Link onClick={onClose} href="/mistakes" className="flex min-w-0 items-center gap-2 text-sm hover:text-primary">
+            <StatusMark done={Boolean(mistakeCounts && mistakeCounts.due_count === 0)} />
+            <span className="truncate">{t("dailyPlan.mistakes")}</span>
+            <span
+              className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] tabular-nums text-muted-foreground"
+              title={t("mistakes.dailyPlanTooltip", { due: mistakeCounts?.due_count ?? 0, total: mistakeCounts?.total_count ?? 0 })}
+              aria-label={t("mistakes.dailyPlanTooltip", { due: mistakeCounts?.due_count ?? 0, total: mistakeCounts?.total_count ?? 0 })}
+            >
+              {mistakeCounts ? `${mistakeCounts.due_count} / ${mistakeCounts.total_count}` : "— / —"}
+            </span>
+          </Link>
+        </li>}
       </ul> : <div className="relative min-h-28 overflow-hidden rounded-md">
         <ul aria-hidden="true" className="space-y-2 p-1 opacity-40 blur-[2px]">
           {["dailyPlan.words", "dailyPlan.media", "dailyPlan.collection", "dailyPlan.sprint"].map((key) => <li key={key} className="flex items-center gap-2 text-sm"><StatusMark done={false} />{t(key as "dailyPlan.words" | "dailyPlan.media" | "dailyPlan.collection" | "dailyPlan.sprint")}</li>)}

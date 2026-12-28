@@ -8,6 +8,13 @@ export type MistakeCounts = {
   resolved_mistakes_count: number;
 };
 
+export type MistakeAttemptState = {
+  correct_streak: number | null;
+  resolved: boolean;
+  total_count: number;
+  due_count: number;
+};
+
 export type MistakeAttempt = {
   videoId: string;
   lineIndex: number;
