@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, LockKeyhole, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
@@ -13,8 +13,10 @@ import TrainingStatsBar from "@/components/game/TrainingStatsBar";
 import DailyPlanLauncher from "@/components/DailyPlanLauncher";
 import TranslatableWord from "@/components/game/TranslatableWord";
 import WordBank from "@/components/game/WordBank";
+import KeyboardLayoutWarning from "@/components/game/KeyboardLayoutWarning";
 import LearningModeControls from "@/components/LearningModeControls";
 import { buildRound, buildWordPool, countHideableWords, firstLetterOf, normalizeLetter, sameWord } from "@/lib/game/buildRound";
+import { isKeyboardLayoutMismatch } from "@/lib/game/keyboardLayout";
 import { AUDIO_END_BUFFER_SECONDS } from "@/lib/lyricTiming";
 import { queueLearningActivitySave } from "@/lib/learningActivity";
 import { requestTranslationWithCache } from "@/lib/translation";
@@ -156,15 +158,6 @@ function maskWord(word: string): string {
   return Array.from(word, (character) => /['’]/u.test(character) ? character : "\u2022").join("");
 }
 
-function isKeyboardLayoutMismatch(letter: string, language: string): boolean {
-  const expectedScript = new Intl.Locale(language).maximize().script;
-  const typedLetter = letter.normalize("NFC");
-  const isLatin = /\p{Script=Latin}/u.test(typedLetter);
-  const isCyrillic = /\p{Script=Cyrillic}/u.test(typedLetter);
-  return (expectedScript === "Latn" && isCyrillic) ||
-    (expectedScript === "Cyrl" && isLatin);
-}
-
 function createSessionId(): string {
   const cryptoApi = typeof globalThis.crypto === "undefined" ? undefined : globalThis.crypto;
   if (typeof cryptoApi?.randomUUID === "function") return cryptoApi.randomUUID();
@@ -183,6 +176,7 @@ function createSessionId(): string {
 
 export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMedia = [] }: PhraseMixGameProps = {}) {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const { t, sourceLanguage, targetLanguage } = useLanguage();
   const { incrementWordsToday, syncLearningActivity } = useDailyWordCounter();
   const { loading: statsLoading, error: statsError, recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
@@ -882,7 +876,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
     }
 
     startNextMixRound(mixRoundNumber, !pauseMixRounds, excludedVideoId);
-  }, [hideMixRoundModals, loadNextPhrase, mixRoundNumber, pauseMixRounds, startNextMixRound]);
+  }, [hideMixRoundModals, loadNextPhrase, mixRoundNumber, pauseMixRounds, startNextMixRound, userId]);
 
   const continueMixRound = useCallback(() => {
     if (!mixRoundModal) return;
@@ -1080,8 +1074,10 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
   useEffect(() => {
     if (mistakeMix) {
       mistakeIndexRef.current = 0;
-      setMistakeCorrectStreak(0);
-      void loadNextPhrase();
+      queueMicrotask(() => {
+        setMistakeCorrectStreak(0);
+        void loadNextPhrase();
+      });
       return;
     }
     if (courseMix) {
@@ -1407,7 +1403,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
     }
     if (courseMix) advanceCoursePhrase();
     else completeMixPhrase(phrase.youtubeId);
-  }, [advanceCoursePhrase, completeMixPhrase, courseMix, mistakeMix, markOnboardingPhrase, phrase, recordCoursePhrase, loadNextPhrase, userId]);
+  }, [advanceCoursePhrase, completeMixPhrase, courseMix, mistakeMix, markOnboardingPhrase, phrase, recordCoursePhrase, userId]);
 
   const handleTimeUpdate = useCallback((seconds: number) => {
     if (
@@ -1568,7 +1564,6 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
     const normalizedLetter = letter.normalize("NFC");
     if (isKeyboardLayoutMismatch(normalizedLetter, sourceLanguage)) {
       showKeyboardLayoutWarning();
-      registerWrongAnswer();
       return;
     }
     if (normalizeLetter(normalizedLetter) !== normalizeLetter(firstLetterOf(nextBlank))) {
@@ -1673,6 +1668,10 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
       if (phrase?.gameMode === "fill-blanks") {
         if (!round || !nextBlank) return;
         event.preventDefault();
+        if (isKeyboardLayoutMismatch(event.key, sourceLanguage)) {
+          showKeyboardLayoutWarning();
+          return;
+        }
         const keyMatchesFirstLetter = normalizeLetter(event.key) === normalizeLetter(firstLetterOf(nextBlank));
         if (keyMatchesFirstLetter) {
           const correctItem = round.bank.find((item) => !item.used && sameWord(item.text, nextBlank.core));
@@ -1693,7 +1692,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
     }
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [handleNumberShortcut, loadingPhrase, mixRoundModal, nextBlank, phrase, playerReady, rewardReady, transcriptEditOpen, replayPhrase, round, toggleTranslation]);
+  }, [handleNumberShortcut, loadingPhrase, mixRoundModal, nextBlank, phrase, playerReady, rewardReady, sourceLanguage, transcriptEditOpen, replayPhrase, round, toggleTranslation]);
 
   useEffect(() => {
     if (shakeKey === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -2305,11 +2304,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
               {t("game.phraseMix.firstLetterTapHint")}
             </p>
           )}
-          {keyboardLayoutWarningVisible && (
-            <p role="status" aria-live="polite" className={`mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-foreground transition-opacity duration-500 ${keyboardLayoutWarningFaded ? "opacity-0" : "opacity-100"}`}>
-              {t("game.phraseMix.keyboardLayoutWarning")}
-            </p>
-          )}
+          <KeyboardLayoutWarning visible={keyboardLayoutWarningVisible} faded={keyboardLayoutWarningFaded} />
           {translationExpanded && !phrase.activeRecall && (
             <div className={`mt-3 rounded bg-muted/50 px-3 py-2 text-center text-sm text-muted-foreground sm:py-3 ${focusOrder(30)}`} aria-live="polite">
               {lineTranslationStatus === "loading" && t("lyrics.translationLoading")}
@@ -2385,7 +2380,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
             <div className="mt-4 grid grid-cols-2 gap-2">
               {!userId ? (
                 <>
-                  <Button type="button" onClick={() => { window.location.href = "/auth"; }}>
+                  <Button type="button" onClick={() => router.push("/auth")}>
                     {t("game.phraseMix.sprint.saveAndSignIn")}
                   </Button>
                   <Button type="button" variant="outline" onClick={() => {

@@ -1,5 +1,5 @@
 export const FAVORITES_CHANGED = "lingo-clips:favorites-changed";
-export const FAVORITES_STORAGE_KEY = "lingo-clips:favorites-changed";
+const FAVORITES_STORAGE_KEY = "lingo-clips:favorites-changed";
 
 export function notifyFavoritesChanged() {
   window.dispatchEvent(new Event(FAVORITES_CHANGED));

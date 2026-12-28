@@ -576,7 +576,7 @@ export default function MyCollectionsPage() {
         }
       }
       if (requestFailed) throw new Error("COLLECTION_ITEMS_SAVE_FAILED");
-      const savedCollectionItems = current.map(({ allowDuplicate: _allowDuplicate, ...item }) => ({
+      const savedCollectionItems = current.map((item) => ({
         ...item,
         id: savedIds.get(item.id) ?? item.id,
       }));

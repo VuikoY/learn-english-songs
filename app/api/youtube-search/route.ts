@@ -211,7 +211,13 @@ export async function POST(request: Request) {
   const videos = candidates
     .filter((video) => embeddableIds.has(video.videoId))
     .sort((a, b) => Number(b.reliableSource) - Number(a.reliableSource))
-    .map(({ reliableSource: _reliableSource, ...video }) => video);
+    .map((candidate): YouTubeVideo => ({
+      videoId: candidate.videoId,
+      title: candidate.title,
+      channelTitle: candidate.channelTitle,
+      thumbnailUrl: candidate.thumbnailUrl,
+      transcriptAvailable: candidate.transcriptAvailable,
+    }));
 
   const transcriptChecks = await Promise.allSettled(
     videos.map((video) => checkTranscript(video.videoId, language)),

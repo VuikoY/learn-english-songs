@@ -63,7 +63,7 @@ export default function PlayerControlBar({
   compactSettingsExpanded = false,
   compactTodayDesktopVisible = false,
 }: Props) {
-  const { t, sourceLanguage, targetLanguage } = useLanguage();
+  const { t } = useLanguage();
   const replayTitle = phraseMixLayout
     ? t("game.phraseMix.listen")
     : replayLocked

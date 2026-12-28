@@ -7,6 +7,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import GameCompletionModal from "@/components/game/GameCompletionModal";
 import WordBank from "@/components/game/WordBank";
+import KeyboardLayoutWarning from "@/components/game/KeyboardLayoutWarning";
 import TranslatableWord from "@/components/game/TranslatableWord";
 import PlayerControlBar from "@/components/game/PlayerControlBar";
 import { useAuthState } from "@/context/AuthContext";
@@ -29,6 +30,7 @@ import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
 import { useTrainingStats } from "@/context/TrainingStatsContext";
 import { calculateGameAccuracy } from "@/lib/game/accuracy";
 import { recordMistakeAttempt } from "@/lib/game/mistakes";
+import { isKeyboardLayoutMismatch } from "@/lib/game/keyboardLayout";
 import { syncAchievementEvent } from "@/lib/achievements";
 import {
   DIFFICULTIES,
@@ -110,6 +112,9 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   const [activitySaveError, setActivitySaveError] = useState<"error" | "sign-in" | null>(null);
   const [mistakeSaveError, setMistakeSaveError] = useState(false);
   const [shakeKey, setShakeKey] = useState(0); // Increment to trigger the error shake animation.
+  const [keyboardLayoutWarningSequence, setKeyboardLayoutWarningSequence] = useState(0);
+  const [keyboardLayoutWarningVisible, setKeyboardLayoutWarningVisible] = useState(false);
+  const [keyboardLayoutWarningFaded, setKeyboardLayoutWarningFaded] = useState(false);
   const effectiveSettings = useMemo<GameSettings>(
     () => activeRecall ? { ...settings, mode: "fill-blanks" } : settings,
     [activeRecall, settings],
@@ -179,6 +184,16 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     const current = phase === "setup" ? 0 : Math.min(position + 1, Math.max(playable.length, 1));
     onProgressChange(current, playable.length);
   }, [onProgressChange, phase, playable.length, position]);
+
+  useEffect(() => {
+    if (keyboardLayoutWarningSequence === 0) return;
+    const fadeTimeout = window.setTimeout(() => setKeyboardLayoutWarningFaded(true), 2000);
+    const hideTimeout = window.setTimeout(() => setKeyboardLayoutWarningVisible(false), 2500);
+    return () => {
+      window.clearTimeout(fadeTimeout);
+      window.clearTimeout(hideTimeout);
+    };
+  }, [keyboardLayoutWarningSequence]);
 
   // Words from the full song are used as distractors.
   const wordPool = useMemo(() => buildWordPool(lines.map((l) => l.text)), [lines]);
@@ -636,7 +651,13 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   /** First-letter mode: the key must match the next hidden word's first letter. */
   function handleLetter(letter: string) {
     if (!nextBlank) return;
-    if (normalizeLetter(letter) === normalizeLetter(firstLetterOf(nextBlank))) {
+    const normalizedLetter = letter.normalize("NFC");
+    if (isKeyboardLayoutMismatch(normalizedLetter, sourceLanguage)) {
+      setKeyboardLayoutWarningVisible(true);
+      setKeyboardLayoutWarningFaded(false);
+      setKeyboardLayoutWarningSequence((sequence) => sequence + 1);
+      return;
+    } else if (normalizeLetter(normalizedLetter) === normalizeLetter(firstLetterOf(nextBlank))) {
       registerCorrect(nextBlank.id);
     } else {
       registerWrong(nextBlank);
@@ -717,6 +738,12 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       if (effectiveSettings.mode === "fill-blanks") {
         if (!round || !nextBlank) return;
         event.preventDefault();
+        if (isKeyboardLayoutMismatch(event.key, sourceLanguage)) {
+          setKeyboardLayoutWarningVisible(true);
+          setKeyboardLayoutWarningFaded(false);
+          setKeyboardLayoutWarningSequence((sequence) => sequence + 1);
+          return;
+        }
         const keyMatchesFirstLetter = normalizeLetter(event.key) === normalizeLetter(firstLetterOf(nextBlank));
         if (keyMatchesFirstLetter) {
           const correctItem = round.bank.find((item) => !item.used && sameWord(item.text, nextBlank.core));
@@ -740,7 +767,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [activeRecall, activeRecallRewardReady, currentLine, effectiveSettings.mode, goPrevious, handleNumberShortcut, isGamePlaying, nextBlank, onPlayLine, position, replayCurrentLine, round, toggleLineTranslation]);
+  }, [activeRecall, activeRecallRewardReady, currentLine, effectiveSettings.mode, goPrevious, handleNumberShortcut, isGamePlaying, nextBlank, onPlayLine, position, replayCurrentLine, round, sourceLanguage, toggleLineTranslation]);
 
   // ---------- Shake animation for incorrect answers ----------
   // Use the Web Animations API instead of CSS keyframes.
@@ -1006,6 +1033,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
           {t("game.phraseMix.firstLetterWordHint")}
         </p>
       )}
+      <KeyboardLayoutWarning visible={keyboardLayoutWarningVisible} faded={keyboardLayoutWarningFaded} />
 
       {/* Bottom panel for the word bank. */}
       <div className="sticky bottom-3 z-10 space-y-2">

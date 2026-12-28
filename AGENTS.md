@@ -15,8 +15,11 @@ Before making any code change, read all relevant project skills below. Treat the
 - `.agents/skills/multilingual-feature-ui/SKILL.md` — required for UI, user-visible text, headings, interactions, or feature behavior. Localize every visible string for all supported interface languages using `lib/i18n/dictionary.ts`.
 - `.agents/skills/reuse-existing-ui/SKILL.md` — required before changing UI or adding components/styles. Inspect and reuse existing components, patterns, and design-system tokens before introducing new ones.
 - `.agents/skills/readme-impact-review/SKILL.md` — required when reviewing changes. Check whether the README needs an update and follow the skill's review workflow.
+- `.agents/skills/keyboard-layout-feedback/SKILL.md` — required when changing or adding exercise answer inputs or keyboard handling.
+- `.agents/skills/seo-and-semantics/SKILL.md` — required for page, heading, SEO, link, thumbnail, and SSR-safe media changes.
 - `.agents/skills/learning-activity-persistence/SKILL.md` — required for training flows that save Today's completed-word statistics.
 - `.agents/skills/mistake-tracking/SKILL.md` — required for every training flow that can accept a wrong answer, on any page or mode.
+- `.agents/skills/skill-registry-maintenance/SKILL.md` — required whenever creating or renaming a project skill.
 
 Read the relevant `SKILL.md` files before starting implementation, then follow their required behavior and completion checks.
 

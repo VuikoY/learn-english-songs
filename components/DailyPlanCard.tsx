@@ -55,7 +55,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
 
   useEffect(() => {
     if (!userId) {
-      setMistakeCounts(null);
+      queueMicrotask(() => setMistakeCounts(null));
       return;
     }
     let active = true;

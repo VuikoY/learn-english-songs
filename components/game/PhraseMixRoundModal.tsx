@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useState, type ReactNode } from "react";
 import { BookOpen, Globe, Play, Trophy, Video, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
@@ -25,7 +26,7 @@ function VideoCard({ href, preview, children, className = "flex items-end" }: { 
   return (
     <Link href={href} className={`group relative h-20 overflow-hidden rounded-lg border p-3 text-left text-white ${className}`}>
       <span className="absolute inset-0 z-0 bg-gradient-to-br from-indigo-700 to-slate-900" />
-      <img src={`https://i.ytimg.com/vi/${preview.videoId}/mqdefault.jpg`} alt={preview.title} loading="lazy" className="absolute inset-0 z-10 h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+      <Image src={`https://i.ytimg.com/vi/${preview.videoId}/mqdefault.jpg`} alt={preview.title} fill sizes="(min-width: 640px) 220px, 100vw" unoptimized className="z-10 object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />
       <span className="absolute inset-0 z-20 bg-black/55 transition group-hover:bg-black/40" />
       <span className="relative z-30 flex items-center gap-2 text-sm font-semibold">{children}</span>
     </Link>
@@ -70,7 +71,7 @@ export default function PhraseMixRoundModal({ roundNumber, accuracy, wordsPassed
         </header>
         <button type="button" onClick={onContinue} className="group relative flex h-28 w-full items-center overflow-hidden rounded-xl border text-left text-white shadow-sm transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:h-32">
           <span className="absolute inset-0 bg-gradient-to-br from-primary/80 to-slate-950" />
-          <img src={`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`} alt={videoTitle} className="absolute inset-0 z-0 h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+          <Image src={`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`} alt={videoTitle} fill sizes="(min-width: 640px) 672px, 100vw" unoptimized className="z-0 object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />
           <span className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/55 to-black/35" />
           <span className="relative flex items-center gap-4 px-5"><span className="grid size-12 shrink-0 place-items-center rounded-full bg-white/20 ring-1 ring-white/40"><Play className="ml-0.5 size-6 fill-current" aria-hidden="true" /></span><span className="text-lg font-semibold">{t("game.phraseMix.round.continue")}</span></span>
         </button>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -18,7 +19,7 @@ export default function PhraseMixSeoSection({ heroMedia, popularMedia, randomPre
           <article className="space-y-2 md:col-span-3">
             <h2 className="text-lg font-semibold">{t("seo.catalog.title")}</h2>
             <Link href="/media" className="group relative flex min-h-48 w-full items-end overflow-hidden rounded-xl border bg-gradient-to-br from-indigo-800 to-slate-950 text-white shadow-sm sm:min-h-56">
-              {heroMedia[0] && <img src={`https://i.ytimg.com/vi/${heroMedia[0].youtubeId}/mqdefault.jpg`} alt={heroMedia[0].title} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition group-hover:scale-[1.02]" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
+              {heroMedia[0] && <Image src={`https://i.ytimg.com/vi/${heroMedia[0].youtubeId}/mqdefault.jpg`} alt={heroMedia[0].title} fill sizes="(min-width: 1280px) 960px, 100vw" unoptimized className="object-cover transition group-hover:scale-[1.02]" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
               <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/20" />
               <span className="relative z-10 max-w-3xl p-4 text-sm leading-relaxed text-white/90 sm:p-6 sm:text-base">{t("seo.catalog.description")}</span>
             </Link>
@@ -27,7 +28,7 @@ export default function PhraseMixSeoSection({ heroMedia, popularMedia, randomPre
           <article className="min-w-0 space-y-2">
             <h2 className="h-7 whitespace-nowrap text-base font-semibold leading-7">{t("seo.add.title")}</h2>
             <Link href={userId ? "/dashboard" : "/auth"} className="group relative flex h-48 min-w-0 shrink-0 flex-col overflow-hidden rounded-xl border bg-gradient-to-br from-neutral-950 via-red-950 to-neutral-800 p-3 text-white shadow-sm sm:h-64 sm:p-4">
-              {randomPreviewMedia[2] && <img src={`https://i.ytimg.com/vi/${randomPreviewMedia[2].youtubeId}/mqdefault.jpg`} alt={randomPreviewMedia[2].title} loading="lazy" className="absolute inset-0 h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
+              {randomPreviewMedia[2] && <Image src={`https://i.ytimg.com/vi/${randomPreviewMedia[2].youtubeId}/mqdefault.jpg`} alt={randomPreviewMedia[2].title} fill sizes="(min-width: 768px) 33vw, 100vw" unoptimized className="object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
               <span className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-black/25" />
               <span className="relative z-10 mt-auto flex flex-col">
                 <span className="line-clamp-4 text-xs leading-4 text-white/90 sm:text-sm">{t("seo.add.description")}</span>
@@ -39,7 +40,7 @@ export default function PhraseMixSeoSection({ heroMedia, popularMedia, randomPre
           <article className="min-w-0 space-y-2">
             <h2 className="h-7 whitespace-nowrap text-base font-semibold leading-7">{t("seo.courses.title")}</h2>
             <Link href="/courses" className="group relative flex h-48 min-w-0 shrink-0 flex-col overflow-hidden rounded-xl border bg-gradient-to-br from-emerald-800 via-teal-950 to-slate-950 p-3 text-white shadow-sm sm:h-64 sm:p-4">
-              {randomPreviewMedia[0] && <img src={`https://i.ytimg.com/vi/${randomPreviewMedia[0].youtubeId}/mqdefault.jpg`} alt={randomPreviewMedia[0].title} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition group-hover:scale-[1.02]" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
+              {randomPreviewMedia[0] && <Image src={`https://i.ytimg.com/vi/${randomPreviewMedia[0].youtubeId}/mqdefault.jpg`} alt={randomPreviewMedia[0].title} fill sizes="(min-width: 768px) 33vw, 100vw" unoptimized className="object-cover transition group-hover:scale-[1.02]" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
               <span className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/65 to-black/25" />
               <span className="relative z-10 mt-auto line-clamp-6 text-xs leading-4 text-white/90 sm:text-sm">{t("seo.courses.description")}</span>
             </Link>
@@ -48,7 +49,7 @@ export default function PhraseMixSeoSection({ heroMedia, popularMedia, randomPre
           <article className="min-w-0 space-y-2">
             <h2 className="h-7 whitespace-nowrap text-base font-semibold leading-7">{t("seo.lists.title")}</h2>
             <Link href="/collections" className="group relative flex h-48 min-w-0 shrink-0 flex-col overflow-hidden rounded-xl border bg-gradient-to-br from-amber-900 to-slate-950 p-3 text-white shadow-sm sm:h-64 sm:p-4">
-              {randomPreviewMedia[1] && <img src={`https://i.ytimg.com/vi/${randomPreviewMedia[1].youtubeId}/mqdefault.jpg`} alt={randomPreviewMedia[1].title} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition group-hover:scale-[1.02]" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
+              {randomPreviewMedia[1] && <Image src={`https://i.ytimg.com/vi/${randomPreviewMedia[1].youtubeId}/mqdefault.jpg`} alt={randomPreviewMedia[1].title} fill sizes="(min-width: 768px) 33vw, 100vw" unoptimized className="object-cover transition group-hover:scale-[1.02]" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
               <span className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/70 to-black/30" />
               <span className="relative z-10 mt-auto line-clamp-6 text-xs leading-4 text-white/90 sm:text-sm">{t("seo.lists.description")}</span>
             </Link>
@@ -70,8 +71,8 @@ export default function PhraseMixSeoSection({ heroMedia, popularMedia, randomPre
         <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0 lg:grid-cols-3">
           {popularMedia.map((item) => <Link key={item.youtubeId} href={`/song/${item.youtubeId}`} className="group w-[260px] shrink-0 snap-start sm:w-auto sm:shrink">
             <article className="h-full overflow-hidden rounded-xl border bg-card transition hover:shadow-md">
-              <div className="overflow-hidden bg-gradient-to-br from-slate-700 to-indigo-950">
-                <img src={`https://i.ytimg.com/vi/${item.youtubeId}/mqdefault.jpg`} alt={item.title} loading="lazy" className="aspect-video w-full object-cover transition group-hover:scale-105" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+              <div className="relative aspect-video overflow-hidden bg-gradient-to-br from-slate-700 to-indigo-950">
+                <Image src={`https://i.ytimg.com/vi/${item.youtubeId}/mqdefault.jpg`} alt={item.title} fill sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 260px" unoptimized className="object-cover transition group-hover:scale-105" onError={(event) => { event.currentTarget.style.display = "none"; }} />
               </div>
               <div className="p-3"><h3 className="line-clamp-2 min-h-10 text-sm font-semibold leading-5">{item.title}</h3><p className="mt-1 whitespace-nowrap text-xs text-muted-foreground">{mediaTypeLabel(item.contentType)}</p></div>
             </article>
