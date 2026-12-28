@@ -140,6 +140,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
               }} />{t(optionKeys[key])}</label>
               {key === "media" && <p className="ml-6 mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("dailyPlan.mediaNote")}</p>}
               {key === "collection" && <p className="ml-6 mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("dailyPlan.collectionNote")}</p>}
+              {key === "mistakes" && <p className="ml-6 mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("dailyPlan.mistakesExplanation")}</p>}
             </div>;
           })}
         </div>}
@@ -162,7 +163,13 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
               title={t("mistakes.dailyPlanTooltip", { due: mistakeCounts?.due_count ?? 0, total: mistakeCounts?.total_count ?? 0 })}
               aria-label={t("mistakes.dailyPlanTooltip", { due: mistakeCounts?.due_count ?? 0, total: mistakeCounts?.total_count ?? 0 })}
             >
-              {mistakeCounts ? `${mistakeCounts.due_count} / ${mistakeCounts.total_count}` : "— / —"}
+              {mistakeCounts
+                ? mistakeCounts.due_count > 0
+                  ? t("mistakes.dueBadge", { due: mistakeCounts.due_count, total: mistakeCounts.total_count })
+                  : mistakeCounts.total_count > 0
+                    ? t("mistakes.doneBadge", { total: mistakeCounts.total_count })
+                    : t("mistakes.emptyBadge")
+                : "—"}
             </span>
           </Link>
         </li>}

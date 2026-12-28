@@ -1246,6 +1246,10 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
           window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {
             detail: { total_count: attempt.total_count, due_count: attempt.due_count },
           }));
+          const mistakeId = `${phrase.youtubeId}:${phrase.lineIndex}`;
+          mistakeMix.onResolved(mistakeId);
+          setPhrase(null);
+          setRound(null);
         } else {
           console.error("[phrase-mix] Could not record a mistake-page attempt.", {
             code: recordError?.message ?? "MISTAKE_ATTEMPT_NOT_RECORDED",
@@ -1326,46 +1330,52 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
 
   const finishPhrase = useCallback((answeredCorrectly: boolean) => {
     if (!phrase) return;
-    if (mistakeMix && answeredCorrectly && userId) {
-      void recordMistakeAttempt({
-        videoId: phrase.youtubeId,
-        lineIndex: phrase.lineIndex,
-        isCorrect: true,
-        fromMistakesPage: true,
-      }).then(({ data: attempt, error: recordError }) => {
-        if (!recordError && attempt) {
-          setMistakeCorrectStreak(attempt.correct_streak ?? 0);
-          mistakeMix.onCountsChange({
-            total_count: attempt.total_count,
-            due_count: attempt.due_count,
-            resolved_mistakes_count: attempt.resolved ? 1 : 0,
-          });
-          window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {
-            detail: { total_count: attempt.total_count, due_count: attempt.due_count },
-          }));
-          if (attempt.resolved) {
-            mistakeMix.onResolved(phrase.collectionItemId ?? `${phrase.youtubeId}:${phrase.lineIndex}`);
-            void getMistakeCounts().then(({ data: counts, error: countsError }) => {
-              if (!countsError && counts) mistakeMix.onCountsChange(counts);
+    if (mistakeMix) {
+      if (!answeredCorrectly) {
+        setPhrase(null);
+        setRound(null);
+      }
+      if (answeredCorrectly && userId) {
+        void recordMistakeAttempt({
+          videoId: phrase.youtubeId,
+          lineIndex: phrase.lineIndex,
+          isCorrect: true,
+          fromMistakesPage: true,
+        }).then(({ data: attempt, error: recordError }) => {
+          if (!recordError && attempt) {
+            setMistakeCorrectStreak(attempt.correct_streak ?? 0);
+            mistakeMix.onCountsChange({
+              total_count: attempt.total_count,
+              due_count: attempt.due_count,
+              resolved_mistakes_count: attempt.resolved ? 1 : 0,
             });
+            window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {
+              detail: { total_count: attempt.total_count, due_count: attempt.due_count },
+            }));
+            const mistakeId = `${phrase.youtubeId}:${phrase.lineIndex}`;
+            if (attempt.resolved) {
+              mistakeMix.onResolved(mistakeId);
+              void getMistakeCounts().then(({ data: counts, error: countsError }) => {
+                if (!countsError && counts) mistakeMix.onCountsChange(counts);
+              });
+            } else {
+              mistakeMix.onResolved(mistakeId);
+            }
             setPhrase(null);
             setRound(null);
-            return;
+          } else {
+            console.error("[phrase-mix] Could not record a mistake-page correct attempt.", {
+              code: recordError?.message ?? "MISTAKE_ATTEMPT_NOT_RECORDED",
+            });
+            setError("mistake-save");
           }
-          mistakeIndexRef.current += 1;
-          void loadNextPhrase();
-        } else {
+        }).catch((reason: unknown) => {
           console.error("[phrase-mix] Could not record a mistake-page correct attempt.", {
-            code: recordError?.message ?? "MISTAKE_ATTEMPT_NOT_RECORDED",
+            code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
           });
           setError("mistake-save");
-        }
-      }).catch((reason: unknown) => {
-        console.error("[phrase-mix] Could not record a mistake-page correct attempt.", {
-          code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
         });
-        setError("mistake-save");
-      });
+      }
       return;
     }
     if (courseMix) recordCoursePhrase();
