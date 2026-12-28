@@ -26,6 +26,7 @@ import { calculateGameAccuracy } from "@/lib/game/accuracy";
 import { syncAchievementEvent } from "@/lib/achievements";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { isReportableYouTubeError } from "@/lib/reportBrokenVideo";
+import { recordMistakeAttempt } from "@/lib/game/mistakes";
 import {
   loadOnboardingCollection,
   ONBOARDING_COLLECTION_IDS,
@@ -64,6 +65,7 @@ type Phrase = {
 
 export type CourseMixPhrase = {
   id: string;
+  lineIndex: number;
   youtubeId: string;
   songTitle: string;
   lineText: string;
@@ -209,7 +211,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
     window.history.replaceState(window.history.state, "", url);
     window.requestAnimationFrame(() => setMixRoundModal({ roundNumber: 1, accuracy: 92, wordsPassed: 42 }));
   }, [courseMix, phrase]);
-  const [error, setError] = useState<"none" | "empty" | "load" | "save" | "activity-save" | "onboarding-save" | "word-click-hint-save" | "round-settings-save">("none");
+  const [error, setError] = useState<"none" | "empty" | "load" | "save" | "activity-save" | "mistake-save" | "onboarding-save" | "word-click-hint-save" | "round-settings-save">("none");
   const [shakeKey, setShakeKey] = useState(0);
   const [lineTranslation, setLineTranslation] = useState<string | null>(null);
   const [lineTranslationCached, setLineTranslationCached] = useState(false);
@@ -581,7 +583,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
           collectionItemId: item.id,
           youtubeId: item.youtubeId,
           text: item.lineText,
-          lineIndex: 0,
+          lineIndex: item.lineIndex,
           start: item.startTime,
           duration: Math.max(0, item.endTime - item.startTime),
           hasHardcodedSubs: item.hasHardcodedSubs,
@@ -655,7 +657,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
                   collectionItemId: item.id,
                   youtubeId: item.youtubeId,
                   text: item.lineText,
-                  lineIndex: 0,
+                  lineIndex: item.sourceLineIndex ?? 0,
                   start: item.startTime,
                   duration: item.endTime - item.startTime,
                   hasHardcodedSubs: item.hasHardcodedSubs,
@@ -1157,6 +1159,25 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
       replayPhrase();
     }
     if (mistakeCount < 2) return;
+
+    if (mistakeCount === 2 && userId && phrase) {
+      void recordMistakeAttempt({
+        videoId: phrase.youtubeId,
+        lineIndex: phrase.lineIndex,
+        isCorrect: false,
+      }).then(({ error: recordError }) => {
+        if (!recordError) return;
+        console.error("[phrase-mix] Could not record a mistake.", {
+          code: recordError.message,
+        });
+        setError("mistake-save");
+      }).catch((reason: unknown) => {
+        console.error("[phrase-mix] Could not record a mistake.", {
+          code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+        });
+        setError("mistake-save");
+      });
+    }
 
     phraseMistakeCountRef.current += 1;
     if (sprintTarget > 0 && !sprintCompletedRef.current) {
@@ -2123,6 +2144,7 @@ export default function PhraseMixGame({ courseMix, fallbackPreviewMedia = [] }: 
       )}
       {(error === "save" || statsError) && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.saveError")}</p>}
       {error === "activity-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.activitySaveError")}</p>}
+      {error === "mistake-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.mistakeSaveError")}</p>}
       {error === "onboarding-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.onboardingSaveError")}</p>}
       {error === "word-click-hint-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.wordClickHintSaveError")}</p>}
       {error === "round-settings-save" && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.round.settingsSaveError")}</p>}

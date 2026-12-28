@@ -10,12 +10,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Required project skills
 
-Before making any code change, read all three project skills below. Treat them as required instructions for every code change; do not skip them because a task appears small. For documentation-only changes, read the skills relevant to the documentation and review README impact.
+Before making any code change, read all relevant project skills below. Treat them as required instructions for every code change; do not skip them because a task appears small. For documentation-only changes, read the skills relevant to the documentation and review README impact.
 
 - `.agents/skills/multilingual-feature-ui/SKILL.md` — required for UI, user-visible text, headings, interactions, or feature behavior. Localize every visible string for all supported interface languages using `lib/i18n/dictionary.ts`.
 - `.agents/skills/reuse-existing-ui/SKILL.md` — required before changing UI or adding components/styles. Inspect and reuse existing components, patterns, and design-system tokens before introducing new ones.
 - `.agents/skills/readme-impact-review/SKILL.md` — required when reviewing changes. Check whether the README needs an update and follow the skill's review workflow.
 - `.agents/skills/learning-activity-persistence/SKILL.md` — required for training flows that save Today's completed-word statistics.
+- `.agents/skills/mistake-tracking/SKILL.md` — required for every training flow that can accept a wrong answer, on any page or mode.
 
 Read the relevant `SKILL.md` files before starting implementation, then follow their required behavior and completion checks.
 

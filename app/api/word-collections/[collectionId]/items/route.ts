@@ -51,9 +51,11 @@ export async function GET(_request: Request, { params }: Context) {
   }
   const items = refs.flatMap((ref, index) => {
     const transcript = (transcripts ?? []).find((row) => row.video_id === ref.video_id);
-    const line = linesOf(transcript?.lines_json).find((candidate) => candidate.id === ref.line_id);
+    const transcriptLines = linesOf(transcript?.lines_json);
+    const sourceLineIndex = transcriptLines.findIndex((candidate) => candidate.id === ref.line_id);
+    const line = sourceLineIndex < 0 ? undefined : transcriptLines[sourceLineIndex];
     const song = (songs ?? []).find((row) => row.youtube_id === ref.video_id);
-    return transcript && line ? [{ id: wordCollectionItemId(ref), line_id: line.id, video_id: ref.video_id, song_id: song?.id ?? null, video_title: song?.title ?? ref.video_id, created_by: song?.created_by ?? null, line_text: line.text, start_time: line.start, end_time: line.start + line.duration, translations: line.translations, broken_at: transcript.broken_at, has_hardcoded_subs: transcript.has_hardcoded_subs, lines_json: collection.user_id === user?.id ? transcript.lines_json : [line], order: index }] : [];
+    return transcript && line ? [{ id: wordCollectionItemId(ref), line_id: line.id, video_id: ref.video_id, source_line_index: sourceLineIndex, song_id: song?.id ?? null, video_title: song?.title ?? ref.video_id, created_by: song?.created_by ?? null, line_text: line.text, start_time: line.start, end_time: line.start + line.duration, translations: line.translations, broken_at: transcript.broken_at, has_hardcoded_subs: transcript.has_hardcoded_subs, lines_json: collection.user_id === user?.id ? transcript.lines_json : [line], order: index }] : [];
   });
   return NextResponse.json({ items, sourceLanguage: collection.source_language, isOwner: collection.user_id === user?.id }, { headers: { "Cache-Control": "private, no-store" } });
 }

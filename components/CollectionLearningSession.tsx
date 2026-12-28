@@ -144,7 +144,20 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
       };
     }
     const sourceLine = item.sourceLines[item.sourceLineIndex];
-    if (!sourceLine) return undefined;
+    if (!sourceLine) {
+      return {
+        songId: item.songId,
+        videoId: item.youtubeId,
+        lineIndex: item.sourceLineIndex,
+        line: {
+          text: item.lineText,
+          start: item.startTime,
+          duration: item.endTime - item.startTime,
+        },
+        canEdit: Boolean(userId && item.collectionOwner),
+        ...(item.collectionId ? { collectionId: item.collectionId, collectionItemId: item.id } : {}),
+      };
+    }
     return {
       songId: item.songId,
       videoId: item.youtubeId,

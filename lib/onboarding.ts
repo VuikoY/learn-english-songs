@@ -85,10 +85,12 @@ export async function loadOnboardingCollection(
       typeof item.id !== "string" || typeof item.line_id !== "string" ||
       typeof item.video_id !== "string" || typeof item.video_title !== "string" ||
       typeof item.line_text !== "string" || typeof item.start_time !== "number" ||
-      typeof item.end_time !== "number" || typeof item.has_hardcoded_subs !== "boolean"
+      typeof item.end_time !== "number" || typeof item.source_line_index !== "number" ||
+      !Number.isInteger(item.source_line_index) ||
+      typeof item.has_hardcoded_subs !== "boolean"
     ) return [];
     const sourceLines = Array.isArray(item.lines_json) ? item.lines_json as unknown as LyricLine[] : [];
-    const sourceLineIndex = sourceLines.findIndex((line) => line.id === item.line_id);
+    const sourceLineIndex = item.source_line_index;
     if (sourceLineIndex < 0 || !item.line_text.trim() || item.end_time <= item.start_time) return [];
     return [{
       id: item.id,

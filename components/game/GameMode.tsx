@@ -28,6 +28,7 @@ import { requestTranslationWithCache } from "@/lib/translation";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
 import { useTrainingStats } from "@/context/TrainingStatsContext";
 import { calculateGameAccuracy } from "@/lib/game/accuracy";
+import { recordMistakeAttempt } from "@/lib/game/mistakes";
 import { syncAchievementEvent } from "@/lib/achievements";
 import {
   DIFFICULTIES,
@@ -105,6 +106,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   const activityWordsCoveredRef = useRef(0);
   const activitySyncedWordsRef = useRef(0);
   const [activitySaveError, setActivitySaveError] = useState<"error" | "sign-in" | null>(null);
+  const [mistakeSaveError, setMistakeSaveError] = useState(false);
   const [shakeKey, setShakeKey] = useState(0); // Increment to trigger the error shake animation.
   const effectiveSettings = useMemo<GameSettings>(
     () => activeRecall ? { ...settings, mode: "fill-blanks" } : settings,
@@ -553,6 +555,29 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     }
     if (count < 2) return;
 
+    if (count === 2 && userId) {
+      const lineContext = getLineEditContext?.(round.lineIndex);
+      const videoId = lineContext?.videoId ?? getLineYoutubeId?.(round.lineIndex) ?? youtubeId;
+      const lineIndex = lineContext?.lineIndex ?? round.lineIndex;
+      if (!videoId) {
+        console.error("[game-mode] Could not identify a phrase for mistake tracking.");
+        setMistakeSaveError(true);
+      } else {
+        void recordMistakeAttempt({ videoId, lineIndex, isCorrect: false })
+          .then(({ error }) => {
+            if (!error) return;
+            console.error("[game-mode] Could not record a mistake.", { code: error.message });
+            setMistakeSaveError(true);
+          })
+          .catch((reason: unknown) => {
+            console.error("[game-mode] Could not record a mistake.", {
+              code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+            });
+            setMistakeSaveError(true);
+          });
+      }
+    }
+
     dispatch({ type: "wrong" });
     dispatch({ type: "revealed", wordKey });
     setRound((previous) => previous && previous.lineIndex === round.lineIndex
@@ -742,6 +767,11 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
             {t("game.noLines")}
           </p>
         )}
+        {mistakeSaveError && (
+          <p role="alert" className="text-sm text-destructive">
+            {t("game.phraseMix.mistakeSaveError")}
+          </p>
+        )}
         {activitySaveError && (
           <p role="alert" className="text-sm text-destructive">
             {t(activitySaveError === "sign-in" ? "game.progressSignInRequired" : "game.progressSaveError")}
@@ -780,6 +810,11 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
 
   return (
     <section className="space-y-4">
+      {mistakeSaveError && (
+        <p role="alert" className="text-sm text-destructive">
+          {t("game.phraseMix.mistakeSaveError")}
+        </p>
+      )}
       {activitySaveError && (
         <p role="alert" className="text-sm text-destructive">
           {t(activitySaveError === "sign-in" ? "game.progressSignInRequired" : "game.progressSaveError")}

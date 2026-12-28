@@ -185,18 +185,23 @@ isOneToOne: false
                   Relationships: []
                 },"user_settings": {
                   Row: {
-                    "settings_json": NonNullable<Json>,"learning_plan": NonNullable<Json>,"source_language": string,"target_language": string,"ui_language": string,"updated_at": string,"user_id": string
+                    "settings_json": NonNullable<Json>,"learning_plan": NonNullable<Json>,"resolved_mistakes_count": number,"source_language": string,"target_language": string,"ui_language": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "settings_json"?: NonNullable<Json>,"learning_plan"?: NonNullable<Json>,"source_language"?: string,"target_language"?: string,"ui_language"?: string,"updated_at"?: string,"user_id": string
+                    "settings_json"?: NonNullable<Json>,"learning_plan"?: NonNullable<Json>,"resolved_mistakes_count"?: number,"source_language"?: string,"target_language"?: string,"ui_language"?: string,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "settings_json"?: NonNullable<Json>,"learning_plan"?: NonNullable<Json>,"source_language"?: string,"target_language"?: string,"ui_language"?: string,"updated_at"?: string,"user_id"?: string
+                    "settings_json"?: NonNullable<Json>,"learning_plan"?: NonNullable<Json>,"resolved_mistakes_count"?: number,"source_language"?: string,"target_language"?: string,"ui_language"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
                   ]
+                },"user_mistakes": {
+                  Row: { correct_streak: number; created_at: string; id: string; line_index: number; next_review_at: string; updated_at: string; user_id: string; video_id: string }
+                  Insert: { correct_streak?: number; created_at?: string; id?: string; line_index: number; next_review_at?: string; updated_at?: string; user_id: string; video_id: string }
+                  Update: { correct_streak?: number; created_at?: string; id?: string; line_index?: number; next_review_at?: string; updated_at?: string; user_id?: string; video_id?: string }
+                  Relationships: []
                 },"vocabulary": {
                   Row: {
                     "context_sentence": string,"created_at": string,"grammar": string,"id": string,"original_text": string,"slang": string,"song_title": string | null,"source_language": string,"target_language": string,"translation": string,"user_id": string,"word": string | null
@@ -275,6 +280,14 @@ isOneToOne: false
             "get_learning_daily_stats": {
               Args: { p_period: string }
               Returns: { activity_date: string; words_count: number }[]
+            }
+            "record_mistake_attempt": {
+              Args: { p_video_id: string; p_line_index: number; p_is_correct: boolean; p_from_mistakes_page?: boolean }
+              Returns: { correct_streak: number | null; resolved: boolean; total_count: number; due_count: number }[]
+            }
+            "get_mistake_counts": {
+              Args: Record<PropertyKey, never>
+              Returns: { total_count: number; due_count: number; resolved_mistakes_count: number }[]
             }
           }
           Enums: {
