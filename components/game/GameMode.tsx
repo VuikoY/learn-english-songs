@@ -98,6 +98,8 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   const [round, setRound] = useState<Round | null>(null); // Current line round.
   const [position, setPosition] = useState(0); // Position among playable lines.
   const [consecutiveMistakes, setConsecutiveMistakes] = useState(0);
+  const consecutiveMistakesRef = useRef(0);
+  const [eliminatedBankIds, setEliminatedBankIds] = useState<string[]>([]);
   const [progressStatus, setProgressStatus] = useState<"idle" | "saving" | "saved" | "error" | "sign-in">("idle");
   const pauseRequestedRoundRef = useRef<Round | null>(null);
   const progressSavedRef = useRef(false);
@@ -211,7 +213,9 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     const entry = playable[nextPosition];
     if (!entry) return;
     pauseRequestedRoundRef.current = null;
+    consecutiveMistakesRef.current = 0;
     setConsecutiveMistakes(0);
+    setEliminatedBankIds([]);
     setPosition(nextPosition);
     const roundSettings = activeRecall
       ? { ...activeSettings, mode: "fill-blanks" as const }
@@ -504,7 +508,9 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     }
     incrementWordsToday();
     void recordCorrectAnswer();
+    consecutiveMistakesRef.current = 0;
     setConsecutiveMistakes(0);
+    setEliminatedBankIds([]);
     const hiddenCount = round?.tokens.filter((token) => token.hidden).length ?? 0;
     const phraseCompletedCorrectly = Boolean(
       round &&
@@ -545,7 +551,8 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     resetCurrentStreak();
     setShakeKey((key) => key + 1); // Trigger the shake animation.
     const wordKey = `${round?.lineIndex ?? ""}:${token.id}`;
-    const count = consecutiveMistakes + 1;
+    const count = consecutiveMistakesRef.current + 1;
+    consecutiveMistakesRef.current = count;
     setConsecutiveMistakes(count);
     if (!round) return;
     if (count === 1) {
@@ -554,6 +561,12 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       replayCurrentLine();
     }
     if (count < 2) return;
+    const correctBankItem = round.bank.find((item) => sameWord(item.text, token.core));
+    if (correctBankItem) {
+      setEliminatedBankIds((current) => current.includes(correctBankItem.id)
+        ? current
+        : [...current, correctBankItem.id]);
+    }
 
     if (count === 2 && userId) {
       const lineContext = getLineEditContext?.(round.lineIndex);
@@ -592,6 +605,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
           revealedIds: [...previous.revealedIds, token.id],
         }
       : previous);
+    consecutiveMistakesRef.current = 0;
     setConsecutiveMistakes(0);
 
     const hiddenCount = round.tokens.filter((item) => item.hidden).length;
@@ -612,7 +626,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       registerCorrect(nextBlank.id, item.id);
       return null;
     } else {
-      const revealCorrectWord = consecutiveMistakes + 1 >= 2;
+      const revealCorrectWord = consecutiveMistakesRef.current + 1 >= 2;
       registerWrong(nextBlank);
       return revealCorrectWord
         ? round?.bank.find((bankItem) => sameWord(bankItem.text, nextBlank.core))?.id ?? null
@@ -698,11 +712,21 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       if (event.key.length !== 1 || !/\p{L}/u.test(event.key)) return;
 
       if (effectiveSettings.mode === "fill-blanks") {
-        if (!round || !nextBlank || normalizeLetter(event.key) !== normalizeLetter(firstLetterOf(nextBlank))) return;
-        const correctItem = round.bank.find((item) => !item.used && sameWord(item.text, nextBlank.core));
-        if (!correctItem) return;
+        if (!round || !nextBlank) return;
         event.preventDefault();
-        pickWordHandlerRef.current(correctItem);
+        const keyMatchesFirstLetter = normalizeLetter(event.key) === normalizeLetter(firstLetterOf(nextBlank));
+        if (keyMatchesFirstLetter) {
+          const correctItem = round.bank.find((item) => !item.used && sameWord(item.text, nextBlank.core));
+          if (!correctItem) return;
+          pickWordHandlerRef.current(correctItem);
+        } else {
+          const wrongItem = round.bank.find((item) => !item.used && !sameWord(item.text, nextBlank.core));
+          if (wrongItem) {
+            pickWordHandlerRef.current(wrongItem);
+          } else {
+            registerWrong(nextBlank);
+          }
+        }
         return;
       }
       if (effectiveSettings.mode !== "first-letter") return;
@@ -983,7 +1007,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
       {/* Bottom panel for the word bank. */}
       <div className="sticky bottom-3 z-10 space-y-2">
         {effectiveSettings.mode === "fill-blanks" && (
-          <WordBank items={round.bank} onPick={handlePickWord} disabled={isRoundComplete} resetKey={round.lineIndex} />
+          <WordBank items={round.bank} onPick={handlePickWord} disabled={isRoundComplete} resetKey={round.lineIndex} eliminatedIds={eliminatedBankIds} />
         )}
       </div>
     </section>

@@ -14,12 +14,14 @@ type Props = {
   compact?: boolean;
   showFirstLetterHint?: boolean;
   resetKey: string | number;
+  eliminatedIds?: readonly string[];
 };
 
-export default function WordBank({ items, onPick, disabled = false, compact = false, showFirstLetterHint = true, resetKey }: Props) {
+export default function WordBank({ items, onPick, disabled = false, compact = false, showFirstLetterHint = true, resetKey, eliminatedIds: controlledEliminatedIds = [] }: Props) {
   const { t } = useLanguage();
   const [eliminatedState, setEliminatedState] = useState<{ key: Props["resetKey"]; ids: string[] }>({ key: resetKey, ids: [] });
-  const eliminatedIds = eliminatedState.key === resetKey ? eliminatedState.ids : [];
+  const localEliminatedIds = eliminatedState.key === resetKey ? eliminatedState.ids : [];
+  const eliminatedIds = new Set([...controlledEliminatedIds, ...localEliminatedIds]);
 
   return (
     <>
@@ -28,7 +30,7 @@ export default function WordBank({ items, onPick, disabled = false, compact = fa
 
         <div className="flex flex-wrap justify-center gap-2">
           {items.map((item) => {
-            const eliminated = eliminatedIds.includes(item.id);
+            const eliminated = eliminatedIds.has(item.id);
             const unavailable = item.used || eliminated;
             return (
               <button
@@ -37,13 +39,13 @@ export default function WordBank({ items, onPick, disabled = false, compact = fa
                 disabled={disabled || unavailable}
                 onClick={() => {
                   const revealedItemId = onPick(item);
-                  if (revealedItemId && !eliminatedIds.includes(revealedItemId)) {
-                  setEliminatedState((previous) => {
-                    const previousIds = previous.key === resetKey ? previous.ids : [];
-                    return previousIds.includes(revealedItemId)
-                      ? previous
-                      : { key: resetKey, ids: [...previousIds, revealedItemId] };
-                  });
+                  if (revealedItemId && !eliminatedIds.has(revealedItemId)) {
+                    setEliminatedState((previous) => {
+                      const previousIds = previous.key === resetKey ? previous.ids : [];
+                      return previousIds.includes(revealedItemId)
+                        ? previous
+                        : { key: resetKey, ids: [...previousIds, revealedItemId] };
+                    });
                   }
                 }}
                 className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition ${

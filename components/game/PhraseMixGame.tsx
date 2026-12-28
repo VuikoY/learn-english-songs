@@ -222,6 +222,8 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
   const [phrase, setPhrase] = useState<Phrase | null>(null);
   const [round, setRound] = useState<Round | null>(null);
   const [consecutiveMistakes, setConsecutiveMistakes] = useState(0);
+  const consecutiveMistakesRef = useRef(0);
+  const [eliminatedBankIds, setEliminatedBankIds] = useState<string[]>([]);
   const [mistakeCorrectStreak, setMistakeCorrectStreak] = useState(0);
   const [loadingPhrase, setLoadingPhrase] = useState(true);
   useEffect(() => {
@@ -576,7 +578,9 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
     lineTranslationRequestIdRef.current += 1;
     setLoadingPhrase(true);
     setHasEnteredFirstLetter(false);
+    consecutiveMistakesRef.current = 0;
     setConsecutiveMistakes(0);
+    setEliminatedBankIds([]);
     playerRef.current?.pause();
     pausedAtBoundaryRef.current = false;
     setLineTranslation(null);
@@ -1219,7 +1223,8 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
     if (!mistakeMix) resetCurrentStreak();
     if (!nextBlank || !round) return;
 
-    const mistakeCount = consecutiveMistakes + 1;
+    const mistakeCount = consecutiveMistakesRef.current + 1;
+    consecutiveMistakesRef.current = mistakeCount;
     setConsecutiveMistakes(mistakeCount);
     if (mistakeCount === 1) {
       void showLineTranslation();
@@ -1227,6 +1232,12 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
       replayPhrase();
     }
     if (mistakeCount < 2) return;
+    const correctBankItem = round.bank.find((item) => sameWord(item.text, nextBlank.core));
+    if (correctBankItem) {
+      setEliminatedBankIds((current) => current.includes(correctBankItem.id)
+        ? current
+        : [...current, correctBankItem.id]);
+    }
 
     if (mistakeMix && userId && phrase) {
       setMistakeCorrectStreak(0);
@@ -1296,6 +1307,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
       mixRoundMistakesRef.current += 1;
       setMixRoundMistakes(mixRoundMistakesRef.current);
     }
+    consecutiveMistakesRef.current = 0;
     setConsecutiveMistakes(0);
     const filledIds = [...round.filledIds, nextBlank.id];
     setRound({
@@ -1500,7 +1512,9 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
   function registerCorrectAnswer(bankItemId?: string) {
     if (!nextBlank || !round || loadingPhrase || mixRoundModal || sprintResult) return;
     ensureSprintStarted();
+    consecutiveMistakesRef.current = 0;
     setConsecutiveMistakes(0);
+    setEliminatedBankIds([]);
     phraseCorrectCountRef.current += 1;
     if (sprintTarget > 0 && !sprintCompletedRef.current) {
       sprintWordsRef.current += 1;
@@ -1555,6 +1569,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
     const normalizedLetter = letter.normalize("NFC");
     if (isKeyboardLayoutMismatch(normalizedLetter, sourceLanguage)) {
       showKeyboardLayoutWarning();
+      registerWrongAnswer();
       return;
     }
     if (normalizeLetter(normalizedLetter) !== normalizeLetter(firstLetterOf(nextBlank))) {
@@ -1579,7 +1594,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
       }
     }
     if (!sameWord(item.text, nextBlank.core)) {
-      const revealCorrectWord = consecutiveMistakes + 1 >= 2;
+      const revealCorrectWord = consecutiveMistakesRef.current + 1 >= 2;
       registerWrongAnswer();
       return revealCorrectWord
         ? round.bank.find((bankItem) => sameWord(bankItem.text, nextBlank.core))?.id ?? null
@@ -1653,11 +1668,21 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
       }
       if (event.key.length !== 1 || !/\p{L}/u.test(event.key)) return;
       if (phrase?.gameMode === "fill-blanks") {
-        if (!round || !nextBlank || normalizeLetter(event.key) !== normalizeLetter(firstLetterOf(nextBlank))) return;
-        const correctItem = round.bank.find((item) => !item.used && sameWord(item.text, nextBlank.core));
-        if (!correctItem) return;
+        if (!round || !nextBlank) return;
         event.preventDefault();
-        pickWordHandlerRef.current(correctItem);
+        const keyMatchesFirstLetter = normalizeLetter(event.key) === normalizeLetter(firstLetterOf(nextBlank));
+        if (keyMatchesFirstLetter) {
+          const correctItem = round.bank.find((item) => !item.used && sameWord(item.text, nextBlank.core));
+          if (!correctItem) return;
+          pickWordHandlerRef.current(correctItem);
+        } else {
+          const wrongItem = round.bank.find((item) => !item.used && !sameWord(item.text, nextBlank.core));
+          if (wrongItem) {
+            pickWordHandlerRef.current(wrongItem);
+          } else {
+            registerWrongAnswer();
+          }
+        }
         return;
       }
       event.preventDefault();
@@ -2301,7 +2326,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
 
       {phrase?.gameMode === "fill-blanks" && round && (
         <div className={`flex flex-col ${focusOrder(30)}`}>
-          <WordBank compact items={round.bank} onPick={handlePickWord} disabled={loadingPhrase || (phrase.activeRecall && !playerReady)} showFirstLetterHint={!focusMode} resetKey={phraseInstanceId} />
+          <WordBank compact items={round.bank} onPick={handlePickWord} disabled={loadingPhrase || (phrase.activeRecall && !playerReady)} showFirstLetterHint={!focusMode} resetKey={phraseInstanceId} eliminatedIds={eliminatedBankIds} />
         </div>
       )}
 
