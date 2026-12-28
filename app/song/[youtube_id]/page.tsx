@@ -109,6 +109,16 @@ function SongPageContent() {
     playerRef.current?.play();
   }
 
+  useEffect(() => {
+    const target = Number(searchParams.get("t"));
+    if (!Number.isFinite(target) || target < 0 || lines.length === 0) return;
+    const timeoutId = window.setTimeout(() => {
+      playerRef.current?.seekTo(target);
+      playerRef.current?.play();
+    }, 300);
+    return () => window.clearTimeout(timeoutId);
+  }, [lines.length, searchParams]);
+
   const playGameLine = useCallback((seconds: number) => {
     const player = playerRef.current;
     if (!player) return;
