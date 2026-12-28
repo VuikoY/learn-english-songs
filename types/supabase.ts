@@ -44,15 +44,6 @@ export type Database = {
               Update: { user_id?: string; course_id?: string; completed_review_rounds?: number; is_completed?: boolean; last_mix_completed_at?: string | null; mix_position?: number; mix_phrase_ids?: unknown; mix_phrase_memory?: unknown; mix_results?: unknown; mix_started_at?: string | null; updated_at?: string }
               Relationships: [{ foreignKeyName: "user_course_progress_course_id_fkey"; columns: ["course_id"]; isOneToOne: false; referencedRelation: "courses"; referencedColumns: ["id"] }]
             }
-            "collection_items": {
-              Row: { id: string; collection_id: string; user_id: string; song_id: string | null; video_id: string | null; video_title: string | null; source_language: string; line_text: string; start_time: number; end_time: number; broken_at: string | null; has_hardcoded_subs: boolean; created_at: string }
-              Insert: { id?: string; collection_id: string; user_id: string; song_id?: string | null; video_id?: string | null; video_title?: string | null; source_language?: string; line_text: string; start_time: number; end_time: number; broken_at?: string | null; has_hardcoded_subs?: boolean; created_at?: string }
-              Update: { id?: string; collection_id?: string; user_id?: string; song_id?: string | null; video_id?: string | null; video_title?: string | null; source_language?: string; line_text?: string; start_time?: number; end_time?: number; broken_at?: string | null; has_hardcoded_subs?: boolean; created_at?: string }
-              Relationships: [
-                { foreignKeyName: "collection_items_collection_id_fkey"; columns: ["collection_id"]; isOneToOne: false; referencedRelation: "word_collections"; referencedColumns: ["id"] },
-                { foreignKeyName: "collection_items_song_id_fkey"; columns: ["song_id"]; isOneToOne: false; referencedRelation: "songs"; referencedColumns: ["id"] }
-              ]
-            }
             "word_collections": {
               Row: { id: string; user_id: string; title: string; source_language: string; is_public: boolean; items_jsonb: Json; created_at: string }
               Insert: { id?: string; user_id: string; title: string; source_language?: string; is_public?: boolean; items_jsonb?: Json; created_at?: string }
@@ -89,14 +80,14 @@ isOneToOne: false
                   ]
                 },"songs": {
                   Row: {
-                    "artist": string | null,"broken_at": string | null,"error_count": number,"last_error_code": number | null,"last_error_at": string | null,"content_type": string,"created_at": string,"created_by": string | null,"difficulty": string,"genre": string,"has_hardcoded_subs": boolean,"id": string,"is_public": boolean,"language": string,"raw_title": string | null,"thumbnail_url": string | null,"title": string,"youtube_id": string
+                    "artist": string | null,"content_type": string,"created_at": string,"created_by": string | null,"difficulty": string,"genre": string,"id": string,"is_public": boolean,"language": string,"raw_title": string | null,"thumbnail_url": string | null,"title": string,"youtube_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "artist"?: string | null,"broken_at"?: string | null,"error_count"?: number,"last_error_code"?: number | null,"last_error_at"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"has_hardcoded_subs"?: boolean,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title": string,"youtube_id": string
+                    "artist"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title": string,"youtube_id": string
                   }
                   Update: {
-                    "artist"?: string | null,"broken_at"?: string | null,"error_count"?: number,"last_error_code"?: number | null,"last_error_at"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"has_hardcoded_subs"?: boolean,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title"?: string,"youtube_id"?: string
+                    "artist"?: string | null,"content_type"?: string,"created_at"?: string,"created_by"?: string | null,"difficulty"?: string,"genre"?: string,"id"?: string,"is_public"?: boolean,"language"?: string,"raw_title"?: string | null,"thumbnail_url"?: string | null,"title"?: string,"youtube_id"?: string
                   }
                   Relationships: [
                     

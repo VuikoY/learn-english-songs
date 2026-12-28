@@ -22,15 +22,13 @@ export async function GET() {
   const auth = await adminDb();
   if ("response" in auth) return auth.response;
   const { admin } = auth;
-  const [songsResult, transcriptStatusResult, statsResult, collectionsResult] = await Promise.all([
-    admin.from("songs").select("id,youtube_id,title,error_count,last_error_code,last_error_at").gt("error_count", 0),
+  const [transcriptStatusResult, statsResult, collectionsResult] = await Promise.all([
     admin.from("transcripts").select("video_id,language,lines_json,broken_at").not("broken_at", "is", null),
     admin.from("youtube_video_error_stats").select("video_id,error_count,last_error_code,last_error_at").gt("error_count", 0),
     admin.from("word_collections").select("id,title,source_language,items_jsonb"),
   ]);
-  if (songsResult.error || transcriptStatusResult.error || statsResult.error || collectionsResult.error) {
+  if (transcriptStatusResult.error || statsResult.error || collectionsResult.error) {
     console.error("[api/admin/problem-videos] Could not load broken content", {
-      songs: songsResult.error?.code,
       transcripts: transcriptStatusResult.error?.code,
       stats: statsResult.error?.code,
       collections: collectionsResult.error?.code,
@@ -39,7 +37,6 @@ export async function GET() {
   }
 
   const videoIds = new Set<string>([
-    ...(songsResult.data ?? []).map((song) => song.youtube_id),
     ...(transcriptStatusResult.data ?? []).flatMap((transcript) => transcript.video_id ? [transcript.video_id] : []),
     ...(statsResult.data ?? []).map((stat) => stat.video_id),
   ]);
@@ -81,7 +78,6 @@ export async function GET() {
 
   for (const videoId of videoIds) {
     const song = songByVideo.get(videoId);
-    const songStats = (songsResult.data ?? []).find((item) => item.youtube_id === videoId);
     const stats = (statsResult.data ?? []).find((item) => item.video_id === videoId);
     const brokenAt = transcriptRows
       .filter((transcript) => transcript.video_id === videoId && transcript.broken_at)
@@ -93,9 +89,9 @@ export async function GET() {
       youtube_id: videoId,
       title: song?.title ?? videoId,
       broken_at: brokenAt,
-      error_count: stats?.error_count ?? songStats?.error_count ?? 0,
-      last_error_code: stats?.last_error_code ?? songStats?.last_error_code ?? null,
-      last_error_at: stats?.last_error_at ?? songStats?.last_error_at ?? null,
+      error_count: stats?.error_count ?? 0,
+      last_error_code: stats?.last_error_code ?? null,
+      last_error_at: stats?.last_error_at ?? null,
       items: [],
     });
   }
@@ -150,7 +146,6 @@ export async function PATCH(request: Request) {
   if (body.action === "restore-all") {
     const results = await Promise.all([
       admin.from("transcripts").update({ broken_at: null }).not("broken_at", "is", null),
-      admin.from("songs").update({ error_count: 0 }).gt("error_count", 0),
       admin.from("youtube_video_error_stats").update({ error_count: 0 }).gt("error_count", 0),
       admin.from("youtube_error_reports").delete().neq("video_id", ""),
     ]);
@@ -158,7 +153,6 @@ export async function PATCH(request: Request) {
   } else if (body.action === "restore-video" && typeof body.videoId === "string" && VIDEO_ID_PATTERN.test(body.videoId)) {
     const results = await Promise.all([
       admin.from("transcripts").update({ broken_at: null }).eq("video_id", body.videoId).not("broken_at", "is", null),
-      admin.from("songs").update({ error_count: 0 }).eq("youtube_id", body.videoId),
       admin.from("youtube_video_error_stats").update({ error_count: 0 }).eq("video_id", body.videoId),
       admin.from("youtube_error_reports").delete().eq("video_id", body.videoId),
     ]);

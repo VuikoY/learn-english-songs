@@ -16,7 +16,7 @@ import { notifyHardcodedSubsChanged } from "@/components/HardcodedSubsToggle";
 import { useVideoVisibility } from "@/context/VideoVisibilityContext";
 
 type SongTranscript = { lines_json: LyricLine[]; has_hardcoded_subs: boolean };
-type Song = { id: string; youtube_id: string; title: string; artist: string | null; is_public: boolean; has_hardcoded_subs: boolean; genre: SongGenre; difficulty: SongDifficulty; content_type: ContentType; transcripts?: SongTranscript | SongTranscript[] | null };
+type Song = { id: string; youtube_id: string; title: string; artist: string | null; is_public: boolean; genre: SongGenre; difficulty: SongDifficulty; content_type: ContentType; transcripts?: SongTranscript | SongTranscript[] | null };
 const contentTypeLabel = (type: ContentType, t: ReturnType<typeof useLanguage>["t"]) => ({ music_video: t("favorites.music"), movie_clip: t("favorites.movieClips"), interview: t("favorites.interviews"), podcast: t("favorites.podcasts"), shorts: t("favorites.shorts"), other: t("favorites.other") })[type];
 const videoEditorText = {
   ru: { label: "ID видео YouTube или ссылка", apply: "Применить видео", invalid: "Введите корректный ID из 11 символов или ссылку YouTube." },
@@ -83,7 +83,6 @@ export default function DashboardPage() {
       const transcript = Array.isArray(song.transcripts) ? song.transcripts[0] : song.transcripts;
       return {
         ...song,
-        has_hardcoded_subs: transcript?.has_hardcoded_subs ?? false,
         genre: song.genre as SongGenre,
         difficulty: song.difficulty as SongDifficulty,
         transcripts: transcript ? {
@@ -182,12 +181,12 @@ function SongEditor({ song, onSave, onDelete, text, uiLanguage }: { song: Song; 
   const [deleting,setDeleting]=useState(false); const [editorMessage,setEditorMessage]=useState("");
   const [genre,setGenre]=useState(song.genre); const [difficulty,setDifficulty]=useState(song.difficulty); const [contentType,setContentType]=useState(song.content_type); const labels=songMetadataLabels(uiLanguage);
   const [title,setTitle]=useState(song.title);
-  const [hasHardcodedSubs,setHasHardcodedSubs]=useState(song.has_hardcoded_subs);
+  const [hasHardcodedSubs,setHasHardcodedSubs]=useState(transcript?.has_hardcoded_subs ?? false);
   const [artist,setArtist]=useState(song.artist ?? "");
   const [videoId,setVideoId]=useState(song.youtube_id); const [videoInput,setVideoInput]=useState(song.youtube_id); const [videoError,setVideoError]=useState(""); const videoText=videoEditorText[uiLanguage];
   useEffect(() => { queueMicrotask(() => setLines(transcript?.lines_json ?? [])); }, [song.id, transcript]);
   useEffect(() => { queueMicrotask(() => { setTitle(song.title); setGenre(song.genre); setDifficulty(song.difficulty); setArtist(song.artist ?? ""); }); }, [song.title, song.artist, song.genre, song.difficulty]);
-  useEffect(() => { queueMicrotask(() => setHasHardcodedSubs(song.has_hardcoded_subs)); }, [song.has_hardcoded_subs]);
+  useEffect(() => { queueMicrotask(() => setHasHardcodedSubs(transcript?.has_hardcoded_subs ?? false)); }, [transcript?.has_hardcoded_subs]);
   async function handleSave() {
     if (saving) return;
     setSaving(true);
@@ -195,7 +194,7 @@ function SongEditor({ song, onSave, onDelete, text, uiLanguage }: { song: Song; 
       const saved = await onSave({ ...song, is_public: isPublic }, lines, genre, difficulty, contentType, artist, videoId, title, hasHardcodedSubs);
       if (saved) {
         setEditorMessage("");
-        if (hasHardcodedSubs !== song.has_hardcoded_subs || videoId !== song.youtube_id) {
+        if (hasHardcodedSubs !== (transcript?.has_hardcoded_subs ?? false) || videoId !== song.youtube_id) {
           setHideVideoOverride(null);
           notifyHardcodedSubsChanged(videoId, hasHardcodedSubs);
         }
