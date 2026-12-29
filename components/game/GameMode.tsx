@@ -32,6 +32,7 @@ import { calculateGameAccuracy } from "@/lib/game/accuracy";
 import { recordMistakeAttempt } from "@/lib/game/mistakes";
 import { isKeyboardLayoutMismatch } from "@/lib/game/keyboardLayout";
 import { syncAchievementEvent } from "@/lib/achievements";
+import { useMistakeTracking } from "@/context/MistakeTrackingContext";
 import {
   DIFFICULTIES,
   HIDE_RATIO,
@@ -86,6 +87,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
   const { t, sourceLanguage, targetLanguage } = useLanguage();
   const { incrementWordsToday, syncLearningActivity } = useDailyWordCounter();
   const { recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
+  const { mistakesEnabled } = useMistakeTracking();
   const activitySource = learningActivitySource ?? (songId ? "media" : "collection");
   const [lineTranslations, setLineTranslations] = useState<Record<string, string>>({});
   const [cachedLineTranslations, setCachedLineTranslations] = useState<Record<string, boolean>>({});
@@ -582,7 +584,7 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
         : [...current, correctBankItem.id]);
     }
 
-    if (count === 2 && userId) {
+    if (count === 2 && userId && mistakesEnabled === true) {
       const lineContext = getLineEditContext?.(round.lineIndex);
       const videoId = lineContext?.videoId ?? getLineYoutubeId?.(round.lineIndex) ?? youtubeId;
       const lineIndex = lineContext?.lineIndex ?? round.lineIndex;

@@ -8,6 +8,7 @@ import { useAuthState } from "@/context/AuthContext";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getMistakeCounts, type MistakeCounts } from "@/lib/game/mistakes";
+import { useMistakeTracking } from "@/context/MistakeTrackingContext";
 
 type Plan = {
   config: { daily_words_goal: number; mistakes_enabled: boolean; media_enabled: boolean; collection_enabled: boolean; sprint_enabled: boolean };
@@ -20,6 +21,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
   const router = useRouter();
   const { userId } = useAuthState();
   const { wordsToday } = useDailyWordCounter();
+  const { setMistakesEnabled } = useMistakeTracking();
   const [plan, setPlan] = useState(fallback);
   const [loadedPlanUserId, setLoadedPlanUserId] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
@@ -129,6 +131,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(plan.config[property])} onChange={(event) => {
                 const enabled = event.target.checked;
                 void save({ ...plan, config: { ...plan.config, [property]: enabled } });
+                if (key === "mistakes") setMistakesEnabled(enabled);
                 if (key === "sprint" && enabled && sprintTarget === 0) {
                   const target = 100;
                   setSprintTarget(target);

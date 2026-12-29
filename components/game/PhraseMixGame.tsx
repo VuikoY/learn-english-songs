@@ -29,6 +29,7 @@ import { syncAchievementEvent } from "@/lib/achievements";
 import { trackAnalyticsEvent } from "@/lib/analytics";
 import { isReportableYouTubeError } from "@/lib/reportBrokenVideo";
 import { getMistakeCounts, recordMistakeAttempt } from "@/lib/game/mistakes";
+import { useMistakeTracking } from "@/context/MistakeTrackingContext";
 import {
   loadOnboardingCollection,
   ONBOARDING_COLLECTION_IDS,
@@ -181,6 +182,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
   const { incrementWordsToday, syncLearningActivity } = useDailyWordCounter();
   const { loading: statsLoading, error: statsError, recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
   const { userId, loading: authLoading } = useAuthState();
+  const { mistakesEnabled } = useMistakeTracking();
   const [favoriteMedia, setFavoriteMedia] = useState(false);
   const [favoriteCollections, setFavoriteCollections] = useState(false);
   const [firstLetters, setFirstLetters] = useState(false);
@@ -1270,7 +1272,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
       });
     }
 
-    if (mistakeCount === 2 && userId && phrase && !mistakeMix) {
+    if (mistakeCount === 2 && userId && phrase && !mistakeMix && mistakesEnabled === true) {
       void recordMistakeAttempt({
         videoId: phrase.youtubeId,
         lineIndex: phrase.lineIndex,

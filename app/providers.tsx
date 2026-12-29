@@ -9,6 +9,7 @@ import type { LanguageSettings } from "@/types/game";
 import AchievementToast from "@/components/AchievementToast";
 import PostHogProvider from "@/components/PostHogProvider";
 import { VideoVisibilityProvider } from "@/context/VideoVisibilityContext";
+import { MistakeTrackingProvider } from "@/context/MistakeTrackingContext";
 
 export default function Providers({
   children,
@@ -35,8 +36,10 @@ export default function Providers({
         <DailyWordCounterProvider>
           <VideoVisibilityProvider>
             <TrainingStatsProvider>
-              {children}
-              <AchievementToast />
+              <MistakeTrackingProvider>
+                {children}
+                <AchievementToast />
+              </MistakeTrackingProvider>
             </TrainingStatsProvider>
           </VideoVisibilityProvider>
         </DailyWordCounterProvider>
