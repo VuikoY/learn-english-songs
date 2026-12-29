@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { useAuthState } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { PAGE_TEXT } from "@/lib/i18n/pages";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import SnippetPlayer from "@/components/SnippetPlayer";
 import CollectionSnippetRow, { type EditableCollectionSnippet } from "@/components/CollectionSnippetRow";
 import CollectionFavoriteButton from "@/components/CollectionFavoriteButton";
@@ -30,7 +29,6 @@ type CollectionSnippet = {
   lineText: string;
   start: number;
   duration: number;
-  hasHardcodedSubs?: boolean;
   allowDuplicate?: boolean;
 };
 type DraftSnippet = {
@@ -41,20 +39,7 @@ type DraftSnippet = {
   duration: number;
   text: string;
   source: "collection" | "db" | "youtube";
-  hasHardcodedSubs?: boolean;
 };
-
-async function loadHardcodedSubsByVideoId(videoIds: string[], language: string): Promise<Map<string, boolean>> {
-  const db = getSupabaseBrowserClient();
-  const uniqueIds = [...new Set(videoIds)];
-  if (!db || uniqueIds.length === 0) return new Map();
-  const { data, error } = await db.from("transcripts").select("video_id,has_hardcoded_subs").in("video_id", uniqueIds).eq("language", language);
-  if (error) {
-    console.error("[my-collections] Could not load hardcoded subtitle flags.", { code: error.code });
-    return new Map();
-  }
-  return new Map((data ?? []).map((transcript) => [transcript.video_id ?? "", transcript.has_hardcoded_subs]));
-}
 
 const SNIPPET_BATCH_SIZE = 5;
 
@@ -191,9 +176,9 @@ export default function MyCollectionsPage() {
     setLoadingCollectionContent((current) => ({ ...current, [collection.id]: true }));
     try {
       const response = await fetch(`/api/word-collections/${encodeURIComponent(collection.id)}/items`, { cache: "no-store" });
-      const payload = await response.json().catch(() => null) as { items?: Array<{ id: string; video_id: string; video_title: string; line_text: string; start_time: number; end_time: number; has_hardcoded_subs: boolean }> } | null;
+      const payload = await response.json().catch(() => null) as { items?: Array<{ id: string; video_id: string; video_title: string; line_text: string; start_time: number; end_time: number }> } | null;
       if (!response.ok || !Array.isArray(payload?.items)) throw new Error("COLLECTIONS_FAILED");
-      const snippetsForCollection = payload.items.map((item): CollectionSnippet => ({ id: item.id, collectionId: collection.id, videoId: item.video_id, songTitle: item.video_title, lineText: item.line_text, start: roundToTenth(item.start_time), duration: roundDurationToTenth(item.end_time - item.start_time), hasHardcodedSubs: item.has_hardcoded_subs }));
+      const snippetsForCollection = payload.items.map((item): CollectionSnippet => ({ id: item.id, collectionId: collection.id, videoId: item.video_id, songTitle: item.video_title, lineText: item.line_text, start: roundToTenth(item.start_time), duration: roundDurationToTenth(item.end_time - item.start_time) }));
       setSnippets((current) => ({ ...current, [collection.id]: snippetsForCollection }));
       setPersistedSnippets((current) => ({ ...current, [collection.id]: snippetsForCollection }));
       setLoadedCollections((current) => ({ ...current, [collection.id]: true }));
@@ -222,8 +207,7 @@ export default function MyCollectionsPage() {
       if (!response.ok || !Array.isArray(result?.snippets) || !result.snippets.every(isDraftSnippet)) {
         throw new Error("SNIPPET_SEARCH_FAILED");
       }
-      const hardcodedSubsByVideoId = await loadHardcodedSubsByVideoId(result.snippets.map((snippet) => snippet.video_id), sourceLanguage);
-      const foundSnippets = result.snippets.map((snippet, index) => ({ ...snippet, hasHardcodedSubs: hardcodedSubsByVideoId.get(snippet.video_id) ?? false, id: `${snippet.video_id}:${snippet.start}:${index}` }));
+      const foundSnippets = result.snippets.map((snippet, index) => ({ ...snippet, id: `${snippet.video_id}:${snippet.start}:${index}` }));
       setDraft(foundSnippets.slice(0, 10));
       setHasMoreSnippets(foundSnippets.length > 0);
       setDraftLanguage(sourceLanguage);
@@ -297,8 +281,7 @@ export default function MyCollectionsPage() {
         .filter((snippet) => !alreadyIncluded.has(snippet.video_id))
         .slice(0, SNIPPET_BATCH_SIZE)
         .map((snippet, index) => ({ ...snippet, id: `${snippet.video_id}:${snippet.start}:${draft.length + index}` }));
-      const hardcodedSubsByVideoId = await loadHardcodedSubsByVideoId(additions.map((snippet) => snippet.video_id), sourceLanguage);
-      setDraft((current) => [...current, ...additions.map((snippet) => ({ ...snippet, hasHardcodedSubs: hardcodedSubsByVideoId.get(snippet.video_id) ?? false }))]);
+      setDraft((current) => [...current, ...additions]);
       setHasMoreSnippets(additions.length > 0);
       setSearchWarning(result.warning === "YOUTUBE_SEARCH_FAILED");
     } catch (error) {
@@ -661,9 +644,7 @@ export default function MyCollectionsPage() {
           start: roundToTenth(item.start),
           duration: roundDurationToTenth(item.duration),
         }));
-      const hardcodedSubsByVideoId = await loadHardcodedSubsByVideoId(additions.map((item) => item.videoId), collection.sourceLanguage);
-      const flaggedAdditions = additions.map((item) => ({ ...item, hasHardcodedSubs: hardcodedSubsByVideoId.get(item.videoId) ?? false }));
-      setSnippets((previous) => ({ ...previous, [collectionId]: [...(previous[collectionId] ?? []), ...flaggedAdditions] }));
+      setSnippets((previous) => ({ ...previous, [collectionId]: [...(previous[collectionId] ?? []), ...additions] }));
       setCollectionAddWarningId(result.warning === "YOUTUBE_SEARCH_FAILED" ? collectionId : null);
       if (additions.length === 0) setCollectionAddNoResultsId(collectionId);
     } catch (error) {
@@ -780,7 +761,6 @@ export default function MyCollectionsPage() {
                         videoId={playingSnippet.video_id}
                         startTime={playingSnippet.start}
                         endTime={playingSnippet.start + playingSnippet.duration}
-                        hasHardcodedSubs={playingSnippet.hasHardcodedSubs}
                         onTimeUpdate={() => undefined}
                         onPlayingChange={() => undefined}
                         onEnded={() => undefined}
@@ -939,7 +919,6 @@ export default function MyCollectionsPage() {
                             videoId={playingCollectionSnippet.videoId}
                             startTime={playingCollectionSnippet.start}
                             endTime={playingCollectionSnippet.start + playingCollectionSnippet.duration}
-                            hasHardcodedSubs={playingCollectionSnippet.hasHardcodedSubs}
                             onTimeUpdate={() => undefined}
                             onPlayingChange={() => undefined}
                             onEnded={() => undefined}

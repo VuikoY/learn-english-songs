@@ -69,7 +69,7 @@ export async function GET(_request: Request, { params }: Context) {
   const transcriptDb = transcriptAdmin ?? db;
   const [transcriptResult, songsResult] = await Promise.all([
     videoIds.length
-      ? transcriptDb.from("transcripts").select("video_id,language,lines_json,has_hardcoded_subs").in("video_id", videoIds)
+      ? transcriptDb.from("transcripts").select("video_id,language,lines_json").in("video_id", videoIds)
       : Promise.resolve({ data: [], error: null }),
     videoIds.length
       ? db.from("songs").select("id,youtube_id,title").in("youtube_id", videoIds)
@@ -103,7 +103,6 @@ export async function GET(_request: Request, { params }: Context) {
       line_text: line.text,
       start_time: line.start,
       end_time: line.start + line.duration,
-      has_hardcoded_subs: transcript?.has_hardcoded_subs ?? false,
     }];
   });
   const unique = new Map<string, CollectionPhrase>();
@@ -122,7 +121,6 @@ export async function GET(_request: Request, { params }: Context) {
       startTime: Number(item.start_time),
       endTime: Number(item.end_time),
       songId: item.song_id ?? "",
-      hasHardcodedSubs: item.has_hardcoded_subs,
       collectionId: item.collection_id,
       collectionOwner: false,
       authorId: null,
@@ -236,7 +234,6 @@ type CollectionPhrase = {
   startTime: number;
   endTime: number;
   songId: string;
-  hasHardcodedSubs?: boolean;
   collectionId: string;
   collectionOwner: boolean;
   authorId: string | null;

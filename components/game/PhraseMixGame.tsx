@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, LockKeyhole, SlidersHorizontal, X } from "lucide-react";
+import { SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
 import { useAuthState } from "@/context/AuthContext";
@@ -56,7 +56,6 @@ type Phrase = {
   sourceSlug: string;
   isPublic: boolean | null;
   isFavorite: boolean;
-  hasHardcodedSubs?: boolean;
   activeRecall?: boolean;
   gameMode?: "fill-blanks" | "first-letter";
   previousLine?: { text: string; start: number; duration: number };
@@ -75,7 +74,6 @@ export type CourseMixPhrase = {
   startTime: number;
   endTime: number;
   songId: string;
-  hasHardcodedSubs?: boolean;
   collectionId?: string;
   collectionOwner?: boolean;
 };
@@ -111,7 +109,6 @@ export type MistakeMixPhrase = {
   startTime: number;
   endTime: number;
   songId: string;
-  hasHardcodedSubs?: boolean;
   correctStreak: number;
 };
 
@@ -605,7 +602,6 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
           lineIndex: item.lineIndex,
           start: item.startTime,
           duration: Math.max(0, item.endTime - item.startTime),
-          hasHardcodedSubs: item.hasHardcodedSubs,
           sourceType: "media",
           sourceTitle: item.songTitle,
           sourceSlug: item.youtubeId,
@@ -648,7 +644,6 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
           lineIndex: item.lineIndex,
           start: item.startTime,
           duration: Math.max(0, item.endTime - item.startTime),
-          hasHardcodedSubs: item.hasHardcodedSubs,
           sourceType: "collection",
           sourceTitle: item.songTitle,
           sourceSlug: item.collectionId ?? "",
@@ -722,7 +717,6 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
                   lineIndex: item.sourceLineIndex ?? 0,
                   start: item.startTime,
                   duration: item.endTime - item.startTime,
-                  hasHardcodedSubs: item.hasHardcodedSubs,
                   sourceType: "collection",
                   sourceTitle: collection.title,
                   sourceSlug: collection.id,
@@ -1711,7 +1705,6 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
       videoId={phrase.youtubeId}
       snippetRange={{ start: phrase.start, end: phrase.start + phrase.duration }}
       snippetHotkey={false}
-      hasHardcodedSubs={phrase.hasHardcodedSubs}
       autoPlay={false}
       onReady={() => setPlayerReady(true)}
       onPlayerError={handlePlayerError}
@@ -1725,7 +1718,6 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
     />
   ) : (
     <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black" aria-busy={loadingPhrase}>
-      {loadingPhrase && <span className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-neutral-300" role="status"><Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("game.phraseMix.next")}</span>}
     </div>
   );
   const lineEditContext: TranscriptEditContext | undefined = phrase ? {
@@ -2014,24 +2006,21 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
       )}
       <div className={`relative ${focusMode ? "mx-10 w-[calc(100%-80px)]" : compactMobileLayout ? "w-full max-md:mx-10 max-md:w-[calc(100%-80px)]" : "w-full"} ${focusOrder(10)}`}>
         {videoPlayer}
-        {courseMix && courseSkipPaused && (
-          <div role="status" className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-xl bg-black/90 px-6 text-center text-sm text-white">
-            <p>{t("game.skipLimit")}</p>
-            <Button type="button" size="sm" onClick={() => {
-              recordCoursePhrase(true);
-              advanceCoursePhrase();
-            }}>
-              {t("game.phraseMix.skip")}
-            </Button>
-          </div>
-        )}
-        {phrase?.activeRecall && (
-          <div className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-xl bg-zinc-950/75 px-6 text-center text-white backdrop-blur-sm transition-opacity duration-500 ${rewardRevealed ? "pointer-events-none opacity-0" : "opacity-100"}`} role="status" aria-hidden={rewardRevealed}>
-            <LockKeyhole className="size-9 text-primary" aria-hidden="true" />
-            <p className="max-w-md text-lg font-semibold sm:text-xl">{t("collections.activeRecallOverlay")}</p>
-          </div>
-        )}
       </div>
+      {courseMix && courseSkipPaused && (
+        <div role="status" className="flex flex-wrap items-center justify-center gap-3 rounded-lg border p-3 text-center text-sm">
+          <p>{t("game.skipLimit")}</p>
+          <Button type="button" size="sm" onClick={() => {
+            recordCoursePhrase(true);
+            advanceCoursePhrase();
+          }}>
+            {t("game.phraseMix.skip")}
+          </Button>
+        </div>
+      )}
+      {phrase?.activeRecall && !rewardRevealed && (
+        <p role="status" className="text-center text-sm text-muted-foreground">{t("collections.activeRecallOverlay")}</p>
+      )}
       {(compactMobileLayout || focusMode) && (
       <div className={`absolute inset-y-0 right-0.5 z-20 w-9 ${focusMode ? "flex" : "hidden max-md:flex"}`}>
         {(!courseMix || focusMode) && (
@@ -2332,8 +2321,6 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
 
       {!courseMix && <div className="order-[49] hidden max-md:block"><TrainingStatsBar hideToday /></div>}
 
-      {!phrase && loadingPhrase && <p className={`flex items-center justify-center gap-2 rounded-xl border bg-card p-5 text-sm text-muted-foreground ${focusOrder(30)}`} role="status"><Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("game.phraseMix.next")}</p>}
-      {phrase && loadingPhrase && <span className="sr-only" role="status">{t("game.phraseMix.next")}</span>}
       {error === "empty" && <p role="status" className="text-sm text-muted-foreground">{t("game.phraseMix.noPhrases")}</p>}
       {error === "load" && (
         <div className="flex items-center gap-2">

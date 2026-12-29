@@ -6,7 +6,7 @@ import LearningModeControls from "@/components/LearningModeControls";
 import GameMode from "@/components/game/GameMode";
 import TrainingStatsBar from "@/components/game/TrainingStatsBar";
 import SnippetPlayer, { type SnippetPlayerHandle } from "@/components/SnippetPlayer";
-import { Headphones, LockKeyhole, Sparkles } from "lucide-react";
+import { Headphones, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
 import { usePersistentState } from "@/lib/storage/usePersistentState";
@@ -28,7 +28,6 @@ export type CollectionLearningItem = {
   authorId: string | null;
   sourceLineIndex: number | null;
   sourceLines: LyricLine[];
-  hasHardcodedSubs?: boolean;
   collectionId?: string;
   collectionOwner?: boolean;
 };
@@ -396,7 +395,6 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
             videoId={currentEntry.item.youtubeId}
             startTime={currentEntry.item.startTime}
             endTime={currentEntry.item.endTime}
-            hasHardcodedSubs={currentEntry.item.hasHardcodedSubs}
             autoPlay={trainingMode === "listening" && autoPlay}
             onTimeUpdate={(seconds) => handleTimeUpdate(position, seconds)}
             onPlayingChange={onPlayingChange}
@@ -404,19 +402,11 @@ export default function CollectionLearningSession({ items, initialPosition = 0, 
             onError={() => setPlayerError(true)}
             onPlayerError={(errorCode) => handleSnippetPlayerError(position, errorCode)}
           />
-          {unavailableNotice && unavailableNotice !== "video" && (
-            <div role="status" className="absolute inset-0 z-20 flex items-center justify-center rounded-xl bg-black/90 px-6 text-center text-sm text-white">
-              {unavailableNotice === "limit" ? t("game.skipLimit") : t("collections.videoUnavailable")}
-            </div>
-          )}
-          {trainingMode === "active-recall" && (
-            <div className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-xl bg-zinc-950/75 px-6 text-center text-white backdrop-blur-sm transition-opacity duration-500 ${rewardRevealedLineIndex === position ? "pointer-events-none opacity-0" : "opacity-100"}`} role="status" aria-hidden={rewardRevealedLineIndex === position}>
-              <LockKeyhole className="size-9 text-primary" aria-hidden="true" />
-              <p className="max-w-md text-lg font-semibold sm:text-xl">{t("collections.activeRecallOverlay")}</p>
-            </div>
-          )}
         </div>
       </div>
+      {trainingMode === "active-recall" && rewardRevealedLineIndex !== position && (
+        <p role="status" className="text-center text-sm text-muted-foreground">{t("collections.activeRecallOverlay")}</p>
+      )}
       <TrainingStatsBar />
       {playerError && <p role="alert" className="text-sm text-destructive">{t("collections.playerError")}</p>}
       {unavailableNotice && (

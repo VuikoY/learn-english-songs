@@ -5,9 +5,6 @@ import YouTube, { type YouTubeEvent, type YouTubeProps, type YouTubePlayer as YT
 import { AUDIO_END_BUFFER_SECONDS, AUDIO_START_BUFFER_SECONDS } from "@/lib/lyricTiming";
 import { isReportableYouTubeError, reportBrokenVideo } from "@/lib/reportBrokenVideo";
 import { useLanguage } from "@/context/LanguageContext";
-import { useVideoVisibility } from "@/context/VideoVisibilityContext";
-import SnippetOverlay from "@/components/SnippetOverlay";
-import { VIDEO_SUBS_CHANGE_EVENT } from "@/components/HardcodedSubsToggle";
 
 export type SnippetPlayerHandle = {
   replay: () => void;
@@ -28,7 +25,6 @@ type Props = {
   onEnded: () => void;
   onError: () => void;
   onPlayerError?: (errorCode: number) => boolean;
-  hasHardcodedSubs?: boolean;
 };
 
 const STATE_ENDED = 0;
@@ -36,13 +32,10 @@ const STATE_PLAYING = 1;
 const POLL_INTERVAL_MS = 100;
 
 const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPlayer(
-  { itemId, videoId, startTime, endTime, autoPlay = true, onTimeUpdate, onPlayingChange, onEnded, onError, onPlayerError, hasHardcodedSubs = false },
+  { itemId, videoId, startTime, endTime, autoPlay = true, onTimeUpdate, onPlayingChange, onEnded, onError, onPlayerError },
   ref,
 ) {
   const { t } = useLanguage();
-  const { hideVideoOverride } = useVideoVisibility();
-  const [resolvedHasHardcodedSubs, setResolvedHasHardcodedSubs] = useState(hasHardcodedSubs);
-  const effectiveHideVideo = hideVideoOverride ?? resolvedHasHardcodedSubs;
   const bufferedStartTime = Math.max(0, startTime - AUDIO_START_BUFFER_SECONDS);
   const bufferedEndTime = endTime + AUDIO_END_BUFFER_SECONDS;
   const playerRef = useRef<YTPlayer | null>(null);
@@ -56,17 +49,7 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
   const previewingLineRef = useRef(false);
   const rangeFinishedRef = useRef<(() => void) | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [hasEnded, setHasEnded] = useState(false);
   const [unavailableError, setUnavailableError] = useState(false);
-  useEffect(() => setResolvedHasHardcodedSubs(hasHardcodedSubs), [hasHardcodedSubs]);
-  useEffect(() => {
-    function onFlagChange(event: Event) {
-      const detail = (event as CustomEvent<{ videoId?: unknown; hasHardcodedSubs?: unknown }>).detail;
-      if (detail?.videoId === videoId && typeof detail.hasHardcodedSubs === "boolean") setResolvedHasHardcodedSubs(detail.hasHardcodedSubs);
-    }
-    window.addEventListener(VIDEO_SUBS_CHANGE_EVENT, onFlagChange);
-    return () => window.removeEventListener(VIDEO_SUBS_CHANGE_EVENT, onFlagChange);
-  }, [videoId]);
   onEndedRef.current = onEnded;
   onTimeUpdateRef.current = onTimeUpdate;
   onErrorRef.current = onError;
@@ -77,7 +60,6 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
     const previewingLine = previewingLineRef.current;
     const endTime = previewEndTimeRef.current ?? bufferedEndTime;
     endedRef.current = true;
-    setHasEnded(true);
     playerRef.current?.pauseVideo();
     playerRef.current?.seekTo(endTime, true);
     setIsPlaying(false);
@@ -112,7 +94,6 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
       const player = playerRef.current;
       if (!player) return;
       endedRef.current = false;
-      setHasEnded(false);
       previewEndTimeRef.current = null;
       previewingLineRef.current = false;
       rangeFinishedRef.current = null;
@@ -124,7 +105,6 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
       const player = playerRef.current;
       if (!player) return;
       endedRef.current = false;
-      setHasEnded(false);
       previewEndTimeRef.current = null;
       previewingLineRef.current = false;
       rangeFinishedRef.current = null;
@@ -180,18 +160,17 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
     return () => window.clearInterval(timerId);
   }, [bufferedEndTime, finishSnippet, isPlaying]);
 
-  const activateOverlay = useCallback((hideVideo = resolvedHasHardcodedSubs) => {
-    if (isPlaying && !hideVideo) {
+  const activateSnippet = useCallback(() => {
+    if (isPlaying) {
       playerRef.current?.pauseVideo();
       return;
     }
     endedRef.current = false;
-    setHasEnded(false);
     previewingLineRef.current = false;
     previewEndTimeRef.current = bufferedEndTime;
     playerRef.current?.seekTo(bufferedStartTime, true);
     playerRef.current?.playVideo();
-  }, [bufferedEndTime, bufferedStartTime, isPlaying, resolvedHasHardcodedSubs]);
+  }, [bufferedEndTime, bufferedStartTime, isPlaying]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -200,11 +179,11 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
       if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/u.test(target.tagName))) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      activateOverlay(effectiveHideVideo);
+      activateSnippet();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activateOverlay, effectiveHideVideo]);
+  }, [activateSnippet]);
 
   function handleReady(event: YouTubeEvent) {
     playerRef.current = event.target;
@@ -222,7 +201,6 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
   function handleStateChange(event: YouTubeEvent<number>) {
     setIsPlaying(event.data === STATE_PLAYING);
     if (event.data === STATE_PLAYING) setUnavailableError(false);
-    if (event.data === STATE_PLAYING) setHasEnded(false);
     onPlayingChange(event.data === STATE_PLAYING);
     if (event.data === STATE_ENDED) finishSnippet();
   }
@@ -233,7 +211,6 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
     playerVars: {
       autoplay: 0,
       controls: 1,
-      disablekb: 1,
       playsinline: 1,
       rel: 0,
       origin: typeof window !== "undefined" ? window.location.origin : undefined,
@@ -241,21 +218,20 @@ const SnippetPlayer = forwardRef<SnippetPlayerHandle, Props>(function SnippetPla
   };
 
   return (
-    <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
-      <YouTube
-        className="h-full w-full"
-        iframeClassName="h-full w-full"
-        opts={opts}
-        onReady={handleReady}
-        onStateChange={handleStateChange}
-        onError={handlePlayerError}
-      />
-      {unavailableError && (
-        <div role="status" className="absolute inset-0 flex items-center justify-center bg-black/90 px-6 text-center text-sm text-white">
-          {t("game.videoUnavailablePlayer")}
-        </div>
-      )}
-      {!unavailableError && <SnippetOverlay isPlaying={isPlaying} hasPlayed={hasEnded} hasHardcodedSubs={resolvedHasHardcodedSubs} onActivate={activateOverlay} />}
+    <div>
+      <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
+        <YouTube
+          className="h-full w-full"
+          iframeClassName="h-full w-full"
+          opts={opts}
+          onReady={handleReady}
+          onStateChange={handleStateChange}
+          onError={handlePlayerError}
+        />
+      </div>
+      {unavailableError ? (
+        <p role="status" className="mt-2 text-sm text-destructive">{t("game.videoUnavailablePlayer")}</p>
+      ) : null}
     </div>
   );
 });

@@ -86,8 +86,7 @@ export async function loadOnboardingCollection(
       typeof item.video_id !== "string" || typeof item.video_title !== "string" ||
       typeof item.line_text !== "string" || typeof item.start_time !== "number" ||
       typeof item.end_time !== "number" || typeof item.source_line_index !== "number" ||
-      !Number.isInteger(item.source_line_index) ||
-      typeof item.has_hardcoded_subs !== "boolean"
+      !Number.isInteger(item.source_line_index)
     ) return [];
     const sourceLines = Array.isArray(item.lines_json) ? item.lines_json as unknown as LyricLine[] : [];
     const sourceLineIndex = item.source_line_index;
@@ -100,7 +99,6 @@ export async function loadOnboardingCollection(
       startTime: item.start_time,
       endTime: item.end_time,
       songId: typeof item.song_id === "string" ? item.song_id : "",
-      hasHardcodedSubs: item.has_hardcoded_subs,
       authorId: typeof item.created_by === "string" ? item.created_by : null,
       sourceLineIndex,
       sourceLines,

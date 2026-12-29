@@ -7,4 +7,5 @@
 - [Mistake Tracking](../.agents/skills/mistake-tracking/SKILL.md) - rules for recording consecutive wrong answers in training flows.
 - [Keyboard Layout Feedback](../.agents/skills/keyboard-layout-feedback/SKILL.md) - shared detection and warning behavior for incorrect keyboard layouts.
 - [SEO and Semantics](../.agents/skills/seo-and-semantics/SKILL.md) - heading hierarchy, accessible thumbnails, internal links, and SSR-safe media randomization.
+- [YouTube Player Interactivity](../.agents/skills/youtube-player-interactivity/SKILL.md) - keep YouTube iframes fully visible and interactive, with no overlapping UI.
 - [Skill Registry Maintenance](../.agents/skills/skill-registry-maintenance/SKILL.md) - rules for registering every new project skill in repository instructions.

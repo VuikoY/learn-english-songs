@@ -36,7 +36,6 @@ async function saveSongTranscript(
     videoId: string;
     language: string;
     lines: unknown;
-    hasHardcodedSubs?: boolean;
   },
 ) {
   const lookup = await admin.from("transcripts")
@@ -58,7 +57,6 @@ async function saveSongTranscript(
     lines_json: lines,
     is_verified: false,
     verified: false,
-    ...(typeof input.hasHardcodedSubs === "boolean" ? { has_hardcoded_subs: input.hasHardcodedSubs } : {}),
   };
   const write = existing
     ? await admin.from("transcripts").update(values).eq("id", existing.id)
@@ -119,7 +117,7 @@ export async function PATCH(request: Request) {
   if (!db) return NextResponse.json({ error: "Supabase is not configured." }, { status: 503 });
   const { data: { user } } = await db.auth.getUser();
   if (!user || user.is_anonymous) return NextResponse.json({ code: "SIGN_IN_REQUIRED" }, { status: 401 });
-  const body = await request.json().catch(() => null) as { intent?: unknown; id?: unknown; lines?: unknown; isPublic?: unknown; hasHardcodedSubs?: unknown; genre?: unknown; difficulty?: unknown; contentType?: unknown; artist?: unknown; videoId?: unknown; title?: unknown } | null;
+  const body = await request.json().catch(() => null) as { intent?: unknown; id?: unknown; lines?: unknown; isPublic?: unknown; genre?: unknown; difficulty?: unknown; contentType?: unknown; artist?: unknown; videoId?: unknown; title?: unknown } | null;
   if (body?.intent === "transcript") {
     if (typeof body.id !== "string" || !Array.isArray(body.lines) || !body.lines.length || body.lines.length > 5000 || body.lines.some((line) => !isTranscriptLine(line))) {
       return NextResponse.json({ code: "INVALID_LINE" }, { status: 400 });
@@ -146,7 +144,6 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ saved: true, lines: transcriptWrite.lines });
   }
   if (!body || typeof body.id !== "string" || !Array.isArray(body.lines) || body.lines.some((x) => !x || typeof x.text !== "string" || typeof x.start !== "number" || typeof x.duration !== "number")) return NextResponse.json({ error: "Invalid subtitle data." }, { status: 400 });
-  if (body.hasHardcodedSubs !== undefined && typeof body.hasHardcodedSubs !== "boolean") return NextResponse.json({ code: "INVALID_VIDEO_SUBTITLE_FLAG" }, { status: 400 });
   let newVideoId: string | undefined;
   if (body.videoId !== undefined) {
     const parsedVideoId = typeof body.videoId === "string" ? extractVideoId(body.videoId) : null;
@@ -216,7 +213,6 @@ export async function PATCH(request: Request) {
       videoId: song.youtube_id,
       language: song.language,
       lines: body.lines,
-      hasHardcodedSubs: typeof body.hasHardcodedSubs === "boolean" ? body.hasHardcodedSubs : undefined,
     });
     if (transcriptWrite.error) {
       logDatabaseError("new transcript link", transcriptWrite.error);
@@ -231,7 +227,6 @@ export async function PATCH(request: Request) {
     videoId: song.youtube_id,
     language: song.language,
     lines: body.lines,
-    hasHardcodedSubs: typeof body.hasHardcodedSubs === "boolean" ? body.hasHardcodedSubs : undefined,
   });
   if (transcriptWrite.error) {
     logDatabaseError("transcript update", transcriptWrite.error);

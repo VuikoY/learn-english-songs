@@ -48,7 +48,7 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
     return null;
   }
   const { data: transcript, error: transcriptError } = await transcriptDb.from("transcripts")
-    .select("lines_json,has_hardcoded_subs")
+    .select("lines_json")
     .eq("video_id", row.youtube_id)
     .eq("language", sourceLanguage)
     .maybeSingle();
@@ -56,7 +56,6 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
     console.error("[api/phrase-mix] Transcript metadata lookup failed", { code: transcriptError.code });
     return null;
   }
-  const hasHardcodedSubs = transcript?.has_hardcoded_subs ?? false;
   const collectionItemId = row.collection_item_id === null
     ? null
     : wordCollectionItemId({ video_id: row.youtube_id, line_id: row.collection_item_id });
@@ -98,7 +97,6 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
       text: row.line_text,
       start: row.start_time,
       duration: row.duration,
-      hasHardcodedSubs,
       isCollectionCompleted,
       ...source,
     };
@@ -135,7 +133,6 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
     text: timing.text,
     start: timing.start,
     duration: timing.duration,
-    hasHardcodedSubs,
     ...source,
     previousLine: toLine(transcript.lines_json[row.line_index - 1]),
     nextLine: toLine(transcript.lines_json[row.line_index + 1]),

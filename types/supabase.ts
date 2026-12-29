@@ -94,14 +94,14 @@ isOneToOne: false
                   ]
                 },"transcripts": {
                   Row: {
-                    "broken_at": string | null,"created_at": string,"has_hardcoded_subs": boolean,"id": string,"is_verified": boolean,"language": string | null,"lines_json": NonNullable<Json>,"song_id": string | null,"submitted_by": string | null,"updated_at": string,"verified": boolean,"video_id": string | null
+                    "broken_at": string | null,"created_at": string,"id": string,"is_verified": boolean,"language": string | null,"lines_json": NonNullable<Json>,"song_id": string | null,"submitted_by": string | null,"updated_at": string,"verified": boolean,"video_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "broken_at"?: string | null,"created_at"?: string,"has_hardcoded_subs"?: boolean,"id"?: string,"is_verified"?: boolean,"language"?: string | null,"lines_json": NonNullable<Json>,"song_id"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"verified"?: boolean,"video_id"?: string | null
+                    "broken_at"?: string | null,"created_at"?: string,"id"?: string,"is_verified"?: boolean,"language"?: string | null,"lines_json": NonNullable<Json>,"song_id"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"verified"?: boolean,"video_id"?: string | null
                   }
                   Update: {
-                    "broken_at"?: string | null,"created_at"?: string,"has_hardcoded_subs"?: boolean,"id"?: string,"is_verified"?: boolean,"language"?: string | null,"lines_json"?: NonNullable<Json>,"song_id"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"verified"?: boolean,"video_id"?: string | null
+                    "broken_at"?: string | null,"created_at"?: string,"id"?: string,"is_verified"?: boolean,"language"?: string | null,"lines_json"?: NonNullable<Json>,"song_id"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"verified"?: boolean,"video_id"?: string | null
                   }
                   Relationships: [
                     {

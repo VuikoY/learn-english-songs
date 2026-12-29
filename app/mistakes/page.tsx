@@ -49,17 +49,16 @@ export default async function MistakesPage() {
       ? supabase.from("songs").select("id,youtube_id,title").in("youtube_id", videoIds)
       : Promise.resolve({ data: [] }),
     videoIds.length
-      ? supabase.from("transcripts").select("video_id,lines_json,has_hardcoded_subs").in("video_id", videoIds).eq("language", settings.sourceLanguage)
+      ? supabase.from("transcripts").select("video_id,lines_json").in("video_id", videoIds).eq("language", settings.sourceLanguage)
       : Promise.resolve({ data: [] }),
   ]);
 
   const songsByVideoId = new Map((songs ?? []).map((song) => [song.youtube_id, song]));
-  const transcriptsByVideoId = new Map<string, { lines: LyricLine[]; hasHardcodedSubs: boolean }>();
+  const transcriptsByVideoId = new Map<string, { lines: LyricLine[] }>();
   for (const transcript of transcripts ?? []) {
     if (!transcript.video_id || !Array.isArray(transcript.lines_json)) continue;
     transcriptsByVideoId.set(transcript.video_id, {
       lines: transcript.lines_json as unknown as LyricLine[],
-      hasHardcodedSubs: transcript.has_hardcoded_subs,
     });
   }
 
@@ -78,7 +77,6 @@ export default async function MistakesPage() {
       startTime: line.start,
       endTime: line.start + line.duration,
       songId: song?.id ?? "",
-      hasHardcodedSubs: transcript.hasHardcodedSubs,
       correctStreak: mistake.correct_streak,
     });
   }

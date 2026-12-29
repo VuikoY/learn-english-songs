@@ -51,12 +51,12 @@ function WordCollectionContent() {
       const selected = collectionsPayload.collections.find((item) => item.id === collectionId);
       if (!selected) throw new Error("COLLECTION_NOT_FOUND");
       const itemsResponse = await fetch(`/api/word-collections/${encodeURIComponent(collectionId)}/items`, { cache: "no-store" });
-      const itemsPayload = await itemsResponse.json().catch(() => null) as { items?: Array<{ id: string; line_id: string; video_id: string; source_line_index: number; video_title: string; created_by: string | null; line_text: string; start_time: number; end_time: number; has_hardcoded_subs: boolean; lines_json: unknown }> } | null;
+      const itemsPayload = await itemsResponse.json().catch(() => null) as { items?: Array<{ id: string; line_id: string; video_id: string; source_line_index: number; video_title: string; created_by: string | null; line_text: string; start_time: number; end_time: number; lines_json: unknown }> } | null;
       if (!itemsResponse.ok || !Array.isArray(itemsPayload?.items)) throw new Error("COLLECTIONS_FAILED");
       const loadedItems = itemsPayload.items.map((item): CollectionLearningItem => {
         const sourceLines = Array.isArray(item.lines_json) ? item.lines_json as unknown as LyricLine[] : [];
         const sourceLineIndex = item.source_line_index;
-        return { id: item.id, youtubeId: item.video_id, songTitle: item.video_title, lineText: item.line_text, startTime: item.start_time, endTime: item.end_time, songId: "", hasHardcodedSubs: item.has_hardcoded_subs, authorId: item.created_by, sourceLineIndex: sourceLineIndex < 0 ? null : sourceLineIndex, sourceLines, collectionId, collectionOwner: selected.isOwner };
+        return { id: item.id, youtubeId: item.video_id, songTitle: item.video_title, lineText: item.line_text, startTime: item.start_time, endTime: item.end_time, songId: "", authorId: item.created_by, sourceLineIndex: sourceLineIndex < 0 ? null : sourceLineIndex, sourceLines, collectionId, collectionOwner: selected.isOwner };
       });
       setCollection(selected);
       setItems(loadedItems);

@@ -12,10 +12,8 @@ import { Loader2, Trash2 } from "lucide-react";
 import { SONG_DIFFICULTIES, SONG_GENRES, songMetadataLabels, type SongDifficulty, type SongGenre } from "@/lib/songMetadata";
 import { CONTENT_TYPES, type ContentType } from "@/components/SongCatalog";
 import SongSearch from "@/components/SongSearch";
-import { notifyHardcodedSubsChanged } from "@/components/HardcodedSubsToggle";
-import { useVideoVisibility } from "@/context/VideoVisibilityContext";
 
-type SongTranscript = { lines_json: LyricLine[]; has_hardcoded_subs: boolean };
+type SongTranscript = { lines_json: LyricLine[] };
 type Song = { id: string; youtube_id: string; title: string; artist: string | null; is_public: boolean; genre: SongGenre; difficulty: SongDifficulty; content_type: ContentType; transcripts?: SongTranscript | SongTranscript[] | null };
 const contentTypeLabel = (type: ContentType, t: ReturnType<typeof useLanguage>["t"]) => ({ music_video: t("favorites.music"), movie_clip: t("favorites.movieClips"), interview: t("favorites.interviews"), podcast: t("favorites.podcasts"), shorts: t("favorites.shorts"), other: t("favorites.other") })[type];
 const videoEditorText = {
@@ -69,11 +67,11 @@ export default function DashboardPage() {
     const db = getSupabaseBrowserClient();
     if (!db || !userId) return;
     type DashboardSongRow = { id: string; youtube_id: string; title: string; artist: string | null; is_public: boolean; genre: string; difficulty: string; content_type: ContentType; transcripts: SongTranscript | SongTranscript[] | null };
-    const query = await db.from("songs").select("id,youtube_id,title,artist,is_public,genre,difficulty,content_type,transcripts(lines_json,has_hardcoded_subs)").eq("created_by", userId).eq("language", sourceLanguage).order("created_at", { ascending: false });
+    const query = await db.from("songs").select("id,youtube_id,title,artist,is_public,genre,difficulty,content_type,transcripts(lines_json)").eq("created_by", userId).eq("language", sourceLanguage).order("created_at", { ascending: false });
     let rows: DashboardSongRow[];
     if (query.error) {
       console.error("[dashboard] Could not load song metadata columns; trying legacy schema.", query.error.code);
-      const legacy = await db.from("songs").select("id,youtube_id,title,is_public,transcripts(lines_json,has_hardcoded_subs)").eq("created_by", userId).eq("language", sourceLanguage).order("created_at", { ascending: false });
+      const legacy = await db.from("songs").select("id,youtube_id,title,is_public,transcripts(lines_json)").eq("created_by", userId).eq("language", sourceLanguage).order("created_at", { ascending: false });
       if (legacy.error) console.error("[dashboard] Legacy song query failed.", legacy.error.code);
       rows = (legacy.data ?? []).map((song) => ({ ...song, artist: null, genre: "other", difficulty: "intermediate", content_type: "music_video" })) as unknown as DashboardSongRow[];
     } else {
@@ -87,7 +85,6 @@ export default function DashboardPage() {
         difficulty: song.difficulty as SongDifficulty,
         transcripts: transcript ? {
           lines_json: transcript.lines_json as unknown as LyricLine[],
-          has_hardcoded_subs: transcript.has_hardcoded_subs,
         } : null,
       };
     }));
@@ -128,8 +125,8 @@ export default function DashboardPage() {
     finally { setBusy(false); setSaving(false); }
   }
 
-  async function saveSong(song: Song, editedLines: LyricLine[], editedGenre: SongGenre, editedDifficulty: SongDifficulty, editedContentType: ContentType, editedArtist: string, editedVideoId: string, editedTitle: string, hasHardcodedSubs: boolean): Promise<boolean> {
-    const response = await fetch("/api/songs", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: song.id, isPublic: song.is_public, genre: editedGenre, difficulty: editedDifficulty, contentType: editedContentType, artist: editedArtist, videoId: editedVideoId, title: editedTitle, hasHardcodedSubs, lines: editedLines }) });
+  async function saveSong(song: Song, editedLines: LyricLine[], editedGenre: SongGenre, editedDifficulty: SongDifficulty, editedContentType: ContentType, editedArtist: string, editedVideoId: string, editedTitle: string): Promise<boolean> {
+    const response = await fetch("/api/songs", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: song.id, isPublic: song.is_public, genre: editedGenre, difficulty: editedDifficulty, contentType: editedContentType, artist: editedArtist, videoId: editedVideoId, title: editedTitle, lines: editedLines }) });
     const result: unknown = await response.json().catch(() => null);
     if (!response.ok && typeof result === "object" && result !== null && "code" in result && result.code === "INVALID_ARTIST") {
       setMessage(t("globalSearch.invalidArtist"));
@@ -173,31 +170,24 @@ export default function DashboardPage() {
   </main>;
 }
 
-function SongEditor({ song, onSave, onDelete, text, uiLanguage, role }: { song: Song; onSave: (song: Song, lines: LyricLine[], genre: SongGenre, difficulty: SongDifficulty, contentType: ContentType, artist: string, videoId: string, title: string, hasHardcodedSubs: boolean) => Promise<boolean>; onDelete: (songId: string) => Promise<boolean>; text: (typeof PAGE_TEXT)["ru"]; uiLanguage: keyof typeof PAGE_TEXT; role: "user" | "admin" }) {
+function SongEditor({ song, onSave, onDelete, text, uiLanguage, role }: { song: Song; onSave: (song: Song, lines: LyricLine[], genre: SongGenre, difficulty: SongDifficulty, contentType: ContentType, artist: string, videoId: string, title: string) => Promise<boolean>; onDelete: (songId: string) => Promise<boolean>; text: (typeof PAGE_TEXT)["ru"]; uiLanguage: keyof typeof PAGE_TEXT; role: "user" | "admin" }) {
   const { t } = useLanguage();
-  const { setHideVideoOverride } = useVideoVisibility();
   const transcript = Array.isArray(song.transcripts) ? song.transcripts[0] : song.transcripts;
   const [lines,setLines]=useState(transcript?.lines_json??[]); const [isPublic,setIsPublic]=useState(song.is_public); const [open,setOpen]=useState(false); const [saving,setSaving]=useState(false);
   const [deleting,setDeleting]=useState(false); const [editorMessage,setEditorMessage]=useState("");
   const [genre,setGenre]=useState(song.genre); const [difficulty,setDifficulty]=useState(song.difficulty); const [contentType,setContentType]=useState(song.content_type); const labels=songMetadataLabels(uiLanguage);
   const [title,setTitle]=useState(song.title);
-  const [hasHardcodedSubs,setHasHardcodedSubs]=useState(transcript?.has_hardcoded_subs ?? false);
   const [artist,setArtist]=useState(song.artist ?? "");
   const [videoId,setVideoId]=useState(song.youtube_id); const [videoInput,setVideoInput]=useState(song.youtube_id); const [videoError,setVideoError]=useState(""); const videoText=videoEditorText[uiLanguage];
   useEffect(() => { queueMicrotask(() => setLines(transcript?.lines_json ?? [])); }, [song.id, transcript]);
   useEffect(() => { queueMicrotask(() => { setTitle(song.title); setGenre(song.genre); setDifficulty(song.difficulty); setArtist(song.artist ?? ""); }); }, [song.title, song.artist, song.genre, song.difficulty]);
-  useEffect(() => { queueMicrotask(() => setHasHardcodedSubs(transcript?.has_hardcoded_subs ?? false)); }, [transcript?.has_hardcoded_subs]);
   async function handleSave() {
     if (saving) return;
     setSaving(true);
     try {
-      const saved = await onSave({ ...song, is_public: isPublic }, lines, genre, difficulty, contentType, artist, videoId, title, hasHardcodedSubs);
+      const saved = await onSave({ ...song, is_public: isPublic }, lines, genre, difficulty, contentType, artist, videoId, title);
       if (saved) {
         setEditorMessage("");
-        if (hasHardcodedSubs !== (transcript?.has_hardcoded_subs ?? false) || videoId !== song.youtube_id) {
-          setHideVideoOverride(null);
-          notifyHardcodedSubsChanged(videoId, hasHardcodedSubs);
-        }
       }
     }
     finally { setSaving(false); }
@@ -215,5 +205,5 @@ function SongEditor({ song, onSave, onDelete, text, uiLanguage, role }: { song: 
       setDeleting(false);
     }
   }
-  return <details open={open} className="rounded-lg border p-4" onToggle={event=>setOpen(event.currentTarget.open)}><summary className="cursor-pointer font-medium">{title} <span className="text-sm text-muted-foreground">({isPublic?text.public:text.private})</span></summary><div className="mt-3 space-y-3"><div className="flex flex-wrap items-center gap-3"><Link className="text-sm text-primary underline" href={`/song/${videoId}`}>{text.openTrainer}</Link><button type="button" disabled={saving||deleting} aria-label={text.deleteMedia} title={text.deleteMedia} className="inline-flex items-center gap-2 rounded border border-destructive/60 px-3 py-2 text-sm text-destructive disabled:cursor-not-allowed disabled:opacity-60" onClick={()=>void handleDelete()}>{deleting?<Loader2 className="size-4 animate-spin" aria-hidden="true"/>:<Trash2 className="size-4" aria-hidden="true"/>}{deleting?text.deleting:text.deleteMedia}</button>{role === "admin" && <label className="flex items-center gap-2 whitespace-nowrap text-sm"><input type="checkbox" checked={isPublic} onChange={event=>setIsPublic(event.target.checked)}/> {text.publicSong}</label>}<label className="flex items-center gap-2 whitespace-nowrap text-sm"><input type="checkbox" checked={hasHardcodedSubs} onChange={event=>setHasHardcodedSubs(event.target.checked)}/> {t("player.videoHasHardcodedSubs")}</label><label className="flex items-center gap-2 whitespace-nowrap text-sm"><span>{t("favorites.category")}</span><select className="h-9 rounded border bg-background px-2" value={contentType} onChange={event=>setContentType(event.target.value as ContentType)}>{CONTENT_TYPES.map(type=><option key={type} value={type}>{contentTypeLabel(type,t)}</option>)}</select></label><label className="flex items-center gap-2 whitespace-nowrap text-sm"><span>{labels.genre}</span><select className="h-9 max-w-52 rounded border bg-background px-2" value={genre} onChange={event=>setGenre(event.target.value as SongGenre)}>{SONG_GENRES.map((item)=><option key={item} value={item}>{labels.genres[item]}</option>)}</select></label><label className="flex items-center gap-2 whitespace-nowrap text-sm"><span>{labels.difficulty}</span><select className="h-9 rounded border bg-background px-2" value={difficulty} onChange={event=>setDifficulty(event.target.value as SongDifficulty)}>{SONG_DIFFICULTIES.map((item)=><option key={item} value={item}>{labels.difficulties[item]}</option>)}</select></label></div><label className="grid max-w-xl gap-1 text-sm"><span>{text.songTitle}</span><input maxLength={200} className="h-10 rounded border bg-background px-3" value={title} onChange={event=>setTitle(event.target.value)}/></label><label className="grid max-w-xl gap-1 text-sm"><span>{t("search.artist")}</span><input maxLength={200} className="h-10 rounded border bg-background px-3" value={artist} onChange={event=>setArtist(event.target.value)}/></label><div className="flex flex-col gap-2 sm:flex-row"><label className="grid flex-1 gap-1 text-sm"><span>{videoText.label}</span><input className="h-10 rounded border bg-background px-3" value={videoInput} onChange={event=>{setVideoInput(event.target.value);setVideoError("");}} aria-invalid={Boolean(videoError)} aria-describedby={videoError?`video-id-error-${song.id}`:undefined}/></label><button type="button" className="self-end rounded border px-3 py-2" onClick={()=>{const nextVideoId=extractVideoId(videoInput);if(!nextVideoId){setVideoError(videoText.invalid);return;}if(nextVideoId!==videoId)setHasHardcodedSubs(false);setVideoId(nextVideoId);setVideoInput(nextVideoId);setVideoError("");}}>{videoText.apply}</button></div>{videoError&&<p id={`video-id-error-${song.id}`} role="alert" className="text-sm text-destructive">{videoError}</p>}{editorMessage&&<p role="status" className="text-sm text-muted-foreground">{editorMessage}</p>}{open&&<TranscriptTimingEditor videoId={videoId} lines={lines} onLinesChange={setLines}/>}<button disabled={saving} className="inline-flex items-center gap-2 rounded bg-primary px-3 py-2 text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60" onClick={()=>void handleSave()}>{saving&&<Loader2 className="size-4 animate-spin" aria-hidden="true"/>}{saving?t("common.saving"):text.saveChanges}</button></div></details>;
+  return <details open={open} className="rounded-lg border p-4" onToggle={event=>setOpen(event.currentTarget.open)}><summary className="cursor-pointer font-medium">{title} <span className="text-sm text-muted-foreground">({isPublic?text.public:text.private})</span></summary><div className="mt-3 space-y-3"><div className="flex flex-wrap items-center gap-3"><Link className="text-sm text-primary underline" href={`/song/${videoId}`}>{text.openTrainer}</Link><button type="button" disabled={saving||deleting} aria-label={text.deleteMedia} title={text.deleteMedia} className="inline-flex items-center gap-2 rounded border border-destructive/60 px-3 py-2 text-sm text-destructive disabled:cursor-not-allowed disabled:opacity-60" onClick={()=>void handleDelete()}>{deleting?<Loader2 className="size-4 animate-spin" aria-hidden="true"/>:<Trash2 className="size-4" aria-hidden="true"/>}{deleting?text.deleting:text.deleteMedia}</button>{role === "admin" && <label className="flex items-center gap-2 whitespace-nowrap text-sm"><input type="checkbox" checked={isPublic} onChange={event=>setIsPublic(event.target.checked)}/> {text.publicSong}</label>}<label className="flex items-center gap-2 whitespace-nowrap text-sm"><span>{t("favorites.category")}</span><select className="h-9 rounded border bg-background px-2" value={contentType} onChange={event=>setContentType(event.target.value as ContentType)}>{CONTENT_TYPES.map(type=><option key={type} value={type}>{contentTypeLabel(type,t)}</option>)}</select></label><label className="flex items-center gap-2 whitespace-nowrap text-sm"><span>{labels.genre}</span><select className="h-9 max-w-52 rounded border bg-background px-2" value={genre} onChange={event=>setGenre(event.target.value as SongGenre)}>{SONG_GENRES.map((item)=><option key={item} value={item}>{labels.genres[item]}</option>)}</select></label><label className="flex items-center gap-2 whitespace-nowrap text-sm"><span>{labels.difficulty}</span><select className="h-9 rounded border bg-background px-2" value={difficulty} onChange={event=>setDifficulty(event.target.value as SongDifficulty)}>{SONG_DIFFICULTIES.map((item)=><option key={item} value={item}>{labels.difficulties[item]}</option>)}</select></label></div><label className="grid max-w-xl gap-1 text-sm"><span>{text.songTitle}</span><input maxLength={200} className="h-10 rounded border bg-background px-3" value={title} onChange={event=>setTitle(event.target.value)}/></label><label className="grid max-w-xl gap-1 text-sm"><span>{t("search.artist")}</span><input maxLength={200} className="h-10 rounded border bg-background px-3" value={artist} onChange={event=>setArtist(event.target.value)}/></label><div className="flex flex-col gap-2 sm:flex-row"><label className="grid flex-1 gap-1 text-sm"><span>{videoText.label}</span><input className="h-10 rounded border bg-background px-3" value={videoInput} onChange={event=>{setVideoInput(event.target.value);setVideoError("");}} aria-invalid={Boolean(videoError)} aria-describedby={videoError?`video-id-error-${song.id}`:undefined}/></label><button type="button" className="self-end rounded border px-3 py-2" onClick={()=>{const nextVideoId=extractVideoId(videoInput);if(!nextVideoId){setVideoError(videoText.invalid);return;}setVideoId(nextVideoId);setVideoInput(nextVideoId);setVideoError("");}}>{videoText.apply}</button></div>{videoError&&<p id={`video-id-error-${song.id}`} role="alert" className="text-sm text-destructive">{videoText.invalid}</p>}{editorMessage&&<p role="status" className="text-sm text-muted-foreground">{editorMessage}</p>}{open&&<TranscriptTimingEditor videoId={videoId} lines={lines} onLinesChange={setLines}/>}<button disabled={saving} className="inline-flex items-center gap-2 rounded bg-primary px-3 py-2 text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60" onClick={()=>void handleSave()}>{saving&&<Loader2 className="size-4 animate-spin" aria-hidden="true"/>}{saving?t("common.saving"):text.saveChanges}</button></div></details>;
 }

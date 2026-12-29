@@ -8,7 +8,6 @@ import { TrainingStatsProvider } from "@/context/TrainingStatsContext";
 import type { LanguageSettings } from "@/types/game";
 import AchievementToast from "@/components/AchievementToast";
 import PostHogProvider from "@/components/PostHogProvider";
-import { VideoVisibilityProvider } from "@/context/VideoVisibilityContext";
 import { MistakeTrackingProvider } from "@/context/MistakeTrackingContext";
 
 export default function Providers({
@@ -34,14 +33,12 @@ export default function Providers({
         countryCode={countryCode}
       >
         <DailyWordCounterProvider>
-          <VideoVisibilityProvider>
-            <TrainingStatsProvider>
-              <MistakeTrackingProvider>
-                {children}
-                <AchievementToast />
-              </MistakeTrackingProvider>
-            </TrainingStatsProvider>
-          </VideoVisibilityProvider>
+          <TrainingStatsProvider>
+            <MistakeTrackingProvider>
+              {children}
+              <AchievementToast />
+            </MistakeTrackingProvider>
+          </TrainingStatsProvider>
         </DailyWordCounterProvider>
       </LanguageProvider>
     </AuthProvider>

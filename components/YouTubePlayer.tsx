@@ -13,9 +13,6 @@ import YouTube, { type YouTubeEvent, type YouTubePlayer as YTPlayer } from "reac
 import { AUDIO_END_BUFFER_SECONDS, AUDIO_START_BUFFER_SECONDS } from "@/lib/lyricTiming";
 import { isReportableYouTubeError, reportBrokenVideo } from "@/lib/reportBrokenVideo";
 import { useLanguage } from "@/context/LanguageContext";
-import { useVideoVisibility } from "@/context/VideoVisibilityContext";
-import SnippetOverlay from "@/components/SnippetOverlay";
-import { VIDEO_SUBS_CHANGE_EVENT } from "@/components/HardcodedSubsToggle";
 
 /**
  * Methods exposed to the parent component through a ref:
@@ -35,7 +32,7 @@ type Props = {
   videoId: string;
   autoPlay?: boolean;
   onReady?: () => void;
-  /** Return true when the parent handles an error and the player overlay should stay hidden. */
+  /** Return true when the parent handles the error. */
   onPlayerError?: (errorCode: number) => boolean;
   /** Called about four times per second while the video is playing. */
   onTimeUpdate?: (seconds: number) => void;
@@ -43,7 +40,6 @@ type Props = {
   onPlayingChange?: (isPlaying: boolean) => void;
   snippetRange?: { start: number; end: number };
   snippetHotkey?: boolean;
-  hasHardcodedSubs?: boolean;
 };
 
 // Player state codes from the YouTube IFrame API.
@@ -78,30 +74,16 @@ function readPlayerValue<T>(player: YTPlayer, read: () => T, fallback: T): T {
 }
 
 const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
-  { videoId, autoPlay = false, onReady, onPlayerError, onTimeUpdate, onPlayingChange, snippetRange, snippetHotkey = true, hasHardcodedSubs = false },
+  { videoId, autoPlay = false, onReady, onPlayerError, onTimeUpdate, onPlayingChange, snippetRange, snippetHotkey = true },
   ref,
 ) {
   const { t } = useLanguage();
-  const { hideVideoOverride } = useVideoVisibility();
-  const [resolvedHasHardcodedSubs, setResolvedHasHardcodedSubs] = useState(hasHardcodedSubs);
-  const effectiveHideVideo = hideVideoOverride ?? resolvedHasHardcodedSubs;
   // Store the YouTube player instance when it becomes ready.
   const playerRef = useRef<YTPlayer | null>(null);
   const rangeEndRef = useRef<number | null>(null);
   const rangeFinishedRef = useRef<(() => void) | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playerError, setPlayerError] = useState<number | null>(null);
-  const [handledPlayerError, setHandledPlayerError] = useState(false);
-  const [snippetHasPlayed, setSnippetHasPlayed] = useState(false);
-  useEffect(() => setResolvedHasHardcodedSubs(hasHardcodedSubs), [hasHardcodedSubs]);
-  useEffect(() => {
-    function onFlagChange(event: Event) {
-      const detail = (event as CustomEvent<{ videoId?: unknown; hasHardcodedSubs?: unknown }>).detail;
-      if (detail?.videoId === videoId && typeof detail.hasHardcodedSubs === "boolean") setResolvedHasHardcodedSubs(detail.hasHardcodedSubs);
-    }
-    window.addEventListener(VIDEO_SUBS_CHANGE_EVENT, onFlagChange);
-    return () => window.removeEventListener(VIDEO_SUBS_CHANGE_EVENT, onFlagChange);
-  }, [videoId]);
 
   const runPlayerCommand = useCallback((player: YTPlayer, command: () => void, attempt = 0): boolean => {
     try {
@@ -120,9 +102,9 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
     }
   }, []);
 
-  const replaySnippet = useCallback((hideVideo = resolvedHasHardcodedSubs) => {
+  const replaySnippet = useCallback(() => {
     if (!snippetRange) return;
-    if (isPlaying && !hideVideo) {
+    if (isPlaying) {
       const player = playerRef.current;
       if (player) runPlayerCommand(player, () => { void player.pauseVideo(); });
       return;
@@ -135,7 +117,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
       });
       rangeEndRef.current = started ? snippetRange.end + AUDIO_END_BUFFER_SECONDS : null;
     }
-  }, [isPlaying, resolvedHasHardcodedSubs, runPlayerCommand, snippetRange]);
+  }, [isPlaying, runPlayerCommand, snippetRange]);
 
   useEffect(() => {
     if (!snippetRange || !snippetHotkey) return;
@@ -145,11 +127,11 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
       if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/u.test(target.tagName))) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      replaySnippet(effectiveHideVideo);
+      replaySnippet();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [effectiveHideVideo, replaySnippet, snippetHotkey, snippetRange]);
+  }, [replaySnippet, snippetHotkey, snippetRange]);
 
   // Expose play, pause, seekTo, and volume controls to the parent component.
   useImperativeHandle(
@@ -241,7 +223,6 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
   const handleReady = (event: YouTubeEvent) => {
     playerRef.current = event.target;
     setPlayerError(null);
-    setHandledPlayerError(false);
     onReady?.();
     if (autoPlay) {
       runPlayerCommand(event.target, () => {
@@ -255,7 +236,6 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
     if (isReportableYouTubeError(event.data)) reportBrokenVideo(videoId, event.data);
     if (onPlayerError?.(event.data)) {
       setPlayerError(null);
-      setHandledPlayerError(true);
       return;
     }
     if (isReportableYouTubeError(event.data)) {
@@ -269,10 +249,8 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
   const handleStateChange = async (event: YouTubeEvent<number>) => {
     const playing = event.data === STATE_PLAYING;
     setIsPlaying(playing);
-    if (playing && snippetRange) setSnippetHasPlayed(true);
     if (playing) {
       setPlayerError(null);
-      setHandledPlayerError(false);
     }
     onPlayingChange?.(playing);
 
@@ -296,34 +274,33 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(function YouTubePlayer(
   };
 
   return (
-    // Keep a 16:9 aspect ratio at every width.
-    <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
-      <YouTube
-        videoId={videoId}
-        className="h-full w-full"
-        iframeClassName="h-full w-full"
-        opts={{
-          width: "100%",
-          height: "100%",
-          playerVars: {
-            autoplay: autoPlay ? 1 : 0,
-            cc_load_policy: 0,
-            iv_load_policy: 3,
-            rel: 0, // Do not show related videos from other channels.
-            playsinline: 1, // Keep playback inline on iOS.
-            origin: typeof window !== "undefined" ? window.location.origin : undefined,
-          },
-        }}
-        onReady={handleReady}
-        onStateChange={handleStateChange}
-        onError={handleError}
-      />
-      {handledPlayerError && <div className="absolute inset-0 bg-black" aria-hidden="true" />}
-      {snippetRange && playerError === null && !handledPlayerError && <SnippetOverlay isPlaying={isPlaying} hasPlayed={snippetHasPlayed} hasHardcodedSubs={resolvedHasHardcodedSubs} onActivate={replaySnippet} />}
+    <div className="w-full">
+      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
+        <YouTube
+          videoId={videoId}
+          className="h-full w-full"
+          iframeClassName="h-full w-full"
+          opts={{
+            width: "100%",
+            height: "100%",
+            playerVars: {
+              autoplay: autoPlay ? 1 : 0,
+              cc_load_policy: 0,
+              iv_load_policy: 3,
+              rel: 0, // Do not show related videos from other channels.
+              playsinline: 1, // Keep playback inline on iOS.
+              origin: typeof window !== "undefined" ? window.location.origin : undefined,
+            },
+          }}
+          onReady={handleReady}
+          onStateChange={handleStateChange}
+          onError={handleError}
+        />
+      </div>
       {playerError !== null && (
         isReportableYouTubeError(playerError)
-          ? <div role="status" className="absolute inset-0 flex items-center justify-center bg-black/90 px-6 text-center text-sm text-white">{t("game.videoUnavailablePlayer")}</div>
-          : <p role="alert" className="absolute inset-x-0 bottom-0 bg-black/90 px-4 py-3 text-sm text-white">
+          ? <p role="status" className="mt-2 text-sm text-destructive">{t("game.videoUnavailablePlayer")}</p>
+          : <p role="alert" className="mt-2 text-sm text-destructive">
             {`YouTube could not play this video (error ${playerError}). Please try another video.`}
           </p>
       )}
