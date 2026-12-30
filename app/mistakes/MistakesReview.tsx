@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import PhraseMixGame, { type MistakeMixConfig, type MistakeMixPhrase } from "@/components/game/PhraseMixGame";
 import LearningPageSidebar from "@/components/LearningPageSidebar";
 import { useLanguage } from "@/context/LanguageContext";
-import { getMistakeCounts, type MistakeCounts } from "@/lib/game/mistakes";
+import { type MistakeCounts } from "@/lib/game/mistakes";
 
 type Props = {
   initialPhrases: MistakeMixPhrase[];
@@ -17,14 +17,6 @@ export default function MistakesReview({ initialPhrases, initialCounts }: Props)
   const [phrases, setPhrases] = useState(initialPhrases);
   const [counts, setCounts] = useState(initialCounts);
   const [queueComplete, setQueueComplete] = useState(initialPhrases.length === 0);
-
-  useEffect(() => {
-    let active = true;
-    void getMistakeCounts().then(({ data, error }) => {
-      if (active && !error && data) setCounts(data);
-    });
-    return () => { active = false; };
-  }, []);
 
   const handleResolved = (phraseId: string) => {
     setPhrases((current) => current.filter((phrase) => phrase.id !== phraseId));

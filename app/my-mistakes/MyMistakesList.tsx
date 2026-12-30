@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Trash2 } from "lucide-react";
 import LearningPageSidebar from "@/components/LearningPageSidebar";
 import { useLanguage } from "@/context/LanguageContext";
@@ -36,9 +36,49 @@ export default function MyMistakesList({ initialItems, initialCounts, loadError 
   const [filter, setFilter] = useState<Filter>("all");
   const [error, setError] = useState(loadError ? t("mistakesList.loadError") : "");
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [now] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
 
-  const readyCount = counts.due_count;
+  useEffect(() => {
+    const refreshNow = () => setNow(Date.now());
+    const intervalId = window.setInterval(refreshNow, 60_000);
+    window.addEventListener("focus", refreshNow);
+    document.addEventListener("visibilitychange", refreshNow);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", refreshNow);
+      document.removeEventListener("visibilitychange", refreshNow);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("mistakesDebug") !== "1") return;
+
+    const controller = new AbortController();
+    void Promise.all([
+      fetch("/api/my-mistakes/raw", { cache: "no-store", signal: controller.signal }),
+      fetch("/api/my-mistakes/transcript-matches", { cache: "no-store", signal: controller.signal }),
+    ]).then((responses) => {
+      const failedResponse = responses.find((response) => !response.ok);
+      if (failedResponse) {
+        console.error("[my-mistakes] Diagnostic API request failed", {
+          status: failedResponse.status,
+          url: failedResponse.url,
+        });
+      }
+    }).catch((reason: unknown) => {
+      if (!controller.signal.aborted) {
+        console.error("[my-mistakes] Could not load mistake diagnostics", {
+          errorType: reason instanceof Error ? reason.name : "UnknownError",
+        });
+      }
+    });
+
+    return () => controller.abort();
+  }, []);
+
+  const readyCount = items.filter(
+    (item) => new Date(item.nextReviewAt).getTime() <= now,
+  ).length;
 
   const visibleItems = useMemo(() => {
     if (filter === "ready") {

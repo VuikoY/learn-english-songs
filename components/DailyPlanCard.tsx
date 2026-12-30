@@ -17,7 +17,7 @@ type Plan = {
 const fallback: Plan = { config: { daily_words_goal: 300, mistakes_enabled: true, media_enabled: true, collection_enabled: true, sprint_enabled: true }, today: { date: "", media_done: false, collection_done: false, sprint_done: false } };
 
 export default function DailyPlanCard({ compact = false, onClose }: { compact?: boolean; onClose?: () => void }) {
-  const { t } = useLanguage();
+  const { t, sourceLanguage } = useLanguage();
   const router = useRouter();
   const { userId } = useAuthState();
   const { wordsToday } = useDailyWordCounter();
@@ -62,7 +62,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
     }
     let active = true;
     const loadCounts = () => {
-      void getMistakeCounts().then(({ data, error }) => {
+      void getMistakeCounts(sourceLanguage).then(({ data, error }) => {
         if (active && !error && data) setMistakeCounts(data);
         if (error) console.error("[daily-plan] Could not load mistake counts.", { code: error.message });
       });
@@ -82,7 +82,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
       active = false;
       window.removeEventListener("lingomix-mistake-counts-changed", handleCountsChanged);
     };
-  }, [userId]);
+  }, [sourceLanguage, userId]);
 
   useEffect(() => {
     if (!userId) return;

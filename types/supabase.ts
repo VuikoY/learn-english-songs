@@ -286,7 +286,7 @@ isOneToOne: false
               Returns: { correct_streak: number | null; resolved: boolean; total_count: number; due_count: number }[]
             }
             "get_mistake_counts": {
-              Args: Record<PropertyKey, never>
+              Args: { p_source_language?: string }
               Returns: { total_count: number; due_count: number; resolved_mistakes_count: number }[]
             }
           }

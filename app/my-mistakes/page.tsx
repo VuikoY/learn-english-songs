@@ -84,7 +84,10 @@ export default async function MyMistakesPage() {
     });
   }
 
-  const { data: countsRows, error: countsError } = await supabase.rpc("get_mistake_counts");
+  const { data: countsRows, error: countsError } = await supabase.rpc(
+    "get_mistake_counts",
+    { p_source_language: settings.sourceLanguage },
+  );
   if (mistakesError) console.error("[my-mistakes] Could not load mistakes.", { code: mistakesError.code });
   if (countsError) console.error("[my-mistakes] Could not load mistake counts.", { code: countsError.code });
   const counts = countsRows?.[0] ?? { total_count: 0, due_count: 0, resolved_mistakes_count: 0 };

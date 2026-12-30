@@ -47,11 +47,14 @@ export async function recordMistakeAttempt(attempt: MistakeAttempt) {
   return { data: state, error: null };
 }
 
-export async function getMistakeCounts() {
+export async function getMistakeCounts(sourceLanguage?: string) {
   const { client, error: authError } = await getAuthorizedClient();
   if (!client) return { data: null, error: authError };
 
-  const { data, error } = await client.rpc("get_mistake_counts");
+  const { data, error } = await client.rpc(
+    "get_mistake_counts",
+    sourceLanguage ? { p_source_language: sourceLanguage } : {},
+  );
   if (error) return { data: null, error };
   const counts = data[0];
   if (!counts) return { data: null, error: new Error("MISTAKE_COUNTS_UNAVAILABLE") };
