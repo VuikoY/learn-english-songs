@@ -1250,12 +1250,9 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
             due_count: attempt.due_count,
             resolved_mistakes_count: 0,
           });
-          mistakeMix.onResolved(`${phrase.youtubeId}:${phrase.lineIndex}`);
           window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {
             detail: { total_count: attempt.total_count, due_count: attempt.due_count },
           }));
-          setPhrase(null);
-          setRound(null);
         } else {
           console.error("[phrase-mix] Could not record a mistake-page attempt.", {
             code: recordError?.message ?? "MISTAKE_ATTEMPT_NOT_RECORDED",
@@ -1339,10 +1336,34 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
     if (!phrase) return;
     if (mistakeMix) {
       if (!answeredCorrectly) {
+        const mistakeId = `${phrase.youtubeId}:${phrase.lineIndex}`;
+        mistakeMix.onResolved(mistakeId);
         setPhrase(null);
         setRound(null);
+        void getMistakeCounts().then(({ data: counts, error: countsError }) => {
+          if (!countsError && counts) {
+            mistakeMix.onCountsChange(counts);
+            window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {
+              detail: counts,
+            }));
+          }
+        });
       }
-      if (answeredCorrectly && userId) {
+      if (answeredCorrectly && phraseMistakeCountRef.current > 0) {
+        const mistakeId = `${phrase.youtubeId}:${phrase.lineIndex}`;
+        mistakeMix.onResolved(mistakeId);
+        setPhrase(null);
+        setRound(null);
+        void getMistakeCounts().then(({ data: counts, error: countsError }) => {
+          if (!countsError && counts) {
+            mistakeMix.onCountsChange(counts);
+            window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {
+              detail: counts,
+            }));
+          }
+        });
+      }
+      if (answeredCorrectly && phraseMistakeCountRef.current === 0 && userId) {
         void recordMistakeAttempt({
           videoId: phrase.youtubeId,
           lineIndex: phrase.lineIndex,

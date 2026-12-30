@@ -186,7 +186,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
 
 function StatusMark({ done, className = "" }: { done: boolean; className?: string }) {
   return done
-    ? <span aria-hidden="true" className={`text-emerald-600 dark:text-emerald-400 ${className}`}>✓</span>
+    ? <span aria-hidden="true" className="text-emerald-600 dark:text-emerald-400">✓</span>
     : <span aria-hidden="true" className={`ml-0.5 size-1.5 shrink-0 rounded-full bg-muted-foreground/60 ${className}`} />;
 }
 
