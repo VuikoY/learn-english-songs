@@ -1216,7 +1216,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
   function registerWrongAnswer() {
     ensureSprintStarted();
     setShakeKey((value) => value + 1);
-    if (!mistakeMix) resetCurrentStreak();
+    resetCurrentStreak();
     if (!nextBlank || !round) return;
 
     const mistakeCount = consecutiveMistakesRef.current + 1;
@@ -1516,16 +1516,14 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
       setSprintWords(sprintWordsRef.current);
     }
     if (courseMix) setCourseLiveCorrect((current) => current + 1);
-    if (!courseMix && !mistakeMix) {
+    if (!courseMix) {
       mixRoundWordsPassedRef.current += 1;
       setMixRoundWordsPassed(mixRoundWordsPassedRef.current);
     }
-    if (!mistakeMix) {
-      incrementWordsToday();
-      activityWordsCoveredRef.current += 1;
-      activitySavedRef.current = false;
-    }
-    const sessionId = mistakeMix ? null : activitySessionIdRef.current;
+    incrementWordsToday();
+    activityWordsCoveredRef.current += 1;
+    activitySavedRef.current = false;
+    const sessionId = activitySessionIdRef.current;
     const wordsCovered = activityWordsCoveredRef.current;
     const filledIds = [...round.filledIds, nextBlank.id];
     const phraseCompletedCorrectly = round.revealedIds.length === 0 &&
@@ -1543,9 +1541,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
         }
       });
     }
-    if (!mistakeMix) {
-      void recordCorrectAnswer().then((saved) => { if (!saved) setError("save"); });
-    }
+    void recordCorrectAnswer().then((saved) => { if (!saved) setError("save"); });
     setRound({
       ...round,
       filledIds,
@@ -1802,7 +1798,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
             type="button"
             size="sm"
             variant="outline"
-            className={`row-start-1 h-8 w-fit shrink-0 justify-self-end gap-1.5 px-2.5 md:col-start-2 ${courseMix ? "inline-flex" : mistakeMix ? "hidden" : "hidden md:inline-flex"}`}
+            className={`row-start-1 h-8 w-fit shrink-0 justify-self-end gap-1.5 px-2.5 md:col-start-2 ${courseMix ? "inline-flex" : "hidden md:inline-flex"}`}
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen((open) => !open)}
           >

@@ -18,8 +18,8 @@ Before making any code change, read all relevant project skills below. Treat the
 - `.agents/skills/keyboard-layout-feedback/SKILL.md` — required when changing or adding exercise answer inputs or keyboard handling.
 - `.agents/skills/seo-and-semantics/SKILL.md` — required for page, heading, SEO, link, thumbnail, and SSR-safe media changes.
 - `.agents/skills/youtube-player-interactivity/SKILL.md` — required for YouTube player and surrounding layout changes; keep the iframe visible, uncovered, and interactive.
-- `.agents/skills/learning-activity-persistence/SKILL.md` — required for training flows that save Today's completed-word statistics.
 - `.agents/skills/mistake-tracking/SKILL.md` — required for every training flow that can accept a wrong answer, on any page or mode.
+- `.agents/skills/training-stats-persistence/SKILL.md` — required for every training page or answer mode; keep shared today's-words, streak, record, and learning-activity persistence working everywhere.
 - `.agents/skills/skill-registry-maintenance/SKILL.md` — required whenever creating or renaming a project skill.
 
 Read the relevant `SKILL.md` files before starting implementation, then follow their required behavior and completion checks.
