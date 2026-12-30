@@ -159,7 +159,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
         {plan.config.sprint_enabled && <li className="flex items-center gap-2 text-sm"><StatusMark done={plan.today.sprint_done} /><label htmlFor="daily-plan-sprint" className="shrink-0">{t("dailyPlan.sprint")}</label><select id="daily-plan-sprint" aria-label={t("game.phraseMix.sprint.label")} value={sprintTarget} onChange={(event) => { const target = Number(event.target.value); setSprintTarget(target); try { if (target === 0) localStorage.removeItem("lingo-clips:phrase-mix-sprint-target:v2"); else localStorage.setItem("lingo-clips:phrase-mix-sprint-target:v2", String(target)); } catch {} window.dispatchEvent(new CustomEvent("phrase-mix-sprint-target", { detail: target })); onClose?.(); router.push(`/?sprint=${target}`); }} className="ml-auto h-8 rounded-md border border-input bg-background px-2 text-xs"><option value={0}>{t("game.phraseMix.sprint.none")}</option><option value={100}>{t("game.phraseMix.sprint.words100")}</option><option value={200}>{t("game.phraseMix.sprint.words200")}</option><option value={500}>{t("game.phraseMix.sprint.words500")}</option><option value={1000}>{t("game.phraseMix.sprint.words1000")}</option></select></li>}
         {plan.config.mistakes_enabled && <li>
           <Link onClick={onClose} href="/mistakes" className="flex min-w-0 items-start gap-2 text-sm hover:text-primary">
-            <StatusMark done={Boolean(mistakeCounts && mistakeCounts.due_count === 0)} />
+            <StatusMark className="mt-1.5" done={Boolean(mistakeCounts && mistakeCounts.due_count === 0)} />
             <div className="min-w-0 flex-1">
               <span className="block">{t("dailyPlan.mistakes")}</span>
               <dl className="mt-1 space-y-0.5 text-right text-[11px] leading-4 text-muted-foreground">
@@ -184,9 +184,9 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
   </div>;
 }
 
-function StatusMark({ done }: { done: boolean }) {
+function StatusMark({ done, className = "" }: { done: boolean; className?: string }) {
   return done
-    ? <span aria-hidden="true" className="text-emerald-600 dark:text-emerald-400">✓</span>
-    : <span aria-hidden="true" className="ml-0.5 size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />;
+    ? <span aria-hidden="true" className={`text-emerald-600 dark:text-emerald-400 ${className}`}>✓</span>
+    : <span aria-hidden="true" className={`ml-0.5 size-1.5 shrink-0 rounded-full bg-muted-foreground/60 ${className}`} />;
 }
 

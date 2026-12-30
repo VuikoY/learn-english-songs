@@ -40,6 +40,7 @@ import {
   type OnboardingCollection,
 } from "@/lib/onboarding";
 import type { CollectionLearningItem } from "@/components/CollectionLearningSession";
+import type { LyricLine } from "@/lib/types";
 import type { LearningLanguage, Round } from "@/types/game";
 
 type Phrase = {
@@ -110,6 +111,8 @@ export type MistakeMixPhrase = {
   endTime: number;
   songId: string;
   correctStreak: number;
+  canEdit: boolean;
+  lines?: LyricLine[];
 };
 
 export type MistakeMixConfig = {
@@ -596,7 +599,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
         const item = mistakeMix.phrases[index];
         const nextPhrase: Phrase = {
           songId: item.songId,
-          canEdit: false,
+          canEdit: item.canEdit,
           youtubeId: item.youtubeId,
           text: item.lineText,
           lineIndex: item.lineIndex,
@@ -607,6 +610,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
           sourceSlug: item.youtubeId,
           isPublic: true,
           isFavorite: false,
+          lines: item.lines,
           gameMode: firstLetters ? "first-letter" : "fill-blanks",
         };
         phraseCorrectCountRef.current = 0;
@@ -2136,7 +2140,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
             </div>
           )}
           <div className="flex items-start gap-3">
-            {phrase && <div className={compactMobileLayout ? "hidden md:block" : "hidden sm:block"}><TranscriptTimingModal
+            {phrase && <div className={mistakeMix ? "shrink-0" : compactMobileLayout ? "hidden md:block" : "hidden sm:block"}><TranscriptTimingModal
               context={lineEditContext}
               onPause={() => playerRef.current?.pause()}
               onOpenChange={setTranscriptEditOpen}

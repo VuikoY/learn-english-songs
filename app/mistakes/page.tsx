@@ -46,7 +46,7 @@ export default async function MistakesPage() {
   const videoIds = [...new Set((mistakes ?? []).map((mistake) => mistake.video_id))];
   const [{ data: songs }, { data: transcripts }] = await Promise.all([
     videoIds.length
-      ? supabase.from("songs").select("id,youtube_id,title").in("youtube_id", videoIds)
+      ? supabase.from("songs").select("id,youtube_id,title,created_by").in("youtube_id", videoIds)
       : Promise.resolve({ data: [] }),
     videoIds.length
       ? supabase.from("transcripts").select("video_id,lines_json").in("video_id", videoIds).eq("language", settings.sourceLanguage)
@@ -78,6 +78,8 @@ export default async function MistakesPage() {
       endTime: line.start + line.duration,
       songId: song?.id ?? "",
       correctStreak: mistake.correct_streak,
+      canEdit: Boolean(song?.id && song.created_by === user.id),
+      lines: song?.created_by === user.id ? transcript.lines : undefined,
     });
   }
 
