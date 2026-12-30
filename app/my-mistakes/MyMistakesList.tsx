@@ -36,10 +36,11 @@ export default function MyMistakesList({ initialItems, initialCounts, loadError 
   const [filter, setFilter] = useState<Filter>("all");
   const [error, setError] = useState(loadError ? t("mistakesList.loadError") : "");
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
     const refreshNow = () => setNow(Date.now());
+    refreshNow();
     const intervalId = window.setInterval(refreshNow, 60_000);
     window.addEventListener("focus", refreshNow);
     document.addEventListener("visibilitychange", refreshNow);
@@ -76,16 +77,16 @@ export default function MyMistakesList({ initialItems, initialCounts, loadError 
     return () => controller.abort();
   }, []);
 
-  const readyCount = items.filter(
-    (item) => new Date(item.nextReviewAt).getTime() <= now,
-  ).length;
+  const readyCount = now === null
+    ? null
+    : items.filter((item) => new Date(item.nextReviewAt).getTime() <= now).length;
 
   const visibleItems = useMemo(() => {
     if (filter === "ready") {
-      return items.filter((item) => new Date(item.nextReviewAt).getTime() <= now);
+      return now === null ? [] : items.filter((item) => new Date(item.nextReviewAt).getTime() <= now);
     }
     if (filter === "scheduled") {
-      return items.filter((item) => new Date(item.nextReviewAt).getTime() > now);
+      return now === null ? [] : items.filter((item) => new Date(item.nextReviewAt).getTime() > now);
     }
     return items;
   }, [filter, items, now]);
@@ -110,15 +111,17 @@ export default function MyMistakesList({ initialItems, initialCounts, loadError 
       return;
     }
     setItems((current) => current.filter((entry) => entry.id !== item.id));
+    const wasReady = now !== null && new Date(item.nextReviewAt).getTime() <= now;
     setCounts((current) => ({
       ...current,
       total_count: Math.max(0, current.total_count - 1),
-      due_count: Math.max(0, current.due_count - (new Date(item.nextReviewAt).getTime() <= now ? 1 : 0)),
+      due_count: Math.max(0, current.due_count - (wasReady ? 1 : 0)),
     }));
     setDeletingId(null);
   }
 
   function scheduledLabel(nextReviewAt: string) {
+    if (now === null) return "";
     const date = new Date(nextReviewAt);
     const today = new Date(now);
     if (date.toDateString() === today.toDateString()) return t("mistakesList.today");
@@ -152,7 +155,7 @@ export default function MyMistakesList({ initialItems, initialCounts, loadError 
           </div>
           <div className="rounded-xl border bg-card p-3">
             <p className="text-xs text-muted-foreground">{t("mistakesList.ready")}</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-green-700 dark:text-green-400">{readyCount}</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-green-700 dark:text-green-400">{readyCount ?? "—"}</p>
           </div>
           <div className="rounded-xl border bg-card p-3">
             <p className="text-xs text-muted-foreground">{t("mistakesList.resolved")}</p>
@@ -163,12 +166,12 @@ export default function MyMistakesList({ initialItems, initialCounts, loadError 
         <Link
           href="/mistakes"
           className={`inline-flex min-h-10 items-center justify-center rounded-md px-4 py-2 text-sm font-medium ${
-            readyCount > 0
+            readyCount !== null && readyCount > 0
               ? "bg-primary text-primary-foreground hover:opacity-90"
               : "border bg-card text-foreground hover:bg-muted"
           }`}
         >
-          {readyCount > 0 ? t("mistakesList.review") : t("mistakesList.reviewShort")}
+          {readyCount === null ? t("mistakesList.reviewShort") : readyCount > 0 ? t("mistakesList.review") : t("mistakesList.reviewShort")}
         </Link>
 
         {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
@@ -206,7 +209,7 @@ export default function MyMistakesList({ initialItems, initialCounts, loadError 
         ) : (
           <div className="space-y-2">
             {visibleItems.map((item) => {
-              const ready = new Date(item.nextReviewAt).getTime() <= now;
+              const ready = now !== null && new Date(item.nextReviewAt).getTime() <= now;
               const streak = Math.max(0, Math.min(2, item.correctStreak));
               const href = `/song/${encodeURIComponent(item.videoId)}?title=${encodeURIComponent(item.songTitle)}&t=${Math.floor(item.startTime)}&line=${item.lineIndex}`;
               return (

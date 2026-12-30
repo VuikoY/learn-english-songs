@@ -61,25 +61,76 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
       return;
     }
     let active = true;
-    const loadCounts = () => {
-      void getMistakeCounts(sourceLanguage).then(({ data, error }) => {
-        if (active && !error && data) setMistakeCounts(data);
-        if (error) console.error("[daily-plan] Could not load mistake counts.", { code: error.message });
-      });
+    let matchedReviewDates: string[] = [];
+    const updateDueCount = () => {
+      const now = Date.now();
+      const dueCount = matchedReviewDates.filter((nextReviewAt) => new Date(nextReviewAt).getTime() <= now).length;
+      setMistakeCounts((current) => current ? { ...current, due_count: dueCount } : current);
     };
-    loadCounts();
+    const loadMatchingRows = async () => {
+      try {
+        const matchesResponse = await fetch("/api/my-mistakes/transcript-matches", { cache: "no-store" });
+        if (!matchesResponse.ok) {
+          throw new Error(`TRANSCRIPT_MATCHES_LOOKUP_FAILED_${matchesResponse.status}`);
+        }
+
+        const payload: unknown = await matchesResponse.json();
+        if (typeof payload !== "object" || payload === null || !("rows" in payload) || !Array.isArray(payload.rows)) {
+          throw new Error("INVALID_TRANSCRIPT_MATCHES_RESPONSE");
+        }
+        matchedReviewDates = payload.rows.flatMap((row): string[] => {
+          if (
+            typeof row !== "object" ||
+            row === null ||
+            !("transcriptStatus" in row) ||
+            row.transcriptStatus !== "matched" ||
+            !("next_review_at" in row) ||
+            typeof row.next_review_at !== "string"
+          ) {
+            return [];
+          }
+          return [row.next_review_at];
+        });
+        if (active) updateDueCount();
+      } catch (reason: unknown) {
+        if (active) {
+          console.error("[daily-plan] Could not load matching mistake rows.", {
+            code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+          });
+        }
+      }
+    };
+    const loadCounts = async () => {
+      const { data, error } = await getMistakeCounts(sourceLanguage);
+      if (error) {
+        console.error("[daily-plan] Could not load mistake counts.", { code: error.message });
+        return;
+      }
+      if (!active || !data) return;
+      setMistakeCounts(data);
+      await loadMatchingRows();
+      updateDueCount();
+    };
+    void loadCounts();
+    const intervalId = window.setInterval(updateDueCount, 60_000);
+    window.addEventListener("focus", updateDueCount);
+    document.addEventListener("visibilitychange", updateDueCount);
     const handleCountsChanged = (event: Event) => {
       const detail = (event as CustomEvent<Partial<MistakeCounts>>).detail;
       if (!detail) return;
       setMistakeCounts((current) => ({
         total_count: detail.total_count ?? current?.total_count ?? 0,
-        due_count: detail.due_count ?? current?.due_count ?? 0,
+        due_count: current?.due_count ?? 0,
         resolved_mistakes_count: detail.resolved_mistakes_count ?? current?.resolved_mistakes_count ?? 0,
       }));
+      void loadMatchingRows();
     };
     window.addEventListener("lingomix-mistake-counts-changed", handleCountsChanged);
     return () => {
       active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", updateDueCount);
+      document.removeEventListener("visibilitychange", updateDueCount);
       window.removeEventListener("lingomix-mistake-counts-changed", handleCountsChanged);
     };
   }, [sourceLanguage, userId]);
