@@ -95,6 +95,7 @@ export async function GET(_request: Request, { params }: Context) {
     const song = songsByVideoId.get(ref.video_id);
     return [{
       id: wordCollectionItemId(ref),
+      lineId: ref.line_id,
       lineIndex,
       collection_id: ref.collection_id,
       video_id: ref.video_id,
@@ -114,6 +115,7 @@ export async function GET(_request: Request, { params }: Context) {
     if (!youtubeId) continue;
     unique.set(normalized, {
       id: item.id,
+      lineId: item.lineId,
       lineIndex: item.lineIndex,
       youtubeId,
       songTitle: song?.title ?? item.video_title ?? course.title,
@@ -227,6 +229,7 @@ export async function GET(_request: Request, { params }: Context) {
 
 type CollectionPhrase = {
   id: string;
+  lineId: string;
   lineIndex: number;
   youtubeId: string;
   songTitle: string;

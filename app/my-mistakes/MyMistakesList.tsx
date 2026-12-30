@@ -11,6 +11,7 @@ import type { MistakeCounts } from "@/lib/game/mistakes";
 export type MistakeListItem = {
   id: string;
   videoId: string;
+  lineId: string;
   lineIndex: number;
   correctStreak: number;
   nextReviewAt: string;

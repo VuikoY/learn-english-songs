@@ -38,7 +38,7 @@ export default async function MyMistakesPage() {
 
   const { data: mistakes, error: mistakesError } = await supabase
     .from("user_mistakes")
-    .select("id,video_id,line_index,correct_streak,next_review_at")
+    .select("id,video_id,line_id,correct_streak,next_review_at")
     .eq("user_id", user.id)
     .order("next_review_at", { ascending: true });
 
@@ -65,12 +65,16 @@ export default async function MyMistakesPage() {
 
   const items: MistakeListItem[] = [];
   for (const mistake of mistakes ?? []) {
-    const line = transcriptsByVideoId.get(mistake.video_id)?.[mistake.line_index];
+    const lines = transcriptsByVideoId.get(mistake.video_id);
+    const lineIndex = lines?.findIndex((line) => line.id === mistake.line_id) ?? -1;
+    const line = lineIndex >= 0 ? lines?.[lineIndex] : undefined;
+    if (!line) continue;
     const song = songsByVideoId.get(mistake.video_id);
     items.push({
       id: mistake.id,
       videoId: mistake.video_id,
-      lineIndex: mistake.line_index,
+      lineId: mistake.line_id,
+      lineIndex,
       correctStreak: mistake.correct_streak,
       nextReviewAt: mistake.next_review_at,
       songTitle: song?.title ?? mistake.video_id,

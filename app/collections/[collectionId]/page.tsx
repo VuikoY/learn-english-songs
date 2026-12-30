@@ -56,7 +56,7 @@ function WordCollectionContent() {
       const loadedItems = itemsPayload.items.map((item): CollectionLearningItem => {
         const sourceLines = Array.isArray(item.lines_json) ? item.lines_json as unknown as LyricLine[] : [];
         const sourceLineIndex = item.source_line_index;
-        return { id: item.id, youtubeId: item.video_id, songTitle: item.video_title, lineText: item.line_text, startTime: item.start_time, endTime: item.end_time, songId: "", authorId: item.created_by, sourceLineIndex: sourceLineIndex < 0 ? null : sourceLineIndex, sourceLines, collectionId, collectionOwner: selected.isOwner };
+        return { id: item.id, lineId: item.line_id, youtubeId: item.video_id, songTitle: item.video_title, lineText: item.line_text, startTime: item.start_time, endTime: item.end_time, songId: "", authorId: item.created_by, sourceLineIndex: sourceLineIndex < 0 ? null : sourceLineIndex, sourceLines, collectionId, collectionOwner: selected.isOwner };
       });
       setCollection(selected);
       setItems(loadedItems);

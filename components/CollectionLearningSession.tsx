@@ -19,6 +19,7 @@ import { isReportableYouTubeError } from "@/lib/reportBrokenVideo";
 
 export type CollectionLearningItem = {
   id: string;
+  lineId: string;
   youtubeId: string;
   songTitle: string;
   lineText: string;

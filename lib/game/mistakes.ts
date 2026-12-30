@@ -10,7 +10,7 @@ export type MistakeCounts = {
 
 export type MistakeAttempt = {
   videoId: string;
-  lineIndex: number;
+  lineId: string;
   isCorrect: boolean;
   fromMistakesPage?: boolean;
 };
@@ -37,7 +37,7 @@ export async function recordMistakeAttempt(attempt: MistakeAttempt) {
 
   const { data, error } = await client.rpc("record_mistake_attempt", {
     p_video_id: attempt.videoId,
-    p_line_index: attempt.lineIndex,
+    p_line_id: attempt.lineId,
     p_is_correct: attempt.isCorrect,
     p_from_mistakes_page: attempt.fromMistakesPage ?? false,
   });

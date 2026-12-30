@@ -47,6 +47,7 @@ type Phrase = {
   songId: string;
   canEdit: boolean;
   collectionItemId?: string;
+  lineId: string;
   youtubeId: string;
   text: string;
   lineIndex: number;
@@ -68,6 +69,7 @@ type Phrase = {
 
 export type CourseMixPhrase = {
   id: string;
+  lineId: string;
   lineIndex: number;
   youtubeId: string;
   songTitle: string;
@@ -103,6 +105,7 @@ export type CourseMixConfig = {
 
 export type MistakeMixPhrase = {
   id: string;
+  lineId: string;
   lineIndex: number;
   youtubeId: string;
   songTitle: string;
@@ -600,6 +603,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
         const nextPhrase: Phrase = {
           songId: item.songId,
           canEdit: item.canEdit,
+          lineId: item.lineId,
           youtubeId: item.youtubeId,
           text: item.lineText,
           lineIndex: item.lineIndex,
@@ -643,6 +647,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
           songId: item.songId,
           canEdit: Boolean(item.collectionOwner),
           collectionItemId: item.id,
+          lineId: item.lineId,
           youtubeId: item.youtubeId,
           text: item.lineText,
           lineIndex: item.lineIndex,
@@ -716,6 +721,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
                   songId: item.songId,
                   canEdit: collection.isOwner,
                   collectionItemId: item.id,
+                  lineId: item.lineId,
                   youtubeId: item.youtubeId,
                   text: item.lineText,
                   lineIndex: item.sourceLineIndex ?? 0,
@@ -1239,7 +1245,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
       setMistakeCorrectStreak(0);
       void recordMistakeAttempt({
         videoId: phrase.youtubeId,
-        lineIndex: phrase.lineIndex,
+        lineId: phrase.lineId,
         isCorrect: false,
         fromMistakesPage: true,
       }).then(({ data: attempt, error: recordError }) => {
@@ -1270,7 +1276,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
     if (mistakeCount === 2 && userId && phrase && !mistakeMix && mistakesEnabled === true) {
       void recordMistakeAttempt({
         videoId: phrase.youtubeId,
-        lineIndex: phrase.lineIndex,
+        lineId: phrase.lineId,
         isCorrect: false,
       }).then(({ data: attempt, error: recordError }) => {
         if (!recordError && attempt) {
@@ -1336,7 +1342,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
     if (!phrase) return;
     if (mistakeMix) {
       if (!answeredCorrectly) {
-        const mistakeId = `${phrase.youtubeId}:${phrase.lineIndex}`;
+        const mistakeId = `${phrase.youtubeId}:${phrase.lineId}`;
         mistakeMix.onResolved(mistakeId);
         setPhrase(null);
         setRound(null);
@@ -1350,7 +1356,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
         });
       }
       if (answeredCorrectly && phraseMistakeCountRef.current > 0) {
-        const mistakeId = `${phrase.youtubeId}:${phrase.lineIndex}`;
+        const mistakeId = `${phrase.youtubeId}:${phrase.lineId}`;
         mistakeMix.onResolved(mistakeId);
         setPhrase(null);
         setRound(null);
@@ -1366,7 +1372,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
       if (answeredCorrectly && phraseMistakeCountRef.current === 0 && userId) {
         void recordMistakeAttempt({
           videoId: phrase.youtubeId,
-          lineIndex: phrase.lineIndex,
+          lineId: phrase.lineId,
           isCorrect: true,
           fromMistakesPage: true,
         }).then(({ data: attempt, error: recordError }) => {
@@ -1380,7 +1386,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
             window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {
               detail: { total_count: attempt.total_count, due_count: attempt.due_count },
             }));
-            const mistakeId = `${phrase.youtubeId}:${phrase.lineIndex}`;
+            const mistakeId = `${phrase.youtubeId}:${phrase.lineId}`;
             if (attempt.resolved) {
               mistakeMix.onResolved(mistakeId);
               void getMistakeCounts().then(({ data: counts, error: countsError }) => {
@@ -1748,7 +1754,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
     canEdit: phrase.canEdit,
     ...(phrase.sourceType === "collection" ? { collectionId: phrase.sourceSlug, collectionItemId: phrase.collectionItemId } : {}),
     lineIndex: phrase.lineIndex,
-    line: { text: phrase.text, start: phrase.start, duration: phrase.duration },
+    line: { id: phrase.lineId, text: phrase.text, start: phrase.start, duration: phrase.duration },
     previousLineIndex: phrase.previousLine ? phrase.lineIndex - 1 : undefined,
     previousLine: phrase.previousLine,
     nextLineIndex: phrase.nextLine ? phrase.lineIndex + 1 : undefined,
@@ -2182,7 +2188,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
                 const savedTranslation = updatedLine.translations?.[targetLanguage];
                 setLineTranslation(savedTranslation ?? null);
                 setLineTranslationCached(Boolean(savedTranslation));
-                setPhrase({ ...phrase, ...(save.lines ? { lines: save.lines } : {}), lineIndex: currentLineIndex, text: updatedLine.text, start: updatedLine.start, duration: updatedLine.duration });
+                setPhrase({ ...phrase, ...(save.lines ? { lines: save.lines } : {}), lineId: updatedLine.id ?? phrase.lineId, lineIndex: currentLineIndex, text: updatedLine.text, start: updatedLine.start, duration: updatedLine.duration });
                 setHasEnteredFirstLetter(false);
                 setRound(buildRound(
                   0,

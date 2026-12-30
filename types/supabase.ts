@@ -198,9 +198,9 @@ isOneToOne: false
                     
                   ]
                 },"user_mistakes": {
-                  Row: { correct_streak: number; created_at: string; id: string; line_index: number; next_review_at: string; updated_at: string; user_id: string; video_id: string }
-                  Insert: { correct_streak?: number; created_at?: string; id?: string; line_index: number; next_review_at?: string; updated_at?: string; user_id: string; video_id: string }
-                  Update: { correct_streak?: number; created_at?: string; id?: string; line_index?: number; next_review_at?: string; updated_at?: string; user_id?: string; video_id?: string }
+                  Row: { correct_streak: number; created_at: string; id: string; line_id: string; next_review_at: string; updated_at: string; user_id: string; video_id: string }
+                  Insert: { correct_streak?: number; created_at?: string; id?: string; line_id: string; next_review_at?: string; updated_at?: string; user_id: string; video_id: string }
+                  Update: { correct_streak?: number; created_at?: string; id?: string; line_id?: string; next_review_at?: string; updated_at?: string; user_id?: string; video_id?: string }
                   Relationships: []
                 },"vocabulary": {
                   Row: {
@@ -282,7 +282,7 @@ isOneToOne: false
               Returns: { activity_date: string; words_count: number }[]
             }
             "record_mistake_attempt": {
-              Args: { p_video_id: string; p_line_index: number; p_is_correct: boolean; p_from_mistakes_page?: boolean }
+              Args: { p_video_id: string; p_line_id: string; p_is_correct: boolean; p_from_mistakes_page?: boolean }
               Returns: { correct_streak: number | null; resolved: boolean; total_count: number; due_count: number }[]
             }
             "get_mistake_counts": {

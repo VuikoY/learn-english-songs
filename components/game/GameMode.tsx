@@ -587,12 +587,12 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
     if (count === 2 && userId && mistakesEnabled === true) {
       const lineContext = getLineEditContext?.(round.lineIndex);
       const videoId = lineContext?.videoId ?? getLineYoutubeId?.(round.lineIndex) ?? youtubeId;
-      const lineIndex = lineContext?.lineIndex ?? round.lineIndex;
-      if (!videoId) {
+      const lineId = currentLine?.id;
+      if (!videoId || !lineId) {
         console.error("[game-mode] Could not identify a phrase for mistake tracking.");
         setMistakeSaveError(true);
       } else {
-        void recordMistakeAttempt({ videoId, lineIndex, isCorrect: false })
+        void recordMistakeAttempt({ videoId, lineId, isCorrect: false })
           .then(({ data: attempt, error }) => {
             if (!error && attempt) {
               window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {

@@ -88,10 +88,17 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
         isCollectionCompleted = Boolean(progress?.length);
       }
     }
+    const lineId = typeof row.collection_item_id === "string" && row.collection_item_id
+      ? row.collection_item_id
+      : typeof transcript?.lines_json === "object" && Array.isArray(transcript.lines_json) && row.line_index !== null
+        ? (transcript.lines_json[row.line_index] as { id?: unknown } | undefined)?.id
+        : null;
+    if (typeof lineId !== "string" || !lineId) return null;
     return {
       songId: row.song_id ?? "",
       canEdit: Boolean(userId && collection?.user_id === userId),
       collectionItemId,
+      lineId,
       youtubeId: row.youtube_id,
       lineIndex: row.line_index ?? 0,
       text: row.line_text,
@@ -108,8 +115,9 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
   }
   const line = transcript.lines_json[row.line_index];
   if (typeof line !== "object" || line === null || Array.isArray(line)) return null;
-  const timing = line as { text?: unknown; start?: unknown; duration?: unknown };
+  const timing = line as { id?: unknown; text?: unknown; start?: unknown; duration?: unknown };
   if (
+    typeof timing.id !== "string" || !timing.id ||
     typeof timing.text !== "string" ||
     typeof timing.start !== "number" || !Number.isFinite(timing.start) || timing.start < 0 ||
     typeof timing.duration !== "number" || !Number.isFinite(timing.duration) || timing.duration <= 0
@@ -128,6 +136,7 @@ async function phraseResponse(db: NonNullable<Awaited<ReturnType<typeof createSu
   return {
     songId: row.song_id,
     canEdit: Boolean(userId && song.created_by === userId),
+    lineId: typeof timing.id === "string" ? timing.id : "",
     youtubeId: row.youtube_id,
     lineIndex: row.line_index,
     text: timing.text,

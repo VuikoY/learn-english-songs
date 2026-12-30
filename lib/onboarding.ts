@@ -93,6 +93,7 @@ export async function loadOnboardingCollection(
     if (sourceLineIndex < 0 || !item.line_text.trim() || item.end_time <= item.start_time) return [];
     return [{
       id: item.id,
+      lineId: item.line_id,
       youtubeId: item.video_id,
       songTitle: item.video_title,
       lineText: item.line_text,
