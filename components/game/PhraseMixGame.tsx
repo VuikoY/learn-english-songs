@@ -1080,6 +1080,12 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
   useEffect(() => {
     if (mistakeMix) {
       mistakeIndexRef.current = 0;
+      if (!activitySessionIdRef.current) {
+        activitySessionIdRef.current = createSessionId();
+        activityWordsCoveredRef.current = 0;
+        activitySyncedWordsRef.current = 0;
+        activitySavedRef.current = false;
+      }
       queueMicrotask(() => {
         setMistakeCorrectStreak(0);
         void loadNextPhrase();
