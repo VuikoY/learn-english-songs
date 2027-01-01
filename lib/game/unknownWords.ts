@@ -27,40 +27,25 @@ export async function addUnknownWord(videoId: string, lineId: string, word: stri
     return { data: null, error: new Error("UNKNOWN_WORD_INVALID") };
   }
 
-  const existing = await client
-    .from("user_unknown_words")
-    .select("words")
-    .eq("user_id", userData.user.id)
-    .eq("video_id", videoId)
-    .eq("line_id", lineId)
-    .maybeSingle();
-  if (existing.error) return { data: null, error: existing.error };
-
-  const existingWords = existing.data?.words ?? [];
-  const alreadyExists = existingWords.some(
-    (existingWord) => existingWord.trim().toLocaleLowerCase() === cleanedWord.toLocaleLowerCase(),
-  );
-  const words = alreadyExists ? existingWords : [...existingWords, cleanedWord];
-  const { data, error } = await client
-    .from("user_unknown_words")
-    .upsert(
-      { user_id: userData.user.id, video_id: videoId, line_id: lineId, words },
-      { onConflict: "user_id,video_id,line_id" },
-    )
-    .select("words")
-    .maybeSingle();
-
+  const { data, error } = await client.rpc("add_unknown_word", {
+    p_video_id: videoId,
+    p_line_id: lineId,
+    p_word: cleanedWord,
+  });
   if (error) return { data: null, error };
-  return { data: { words: data?.words ?? words, added: !alreadyExists }, error: null };
+  const result = data[0];
+  if (!result) return { data: null, error: new Error("UNKNOWN_WORD_NOT_ADDED") };
+  return { data: result, error: null };
 }
 
-export async function recordUnknownWordReview(videoId: string, lineId: string) {
+export async function recordUnknownWordReview(videoId: string, lineId: string, isCorrect: boolean) {
   const { client, error: authError } = await getAuthorizedBrowserClient();
   if (!client) return { data: null, error: authError };
 
   const { data, error } = await client.rpc("record_unknown_word_review", {
     p_video_id: videoId,
     p_line_id: lineId,
+    p_is_correct: isCorrect,
   });
   if (error) return { data: null, error };
   const result = data[0];

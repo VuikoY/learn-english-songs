@@ -42,6 +42,11 @@ type Props = {
   loadError: boolean;
 };
 
+type PendingReviewAttempt = {
+  phrase: UnknownWordReviewPhrase;
+  isCorrect: boolean;
+};
+
 function createSessionId(): string {
   const cryptoApi = typeof globalThis.crypto === "undefined" ? undefined : globalThis.crypto;
   if (typeof cryptoApi?.randomUUID === "function") return cryptoApi.randomUUID();
@@ -95,7 +100,7 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
   const phraseHadMistakeRef = useRef(false);
   const answerProcessingRef = useRef(false);
   const lineTranslationRequestIdRef = useRef(0);
-  const pendingPhraseRef = useRef<UnknownWordReviewPhrase | null>(null);
+  const pendingReviewRef = useRef<PendingReviewAttempt | null>(null);
   const activitySessionIdRef = useRef<string | null>(null);
   const activityWordsCoveredRef = useRef(0);
   const activitySyncedWordsRef = useRef(0);
@@ -160,6 +165,12 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
     }
   }, [activePhrase, lineTranslation, lineTranslationStatus, sourceLanguage, t, targetLanguage]);
 
+  useEffect(() => {
+    if (!activePhrase || lineTranslation || lineTranslationStatus !== "idle") return;
+    const timeoutId = window.setTimeout(() => void showLineTranslation(), 0);
+    return () => window.clearTimeout(timeoutId);
+  }, [activePhrase, lineTranslation, lineTranslationStatus, showLineTranslation]);
+
   const toggleTranslation = useCallback(() => {
     if (translationExpanded) {
       setTranslationExpanded(false);
@@ -211,11 +222,11 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
     return () => window.removeEventListener("keydown", handleNumberShortcut, true);
   }, [activePhrase, playerReady, toggleTranslation]);
 
-  const saveReview = useCallback(async (phrase: UnknownWordReviewPhrase) => {
+  const saveReview = useCallback(async (phrase: UnknownWordReviewPhrase, isCorrect: boolean) => {
     setIsSavingReview(true);
     setReviewSaveError(false);
     try {
-      const { data, error } = await recordUnknownWordReview(phrase.youtubeId, phrase.lineId);
+      const { data, error } = await recordUnknownWordReview(phrase.youtubeId, phrase.lineId, isCorrect);
       if (error || !data) {
         console.error("[unknown-words] Could not save a review.", {
           code: error?.message ?? "UNKNOWN_WORD_REVIEW_NOT_RECORDED",
@@ -224,9 +235,23 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
         return;
       }
 
-      pendingPhraseRef.current = null;
-      phraseHadMistakeRef.current = false;
+      pendingReviewRef.current = null;
       setPendingPhrase(null);
+
+      window.dispatchEvent(new CustomEvent("lingomix-unknown-word-counts-changed", {
+        detail: {
+          total_count: data.total_count,
+          due_count: data.due_count,
+          resolved_unknown_words_count: data.resolved_unknown_words_count,
+        },
+      }));
+
+      if (!isCorrect) {
+        setReviewStreak(0);
+        return;
+      }
+
+      phraseHadMistakeRef.current = false;
       setReviewStreak(data.correct_streak);
       setPhrases((current) => current.filter((item) => item.id !== phrase.id));
       setCompletedPhrases((count) => count + 1);
@@ -241,14 +266,6 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
       setTranslationExpanded(false);
       wrongAttemptCountRef.current = 0;
       setConsecutiveMistakes(0);
-
-      window.dispatchEvent(new CustomEvent("lingomix-unknown-word-counts-changed", {
-        detail: {
-          total_count: data.total_count,
-          due_count: data.due_count,
-          resolved_unknown_words_count: data.resolved_unknown_words_count,
-        },
-      }));
 
       const activitySessionId = activitySessionIdRef.current;
       const wordsCovered = activityWordsCoveredRef.current;
@@ -362,6 +379,7 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
 
   function advanceAfterIncorrectAnswer() {
     if (!activePhrase || feedback !== "incorrect") return;
+    if (pendingReviewRef.current) return;
     if (wordIndex + 1 < activePhrase.words.length) {
       setWordIndex((index) => index + 1);
       setAnswer("");
@@ -373,13 +391,15 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!activePhrase || !activeWord || pendingPhraseRef.current || answerProcessingRef.current || !answer.trim()) return;
+    if (!activePhrase || !activeWord || pendingReviewRef.current || answerProcessingRef.current || !answer.trim()) return;
     answerProcessingRef.current = true;
 
     setAttemptCount((count) => count + 1);
     if (answer.trim().toLowerCase() !== activeWord.trim().toLowerCase()) {
       setAnswer("");
       setFeedback("incorrect");
+      pendingReviewRef.current = { phrase: activePhrase, isCorrect: false };
+      setPendingPhrase(activePhrase);
       phraseHadMistakeRef.current = true;
       resetCurrentStreak();
       const nextMistakeCount = wrongAttemptCountRef.current + 1;
@@ -411,6 +431,7 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
         }
       }
       answerProcessingRef.current = false;
+      void saveReview(activePhrase, false);
       return;
     }
 
@@ -438,14 +459,16 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
       return;
     }
 
-    pendingPhraseRef.current = activePhrase;
+    pendingReviewRef.current = { phrase: activePhrase, isCorrect: true };
     setPendingPhrase(activePhrase);
     answerProcessingRef.current = false;
-    void saveReview(activePhrase);
+    void saveReview(activePhrase, true);
   }
 
   const retryReviewSave = () => {
-    if (pendingPhraseRef.current) void saveReview(pendingPhraseRef.current);
+    if (pendingReviewRef.current) {
+      void saveReview(pendingReviewRef.current.phrase, pendingReviewRef.current.isCorrect);
+    }
   };
 
   if (!activePhrase) {

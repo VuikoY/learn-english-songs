@@ -294,8 +294,12 @@ isOneToOne: false
               Args: { p_source_language?: string }
               Returns: { total_count: number; due_count: number; resolved_mistakes_count: number }[]
             }
+            "add_unknown_word": {
+              Args: { p_video_id: string; p_line_id: string; p_word: string }
+              Returns: { words: string[]; added: boolean; total_count: number; due_count: number; resolved_unknown_words_count: number }[]
+            }
             "record_unknown_word_review": {
-              Args: { p_video_id: string; p_line_id: string }
+              Args: { p_video_id: string; p_line_id: string; p_is_correct: boolean }
               Returns: { correct_streak: number; resolved: boolean; total_count: number; due_count: number; resolved_unknown_words_count: number }[]
             },
             "remove_unknown_word": {

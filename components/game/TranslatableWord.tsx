@@ -119,7 +119,11 @@ export default function TranslatableWord({ word, children, onWordClick, hinted =
       setSaveState("saved");
       if (result.data?.added) {
         window.dispatchEvent(new CustomEvent("lingomix-unknown-word-counts-changed", {
-          detail: { delta_total_count: 1 },
+          detail: {
+            total_count: result.data.total_count,
+            due_count: result.data.due_count,
+            resolved_unknown_words_count: result.data.resolved_unknown_words_count,
+          },
         }));
       }
     }
