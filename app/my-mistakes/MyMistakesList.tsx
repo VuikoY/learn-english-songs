@@ -163,16 +163,21 @@ export default function MyMistakesList({ initialItems, initialCounts, loadError 
           </div>
         </div>
 
-        <Link
-          href="/mistakes"
-          className={`inline-flex min-h-10 items-center justify-center rounded-md px-4 py-2 text-sm font-medium ${
-            readyCount !== null && readyCount > 0
-              ? "bg-primary text-primary-foreground hover:opacity-90"
-              : "border bg-card text-foreground hover:bg-muted"
-          }`}
-        >
-          {readyCount === null ? t("mistakesList.reviewShort") : readyCount > 0 ? t("mistakesList.review") : t("mistakesList.reviewShort")}
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/mistakes"
+            className={`inline-flex min-h-10 items-center justify-center rounded-md px-4 py-2 text-sm font-medium ${
+              readyCount !== null && readyCount > 0
+                ? "bg-primary text-primary-foreground hover:opacity-90"
+                : "border bg-card text-foreground hover:bg-muted"
+            }`}
+          >
+            {readyCount === null ? t("mistakesList.reviewShort") : readyCount > 0 ? t("mistakesList.review") : t("mistakesList.reviewShort")}
+          </Link>
+          <Link href="/unknown-words" className="inline-flex min-h-10 items-center justify-center rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">
+            {t("unknownWords.title")}
+          </Link>
+        </div>
 
         {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
 

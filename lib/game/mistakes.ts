@@ -1,6 +1,4 @@
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/supabase";
+import { getAuthorizedBrowserClient } from "@/lib/supabase/authorizedBrowserClient";
 
 export type MistakeCounts = {
   total_count: number;
@@ -15,24 +13,8 @@ export type MistakeAttempt = {
   fromMistakesPage?: boolean;
 };
 
-type AuthorizedClient = SupabaseClient<Database>;
-
-async function getAuthorizedClient(): Promise<
-  { client: AuthorizedClient; error: null } | { client: null; error: Error }
-> {
-  const client = getSupabaseBrowserClient();
-  if (!client) return { client: null, error: new Error("SUPABASE_UNAVAILABLE") };
-
-  const { data, error } = await client.auth.getUser();
-  if (error) return { client: null, error };
-  if (!data.user || data.user.is_anonymous) {
-    return { client: null, error: new Error("AUTH_REQUIRED") };
-  }
-  return { client, error: null };
-}
-
 export async function recordMistakeAttempt(attempt: MistakeAttempt) {
-  const { client, error: authError } = await getAuthorizedClient();
+  const { client, error: authError } = await getAuthorizedBrowserClient();
   if (!client) return { data: null, error: authError };
 
   const { data, error } = await client.rpc("record_mistake_attempt", {
@@ -48,7 +30,7 @@ export async function recordMistakeAttempt(attempt: MistakeAttempt) {
 }
 
 export async function getMistakeCounts(sourceLanguage?: string) {
-  const { client, error: authError } = await getAuthorizedClient();
+  const { client, error: authError } = await getAuthorizedBrowserClient();
   if (!client) return { data: null, error: authError };
 
   const { data, error } = await client.rpc(

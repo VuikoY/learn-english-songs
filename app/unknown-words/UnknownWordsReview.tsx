@@ -1,0 +1,444 @@
+"use client";
+
+import Link from "next/link";
+import { Lightbulb } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import LearningPageSidebar from "@/components/LearningPageSidebar";
+import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
+import PlayerControlBar from "@/components/game/PlayerControlBar";
+import TrainingStatsBar from "@/components/game/TrainingStatsBar";
+import KeyboardLayoutWarning from "@/components/game/KeyboardLayoutWarning";
+import { useAuthState } from "@/context/AuthContext";
+import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { useMistakeTracking } from "@/context/MistakeTrackingContext";
+import { useTrainingStats } from "@/context/TrainingStatsContext";
+import { queueLearningActivitySave } from "@/lib/learningActivity";
+import { isKeyboardLayoutMismatch } from "@/lib/game/keyboardLayout";
+import { recordMistakeAttempt } from "@/lib/game/mistakes";
+import { recordUnknownWordReview } from "@/lib/game/unknownWords";
+import { maskUnknownWord } from "@/lib/game/unknownWordText";
+import type { LearningActivity } from "@/lib/learningActivity";
+
+export type UnknownWordReviewPhrase = {
+  id: string;
+  lineId: string;
+  youtubeId: string;
+  songTitle: string;
+  lineText: string;
+  startTime: number;
+  endTime: number;
+  words: string[];
+  correctStreak: number;
+};
+
+type Props = {
+  initialPhrases: UnknownWordReviewPhrase[];
+  loadError: boolean;
+};
+
+function createSessionId(): string {
+  const cryptoApi = typeof globalThis.crypto === "undefined" ? undefined : globalThis.crypto;
+  if (typeof cryptoApi?.randomUUID === "function") return cryptoApi.randomUUID();
+
+  const bytes = new Uint8Array(16);
+  if (typeof cryptoApi?.getRandomValues === "function") {
+    cryptoApi.getRandomValues(bytes);
+  } else {
+    for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export default function UnknownWordsReview({ initialPhrases, loadError }: Props) {
+  const { t, sourceLanguage } = useLanguage();
+  const { userId, loading: authLoading } = useAuthState();
+  const { mistakesEnabled } = useMistakeTracking();
+  const { incrementWordsToday, syncLearningActivity } = useDailyWordCounter();
+  const { error: statsError, recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
+  const [phrases, setPhrases] = useState(initialPhrases);
+  const [wordIndex, setWordIndex] = useState(0);
+  const [answer, setAnswer] = useState("");
+  const [hintVisible, setHintVisible] = useState(false);
+  const [feedback, setFeedback] = useState<"none" | "correct" | "incorrect">("none");
+  const [completedPhrases, setCompletedPhrases] = useState(0);
+  const [completedWords, setCompletedWords] = useState(0);
+  const [attemptCount, setAttemptCount] = useState(0);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [consecutiveMistakes, setConsecutiveMistakes] = useState(0);
+  const [reviewStreak, setReviewStreak] = useState(initialPhrases[0]?.correctStreak ?? 0);
+  const [pendingPhrase, setPendingPhrase] = useState<UnknownWordReviewPhrase | null>(null);
+  const [isSavingReview, setIsSavingReview] = useState(false);
+  const [reviewSaveError, setReviewSaveError] = useState(false);
+  const [activitySaveError, setActivitySaveError] = useState(false);
+  const [statsSaveError, setStatsSaveError] = useState(false);
+  const [mistakeSaveError, setMistakeSaveError] = useState(false);
+  const [keyboardWarningSequence, setKeyboardWarningSequence] = useState(0);
+  const [keyboardWarningVisible, setKeyboardWarningVisible] = useState(false);
+  const [keyboardWarningFaded, setKeyboardWarningFaded] = useState(false);
+  const playerRef = useRef<PlayerHandle>(null);
+  const wrongAttemptCountRef = useRef(0);
+  const answerProcessingRef = useRef(false);
+  const pendingPhraseRef = useRef<UnknownWordReviewPhrase | null>(null);
+  const activitySessionIdRef = useRef<string | null>(null);
+  const activityWordsCoveredRef = useRef(0);
+  const activitySyncedWordsRef = useRef(0);
+  const activitySavedRef = useRef(false);
+  const activePhrase = phrases[0] ?? null;
+  const [readyPhraseId, setReadyPhraseId] = useState<string | null>(null);
+  const playerReady = activePhrase !== null && readyPhraseId === activePhrase.id;
+  const activeWord = activePhrase?.words[wordIndex] ?? "";
+  const maskedParts = activePhrase ? maskUnknownWord(activePhrase.lineText, activeWord) : null;
+  const totalWords = initialPhrases.reduce((total, phrase) => total + phrase.words.length, 0);
+  const accuracy = attemptCount === 0 ? 100 : Math.round((correctCount / attemptCount) * 100);
+  const progressPercent = totalWords === 0 ? 100 : Math.min(100, (completedWords / totalWords) * 100);
+
+  const showKeyboardWarning = useCallback(() => {
+    setKeyboardWarningVisible(true);
+    setKeyboardWarningFaded(false);
+    setKeyboardWarningSequence((sequence) => sequence + 1);
+  }, []);
+
+  const saveReview = useCallback(async (phrase: UnknownWordReviewPhrase) => {
+    setIsSavingReview(true);
+    setReviewSaveError(false);
+    try {
+      const { data, error } = await recordUnknownWordReview(phrase.youtubeId, phrase.lineId);
+      if (error || !data) {
+        console.error("[unknown-words] Could not save a review.", {
+          code: error?.message ?? "UNKNOWN_WORD_REVIEW_NOT_RECORDED",
+        });
+        setReviewSaveError(true);
+        return;
+      }
+
+      pendingPhraseRef.current = null;
+      setPendingPhrase(null);
+      setReviewStreak(data.correct_streak);
+      setPhrases((current) => current.filter((item) => item.id !== phrase.id));
+      setCompletedPhrases((count) => count + 1);
+      setWordIndex(0);
+      setAnswer("");
+      setHintVisible(false);
+      setFeedback("none");
+      wrongAttemptCountRef.current = 0;
+      setConsecutiveMistakes(0);
+
+      window.dispatchEvent(new CustomEvent("lingomix-unknown-word-counts-changed", {
+        detail: {
+          total_count: data.total_count,
+          due_count: data.due_count,
+          resolved_unknown_words_count: data.resolved_unknown_words_count,
+        },
+      }));
+
+      const activitySessionId = activitySessionIdRef.current;
+      const wordsCovered = activityWordsCoveredRef.current;
+      if (userId && activitySessionId && wordsCovered > activitySyncedWordsRef.current) {
+        const activity: LearningActivity = {
+          sessionId: activitySessionId,
+          source: "phrase-mix",
+          wordsCovered,
+        };
+        const saved = await syncLearningActivity(activity);
+        if (saved) {
+          activitySyncedWordsRef.current = Math.max(activitySyncedWordsRef.current, wordsCovered);
+        } else {
+          setActivitySaveError(true);
+        }
+      }
+
+      const nextPhrase = phrases.find((item) => item.id !== phrase.id);
+      setReviewStreak(nextPhrase?.correctStreak ?? 0);
+    } catch (reason: unknown) {
+      console.error("[unknown-words] Could not save a review.", {
+        code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+      });
+      setReviewSaveError(true);
+    } finally {
+      setIsSavingReview(false);
+    }
+  }, [phrases, syncLearningActivity, userId]);
+
+  useEffect(() => {
+    if (keyboardWarningSequence === 0) return;
+    const fadeTimeout = window.setTimeout(() => setKeyboardWarningFaded(true), 2000);
+    const hideTimeout = window.setTimeout(() => setKeyboardWarningVisible(false), 2500);
+    return () => {
+      window.clearTimeout(fadeTimeout);
+      window.clearTimeout(hideTimeout);
+    };
+  }, [keyboardWarningSequence]);
+
+  useEffect(() => {
+    if (authLoading) return;
+    activitySessionIdRef.current = createSessionId();
+    activityWordsCoveredRef.current = 0;
+    activitySyncedWordsRef.current = 0;
+    activitySavedRef.current = false;
+
+    const saveBeforeExit = () => {
+      if (
+        !userId ||
+        !activitySessionIdRef.current ||
+        activityWordsCoveredRef.current <= activitySyncedWordsRef.current ||
+        activitySavedRef.current
+      ) return;
+      activitySavedRef.current = true;
+      queueLearningActivitySave({
+        sessionId: activitySessionIdRef.current,
+        source: "phrase-mix",
+        wordsCovered: activityWordsCoveredRef.current,
+      });
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") saveBeforeExit();
+      else activitySavedRef.current = false;
+    };
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) activitySavedRef.current = false;
+    };
+
+    window.addEventListener("pagehide", saveBeforeExit);
+    window.addEventListener("pageshow", handlePageShow);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", saveBeforeExit);
+      window.removeEventListener("pageshow", handlePageShow);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      saveBeforeExit();
+    };
+  }, [authLoading, userId]);
+
+  function handleAnswerChange(value: string) {
+    const mismatch = Array.from(value).some((character) =>
+      /\p{L}/u.test(character) && isKeyboardLayoutMismatch(character, sourceLanguage),
+    );
+    if (mismatch) {
+      showKeyboardWarning();
+      setAnswer("");
+      return;
+    }
+    setAnswer(value);
+    setFeedback("none");
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activePhrase || !activeWord || pendingPhraseRef.current || answerProcessingRef.current || !answer.trim()) return;
+    answerProcessingRef.current = true;
+
+    setAttemptCount((count) => count + 1);
+    if (answer.trim().toLowerCase() !== activeWord.trim().toLowerCase()) {
+      setAnswer("");
+      setFeedback("incorrect");
+      resetCurrentStreak();
+      const nextMistakeCount = wrongAttemptCountRef.current + 1;
+      wrongAttemptCountRef.current = nextMistakeCount;
+      setConsecutiveMistakes(nextMistakeCount);
+      if (nextMistakeCount >= 2) {
+        wrongAttemptCountRef.current = 0;
+        setConsecutiveMistakes(0);
+        if (userId && mistakesEnabled === true) {
+          try {
+            const { data: attempt, error } = await recordMistakeAttempt({
+              videoId: activePhrase.youtubeId,
+              lineId: activePhrase.lineId,
+              isCorrect: false,
+            });
+            if (error) {
+              console.error("[unknown-words] Could not record a mistake.", { code: error.message });
+              setMistakeSaveError(true);
+            } else if (attempt) {
+              window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {
+                detail: { total_count: attempt.total_count, due_count: attempt.due_count },
+              }));
+            }
+          } catch (reason: unknown) {
+            console.error("[unknown-words] Could not record a mistake.", {
+              code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+            });
+            setMistakeSaveError(true);
+          }
+        }
+      }
+      answerProcessingRef.current = false;
+      return;
+    }
+
+    setAnswer("");
+    setFeedback("correct");
+    wrongAttemptCountRef.current = 0;
+    setConsecutiveMistakes(0);
+    setCorrectCount((count) => count + 1);
+    setCompletedWords((count) => count + 1);
+    incrementWordsToday();
+    activityWordsCoveredRef.current += 1;
+    activitySavedRef.current = false;
+    const saved = await recordCorrectAnswer();
+    if (!saved) setStatsSaveError(true);
+
+    if (wordIndex + 1 < activePhrase.words.length) {
+      setWordIndex((index) => index + 1);
+      answerProcessingRef.current = false;
+      return;
+    }
+
+    pendingPhraseRef.current = activePhrase;
+    setPendingPhrase(activePhrase);
+    answerProcessingRef.current = false;
+    void saveReview(activePhrase);
+  }
+
+  const retryReviewSave = () => {
+    if (pendingPhraseRef.current) void saveReview(pendingPhraseRef.current);
+  };
+
+  if (!activePhrase) {
+    const completed = completedPhrases > 0;
+    return (
+      <main className="home-course-layout mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 pb-8 pt-1 sm:px-4 sm:pt-6 xl:gap-4">
+        <LearningPageSidebar side="left" />
+        <section className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-1">
+          <header>
+            <h1 className="text-xl font-bold sm:text-2xl">{t("unknownWords.title")}</h1>
+            <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("unknownWords.description")}</p>
+          </header>
+          <div className="rounded-xl border p-6 text-center">
+            {loadError ? (
+              <>
+                <p role="alert" className="text-sm text-destructive">{t("unknownWords.loadError")}</p>
+                <Button type="button" className="mt-4" onClick={() => window.location.reload()}>{t("unknownWords.retry")}</Button>
+              </>
+            ) : (
+              <>
+                <p className="text-lg font-semibold">🎉 {t(completed ? "unknownWords.completedTitle" : "unknownWords.emptyTitle")}</p>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {completed
+                    ? t("unknownWords.completedDescription", { count: completedPhrases })
+                    : t("unknownWords.emptyDescription")}
+                </p>
+                <Link href="/" className="mt-4 inline-flex min-h-10 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90">
+                  {t("unknownWords.backHome")}
+                </Link>
+              </>
+            )}
+          </div>
+        </section>
+        <LearningPageSidebar side="right" />
+      </main>
+    );
+  }
+
+  return (
+    <main className="home-course-layout mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 pb-8 pt-1 sm:px-4 sm:pt-6 xl:gap-4">
+      <LearningPageSidebar side="left" />
+      <section className="mx-auto w-full min-w-0 max-w-3xl space-y-3 xl:col-start-2 xl:row-start-1">
+        <header>
+          <h1 className="text-xl font-bold sm:text-2xl">{t("unknownWords.title")}</h1>
+          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("unknownWords.description")}</p>
+        </header>
+        {loadError && <p role="alert" className="text-sm text-destructive">{t("unknownWords.loadError")}</p>}
+        <div className="flex h-10 items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100" aria-live="polite">
+          <span className="min-w-0 truncate font-medium">{activePhrase.songTitle}</span>
+          <span className="shrink-0 tracking-[0.15em] text-emerald-300" aria-label={t("unknownWords.reviewStreak", { count: Math.min(3, reviewStreak) })}>
+            {[0, 1, 2].map((index) => index < Math.min(3, reviewStreak) ? "●" : "○").join("")}
+          </span>
+        </div>
+        <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
+          <YouTubePlayer
+            key={activePhrase.id}
+            ref={playerRef}
+            videoId={activePhrase.youtubeId}
+            snippetRange={{ start: activePhrase.startTime, end: activePhrase.endTime }}
+            onReady={() => {
+              setReadyPhraseId(activePhrase.id);
+              playerRef.current?.playRange(activePhrase.startTime, activePhrase.endTime);
+            }}
+            onTimeUpdate={(seconds) => {
+              if (seconds >= activePhrase.endTime + 0.4) playerRef.current?.pause();
+            }}
+          />
+        </div>
+        <div className="hidden md:block"><TrainingStatsBar /></div>
+        <PlayerControlBar
+          phraseMixLayout
+          compactMobile
+          replayDisabled={!playerReady}
+          accuracy={accuracy}
+          progressPercent={progressPercent}
+          progressLabel={t("unknownWords.wordsProgress", { current: completedWords, total: totalWords })}
+          compactProgressLabel={`${completedWords}/${totalWords}`}
+          progressAriaLabel={t("unknownWords.wordsProgress", { current: completedWords, total: totalWords })}
+          mistakeCount={consecutiveMistakes}
+          translationDisabled
+          onReplay={() => {
+            playerRef.current?.playRange(activePhrase.startTime, activePhrase.endTime);
+          }}
+          onTranslation={() => {}}
+        />
+        <div className="rounded-xl border bg-card p-4">
+          {maskedParts && (
+            <p className="text-center text-lg font-semibold leading-relaxed sm:text-xl" aria-live="polite">
+              {maskedParts[0]}<span className="whitespace-nowrap tracking-widest" aria-label={t("game.hiddenWord")}>{maskedParts[1]}</span>{maskedParts[2]}
+            </p>
+          )}
+          {hintVisible && <p className="mt-2 text-center text-sm text-muted-foreground">{t("unknownWords.hintFirstLetter", { letter: Array.from(activeWord)[0] ?? "" })}</p>}
+          {feedback === "correct" && <p role="status" className="mt-2 text-center text-sm text-emerald-600 dark:text-emerald-400">{t("unknownWords.correct")}</p>}
+          {feedback === "incorrect" && <p role="status" className="mt-2 text-center text-sm text-destructive">{t("unknownWords.incorrect")}</p>}
+          {!pendingPhrase && !isSavingReview && (
+            <form onSubmit={(event) => void handleSubmit(event)} className="mt-4 flex flex-col gap-2 sm:flex-row">
+              <label className="sr-only" htmlFor="unknown-word-answer">{t("unknownWords.answerLabel")}</label>
+              <input
+                id="unknown-word-answer"
+                type="text"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={answer}
+                onChange={(event) => handleAnswerChange(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key.length === 1 &&
+                    /\p{L}/u.test(event.key) &&
+                    isKeyboardLayoutMismatch(event.key, sourceLanguage)
+                  ) {
+                    event.preventDefault();
+                    showKeyboardWarning();
+                    setAnswer("");
+                  }
+                }}
+                placeholder={t("unknownWords.answerPlaceholder")}
+                disabled={authLoading || isSavingReview}
+                className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <Button type="submit" disabled={authLoading || isSavingReview || !answer.trim()}>{t("unknownWords.check")}</Button>
+              <Button type="button" variant="outline" disabled={isSavingReview} onClick={() => setHintVisible(true)} aria-label={t("unknownWords.hint")} title={t("unknownWords.hint")}>
+                <Lightbulb className="size-4" aria-hidden="true" />
+                <span>{t("unknownWords.hint")}</span>
+              </Button>
+            </form>
+          )}
+            {isSavingReview && <p role="status" className="mt-3 text-center text-sm text-muted-foreground">{t("unknownWords.saving")}</p>}
+          {reviewSaveError && (
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <p role="alert" className="text-sm text-destructive">{t("unknownWords.saveError")}</p>
+              <Button type="button" size="sm" variant="outline" disabled={isSavingReview} onClick={retryReviewSave}>{t("unknownWords.retry")}</Button>
+            </div>
+          )}
+        </div>
+        <KeyboardLayoutWarning visible={keyboardWarningVisible} faded={keyboardWarningFaded} />
+        <div className="max-md:block md:hidden"><TrainingStatsBar hideToday /></div>
+        {(statsSaveError || statsError) && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.saveError")}</p>}
+        {activitySaveError && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.activitySaveError")}</p>}
+        {mistakeSaveError && <p role="alert" className="text-sm text-destructive">{t("mistakes.saveError")}</p>}
+      </section>
+      <LearningPageSidebar side="right" />
+    </main>
+  );
+}

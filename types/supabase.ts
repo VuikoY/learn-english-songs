@@ -294,6 +294,10 @@ isOneToOne: false
               Args: { p_source_language?: string }
               Returns: { total_count: number; due_count: number; resolved_mistakes_count: number }[]
             }
+            "record_unknown_word_review": {
+              Args: { p_video_id: string; p_line_id: string }
+              Returns: { correct_streak: number; resolved: boolean; total_count: number; due_count: number; resolved_unknown_words_count: number }[]
+            }
           }
           Enums: {
             [_ in never]: never

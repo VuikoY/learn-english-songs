@@ -250,7 +250,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
           </Link>
         </li>}
         {plan.config.include_unknown_words && <li>
-          <div className="flex min-w-0 items-start gap-2 text-sm">
+          <Link onClick={onClose} href="/unknown-words" className="flex min-w-0 items-start gap-2 text-sm hover:text-primary">
             <StatusMark className="mt-1.5" done={Boolean(unknownWordCounts && unknownWordCounts.due_count === 0)} />
             <div className="min-w-0 flex-1">
               <span className="block">{t("dailyPlan.unknownWords")}</span>
@@ -260,7 +260,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
                 <div><dt className="inline">{t("mistakes.statsResolved")}</dt><dd className="inline tabular-nums"> {unknownWordCounts?.resolved_unknown_words_count ?? 0}</dd></div>
               </dl>
             </div>
-          </div>
+          </Link>
         </li>}
       </ul> : <div className="relative min-h-28 overflow-hidden rounded-md">
         <ul aria-hidden="true" className="space-y-2 p-1 opacity-40 blur-[2px]">
