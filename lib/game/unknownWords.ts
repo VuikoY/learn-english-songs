@@ -15,6 +15,45 @@ export type UnknownWordReviewResult = {
   resolved_unknown_words_count: number;
 };
 
+export async function addUnknownWord(videoId: string, lineId: string, word: string) {
+  const { client, error: authError } = await getAuthorizedBrowserClient();
+  if (!client) return { data: null, error: authError };
+  const { data: userData, error: userError } = await client.auth.getUser();
+  if (userError) return { data: null, error: userError };
+  if (!userData.user) return { data: null, error: new Error("AUTH_REQUIRED") };
+
+  const cleanedWord = word.trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+  if (!cleanedWord || !videoId || !lineId) {
+    return { data: null, error: new Error("UNKNOWN_WORD_INVALID") };
+  }
+
+  const existing = await client
+    .from("user_unknown_words")
+    .select("words")
+    .eq("user_id", userData.user.id)
+    .eq("video_id", videoId)
+    .eq("line_id", lineId)
+    .maybeSingle();
+  if (existing.error) return { data: null, error: existing.error };
+
+  const existingWords = existing.data?.words ?? [];
+  const alreadyExists = existingWords.some(
+    (existingWord) => existingWord.trim().toLocaleLowerCase() === cleanedWord.toLocaleLowerCase(),
+  );
+  const words = alreadyExists ? existingWords : [...existingWords, cleanedWord];
+  const { data, error } = await client
+    .from("user_unknown_words")
+    .upsert(
+      { user_id: userData.user.id, video_id: videoId, line_id: lineId, words },
+      { onConflict: "user_id,video_id,line_id" },
+    )
+    .select("words")
+    .maybeSingle();
+
+  if (error) return { data: null, error };
+  return { data: { words: data?.words ?? words, added: !alreadyExists }, error: null };
+}
+
 export async function recordUnknownWordReview(videoId: string, lineId: string) {
   const { client, error: authError } = await getAuthorizedBrowserClient();
   if (!client) return { data: null, error: authError };
@@ -44,11 +83,11 @@ export async function getUnknownWordCounts(): Promise<
   const [activeResult, dueResult, settingsResult] = await Promise.all([
     client
       .from("user_unknown_words")
-      .select("id", { count: "exact", head: true })
+      .select("words")
       .eq("user_id", userData.user.id),
     client
       .from("user_unknown_words")
-      .select("id", { count: "exact", head: true })
+      .select("words")
       .eq("user_id", userData.user.id)
       .lte("next_review_at", new Date().toISOString()),
     client
@@ -67,10 +106,20 @@ export async function getUnknownWordCounts(): Promise<
     (missingResolvedColumn ? null : settingsResult.error);
   if (error) return { data: null, error };
 
+  const uniqueWords = (rows: { words: string[] }[] | null) =>
+    (rows ?? []).reduce(
+      (count, row) =>
+        count +
+        new Set(
+          row.words.map((word) => word.trim().toLocaleLowerCase()).filter(Boolean),
+        ).size,
+      0,
+    );
+
   return {
     data: {
-      total_count: activeResult.count ?? 0,
-      due_count: dueResult.count ?? 0,
+      total_count: uniqueWords(activeResult.data),
+      due_count: uniqueWords(dueResult.data),
       resolved_unknown_words_count: settingsResult.data?.resolved_unknown_words_count ?? 0,
     },
     error: null,

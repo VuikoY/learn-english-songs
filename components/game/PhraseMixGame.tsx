@@ -2245,6 +2245,8 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
                     <TranslatableWord
                       key={`${phrase.lineIndex}:${token.id}:${token.core}:${targetLanguage}`}
                       word={token.core}
+                      videoId={phrase.youtubeId}
+                      lineId={phrase.lineId}
                       onWordClick={markWordClicked}
                       hinted={isHinted && !wordClickHintFaded}
                       descriptionId={isHinted && wordClickHintVisible ? descriptionId : undefined}

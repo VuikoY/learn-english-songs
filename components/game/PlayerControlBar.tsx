@@ -19,6 +19,7 @@ type Props = {
   translationExpanded?: boolean;
   translationDisabled?: boolean;
   phraseMixLayout?: boolean;
+  showShortcutHints?: boolean;
   compactMobile?: boolean;
   onActionPointerDown?: () => void;
   onTranslation: () => void;
@@ -55,6 +56,7 @@ export default function PlayerControlBar({
   translationExpanded = false,
   translationDisabled = false,
   phraseMixLayout = false,
+  showShortcutHints = true,
   compactMobile = false,
   onActionPointerDown,
   onTranslation,
@@ -220,7 +222,7 @@ export default function PlayerControlBar({
         </Button>
         {phraseMixLayout && compactMobile && <TodayWordsLink compact compactDesktopVisible={compactTodayDesktopVisible} />}
       </div>
-      {phraseMixLayout && (
+      {phraseMixLayout && showShortcutHints && (
         <div className="mt-1 hidden grid-cols-2 gap-2 text-xs leading-snug uppercase tracking-tight text-muted-foreground sm:grid md:grid-cols-[auto_minmax(180px,1fr)_auto]">
           <span className="min-w-0">{emphasizeShortcut(t("game.phraseMix.replayHint"), "1")}</span>
           <span aria-hidden="true" className="hidden md:block" />

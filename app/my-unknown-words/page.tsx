@@ -82,7 +82,14 @@ export default async function MyUnknownWordsPage() {
   }
 
   const counts = {
-    total_count: items.length,
+    total_count: items.reduce(
+      (count, item) =>
+        count +
+        new Set(
+          item.words.map((word) => word.trim().toLocaleLowerCase()).filter(Boolean),
+        ).size,
+      0,
+    ),
     due_count: 0,
     resolved_unknown_words_count: settingsResult.data?.resolved_unknown_words_count ?? 0,
   };

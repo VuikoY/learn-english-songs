@@ -943,7 +943,18 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
             {round.tokens.map((token) => {
               // 1) This word is not hidden; show it as-is.
               if (!token.hidden) {
-                return <span key={token.id}>{token.raw}</span>;
+                const currentLine = lines[round.lineIndex];
+                return (
+                  <span key={token.id}>
+                    <TranslatableWord
+                      word={token.core}
+                      videoId={getLineYoutubeId?.(round.lineIndex) ?? youtubeId}
+                      lineId={currentLine?.id}
+                    >
+                      {token.raw}
+                    </TranslatableWord>
+                  </span>
+                );
               }
 
               // 2) This word was guessed; show it with its punctuation.
@@ -954,7 +965,12 @@ export default function GameMode({ lines, currentTime, youtubeId, getLineYoutube
                     key={token.id}
                     className={`font-semibold duration-200 animate-in zoom-in-90 ${revealed ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300"}`}
                   >
-                    <TranslatableWord key={`${round.lineIndex}:${token.id}:${token.core}:${targetLanguage}`} word={token.core}>
+                    <TranslatableWord
+                      key={`${round.lineIndex}:${token.id}:${token.core}:${targetLanguage}`}
+                      word={token.core}
+                      videoId={getLineYoutubeId?.(round.lineIndex) ?? youtubeId}
+                      lineId={lines[round.lineIndex]?.id}
+                    >
                       {token.raw}
                     </TranslatableWord>
                   </span>

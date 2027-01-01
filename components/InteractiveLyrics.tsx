@@ -6,8 +6,9 @@ import { Languages, Loader2, Maximize2, Minimize2, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/context/LanguageContext";
 import type { LyricLine } from "@/lib/types";
-import { requestTranslation, requestTranslationWithCache } from "@/lib/translation";
+import { requestTranslationWithCache } from "@/lib/translation";
 import TranscriptTimingModal, { type TranscriptEditContext, type TranscriptEditSave } from "@/components/TranscriptTimingEditor";
+import TranslatableWord from "@/components/game/TranslatableWord";
 
 type Props = {
   lines: LyricLine[];
@@ -31,11 +32,6 @@ type TranslationState =
   | { kind: "loading" }
   | { kind: "error"; message: string };
 
-type WordLookupState =
-  | { kind: "loading"; key: string; lineIndex: number; targetLanguage: string }
-  | { kind: "error"; key: string; lineIndex: number; targetLanguage: string; message: string }
-  | { kind: "open"; key: string; lineIndex: number; targetLanguage: string; translation: string };
-
 // Cache key includes normalized line text and language pair, so language variants stay separate.
 // Include the line index and text in the state key so old video states cannot be reused.
 const lineId = (line: LyricLine, index: number, langKey: string) =>
@@ -58,8 +54,6 @@ export default function InteractiveLyrics({
   const [cachedLineTranslations, setCachedLineTranslations] = useState<Record<string, boolean>>({});
   const [lineTranslationStates, setLineTranslationStates] = useState<Record<string, TranslationState>>({});
   const [expandedTranslations, setExpandedTranslations] = useState<Record<string, boolean>>({});
-  const [wordTranslations, setWordTranslations] = useState<Map<string, string>>(() => new Map());
-  const [wordLookup, setWordLookup] = useState<WordLookupState | null>(null);
   const [showAllLines, setShowAllLines] = useState(false);
   const [editingLineIndex, setEditingLineIndex] = useState<number | null>(null);
 
@@ -92,31 +86,6 @@ export default function InteractiveLyrics({
     return t("lyrics.translationError");
   }, [t]);
 
-  async function handleWordClick(word: string, index: number) {
-    const key = `${sourceLanguage}:${targetLanguage}:${word.toLowerCase()}`;
-    if (wordLookup?.key === key && wordLookup.lineIndex === index) {
-      if (wordLookup.kind === "open") {
-        setWordLookup(null);
-        return;
-      }
-      if (wordLookup.kind === "loading") return;
-    }
-
-    const cached = wordTranslations.get(key);
-    if (cached) {
-      setWordLookup({ kind: "open", key, lineIndex: index, targetLanguage, translation: cached });
-      return;
-    }
-
-    setWordLookup({ kind: "loading", key, lineIndex: index, targetLanguage });
-    try {
-      const translation = await requestTranslation({ text: word, sourceLang: sourceLanguage, targetLang: targetLanguage });
-      setWordTranslations((previous) => new Map(previous).set(key, translation));
-      setWordLookup({ kind: "open", key, lineIndex: index, targetLanguage, translation });
-    } catch (error) {
-      setWordLookup({ kind: "error", key, lineIndex: index, targetLanguage, message: translationError(error) });
-    }
-  }
 
   const handleLineTranslation = useCallback(async (index: number) => {
     const line = lines[index];
@@ -185,7 +154,6 @@ export default function InteractiveLyrics({
           const translationState = lineTranslationStates[id];
           const lineTranslation = line.translations?.[targetLanguage] ?? lineTranslations[id];
           const lineTranslationCached = Boolean(line.translations?.[targetLanguage] || cachedLineTranslations[id]);
-          const showWordLookup = wordLookup?.lineIndex === index && wordLookup.targetLanguage === targetLanguage;
           const elapsed = Math.max(0, Math.min(currentTime - line.start, line.duration));
           const progress = isCurrent && line.duration > 0
             ? Math.round((elapsed / line.duration) * 100)
@@ -269,18 +237,13 @@ export default function InteractiveLyrics({
                         return (
                           <span key={`${partIndex}:${part}`}>
                             {word[1]}
-                            <button
-                              type="button"
-                              title={t("lyrics.translateWord", { word: word[2] })}
-                              aria-label={t("lyrics.translateWord", { word: word[2] })}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                void handleWordClick(word[2], index);
-                              }}
-                              className="rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            <TranslatableWord
+                              word={word[2]}
+                              videoId={getLineYoutubeId?.(index) ?? youtubeId}
+                              lineId={line.id}
                             >
                               {word[2]}
-                            </button>
+                            </TranslatableWord>
                             {word[3]}
                           </span>
                         );
@@ -316,18 +279,6 @@ export default function InteractiveLyrics({
                   )}
                   {lineTranslation && <p className={lineTranslationCached ? "text-green-700 dark:text-green-400" : undefined}>{lineTranslation}</p>}
                 </div>
-              )}
-
-              {showWordLookup && wordLookup?.kind === "loading" && (
-                <p className="mx-10 mt-1 text-sm text-muted-foreground" role="status">{t("lyrics.translationLoading")}</p>
-              )}
-              {showWordLookup && wordLookup?.kind === "open" && (
-                <p className="mx-10 mt-1 rounded bg-muted/50 px-3 py-2 text-sm text-muted-foreground" role="status">
-                  {wordLookup.translation}
-                </p>
-              )}
-              {showWordLookup && wordLookup?.kind === "error" && (
-                <p className="mx-10 mt-1 text-sm text-destructive" role="alert">{wordLookup.message}</p>
               )}
 
             </div>

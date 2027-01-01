@@ -93,6 +93,7 @@ export default async function UnknownWordsPage() {
     phrases.push({
       id: `${item.video_id}:${item.line_id}`,
       lineId: item.line_id,
+      lineIndex,
       youtubeId: item.video_id,
       songTitle: songsByVideoId.get(item.video_id)?.title ?? item.video_id,
       lineText: line.text,

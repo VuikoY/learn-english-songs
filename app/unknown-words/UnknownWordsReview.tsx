@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Lightbulb } from "lucide-react";
+import { SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import LearningPageSidebar from "@/components/LearningPageSidebar";
@@ -19,11 +19,15 @@ import { isKeyboardLayoutMismatch } from "@/lib/game/keyboardLayout";
 import { recordMistakeAttempt } from "@/lib/game/mistakes";
 import { recordUnknownWordReview } from "@/lib/game/unknownWords";
 import { maskUnknownWord } from "@/lib/game/unknownWordText";
+import { requestTranslationWithCache } from "@/lib/translation";
 import type { LearningActivity } from "@/lib/learningActivity";
+
+const FOCUS_MODE_KEY = "lingo-clips:phrase-mix-focus-mode:v1";
 
 export type UnknownWordReviewPhrase = {
   id: string;
   lineId: string;
+  lineIndex: number;
   youtubeId: string;
   songTitle: string;
   lineText: string;
@@ -55,16 +59,22 @@ function createSessionId(): string {
 }
 
 export default function UnknownWordsReview({ initialPhrases, loadError }: Props) {
-  const { t, sourceLanguage } = useLanguage();
+  const { t, sourceLanguage, targetLanguage } = useLanguage();
   const { userId, loading: authLoading } = useAuthState();
   const { mistakesEnabled } = useMistakeTracking();
   const { incrementWordsToday, syncLearningActivity } = useDailyWordCounter();
   const { error: statsError, recordCorrectAnswer, resetCurrentStreak } = useTrainingStats();
   const [phrases, setPhrases] = useState(initialPhrases);
+  const [focusMode, setFocusMode] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [wordIndex, setWordIndex] = useState(0);
   const [answer, setAnswer] = useState("");
-  const [hintVisible, setHintVisible] = useState(false);
   const [feedback, setFeedback] = useState<"none" | "correct" | "incorrect">("none");
+  const [lineTranslation, setLineTranslation] = useState<string | null>(null);
+  const [lineTranslationCached, setLineTranslationCached] = useState(false);
+  const [lineTranslationStatus, setLineTranslationStatus] = useState<"idle" | "loading" | "error">("idle");
+  const [lineTranslationError, setLineTranslationError] = useState("");
+  const [translationExpanded, setTranslationExpanded] = useState(false);
   const [completedPhrases, setCompletedPhrases] = useState(0);
   const [completedWords, setCompletedWords] = useState(0);
   const [attemptCount, setAttemptCount] = useState(0);
@@ -82,7 +92,9 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
   const [keyboardWarningFaded, setKeyboardWarningFaded] = useState(false);
   const playerRef = useRef<PlayerHandle>(null);
   const wrongAttemptCountRef = useRef(0);
+  const phraseHadMistakeRef = useRef(false);
   const answerProcessingRef = useRef(false);
+  const lineTranslationRequestIdRef = useRef(0);
   const pendingPhraseRef = useRef<UnknownWordReviewPhrase | null>(null);
   const activitySessionIdRef = useRef<string | null>(null);
   const activityWordsCoveredRef = useRef(0);
@@ -96,12 +108,108 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
   const totalWords = initialPhrases.reduce((total, phrase) => total + phrase.words.length, 0);
   const accuracy = attemptCount === 0 ? 100 : Math.round((correctCount / attemptCount) * 100);
   const progressPercent = totalWords === 0 ? 100 : Math.min(100, (completedWords / totalWords) * 100);
+  const focusOrder = (order: number) => {
+    if (!focusMode) return "";
+    switch (order) {
+      case 10: return "order-[10]";
+      case 15: return "order-[15]";
+      case 20: return "order-[20]";
+      case 30: return "order-[30]";
+      case 40: return "order-[40]";
+      case 50: return "order-[50]";
+      case 80: return "order-[80]";
+      default: return "";
+    }
+  };
 
   const showKeyboardWarning = useCallback(() => {
     setKeyboardWarningVisible(true);
     setKeyboardWarningFaded(false);
     setKeyboardWarningSequence((sequence) => sequence + 1);
   }, []);
+
+  const showLineTranslation = useCallback(async () => {
+    if (!activePhrase) return;
+    setTranslationExpanded(true);
+    if (lineTranslation || lineTranslationStatus === "loading") return;
+
+    const requestId = ++lineTranslationRequestIdRef.current;
+    setLineTranslationStatus("loading");
+    setLineTranslationError("");
+    try {
+      const result = await requestTranslationWithCache({
+        text: activePhrase.lineText,
+        sourceLang: sourceLanguage,
+        targetLang: targetLanguage,
+        videoId: activePhrase.youtubeId,
+        lineIndex: activePhrase.lineIndex,
+      });
+      if (requestId !== lineTranslationRequestIdRef.current) return;
+      setLineTranslation(result.translation);
+      setLineTranslationCached(result.cached);
+      setLineTranslationStatus("idle");
+    } catch (reason: unknown) {
+      if (requestId !== lineTranslationRequestIdRef.current) return;
+      const code = reason instanceof Error ? reason.message : "translation_unavailable";
+      setLineTranslationError(code === "invalid_request"
+        ? t("lyrics.translationInvalid")
+        : code === "unsupported_language"
+          ? t("lyrics.translationUnsupported")
+          : t("lyrics.translationError"));
+      setLineTranslationStatus("error");
+    }
+  }, [activePhrase, lineTranslation, lineTranslationStatus, sourceLanguage, t, targetLanguage]);
+
+  const toggleTranslation = useCallback(() => {
+    if (translationExpanded) {
+      setTranslationExpanded(false);
+      return;
+    }
+    void showLineTranslation();
+  }, [showLineTranslation, translationExpanded]);
+
+  useEffect(() => {
+    let frameId: number | undefined;
+    try {
+      const savedFocusMode = localStorage.getItem(FOCUS_MODE_KEY) === "true";
+      frameId = window.requestAnimationFrame(() => setFocusMode(savedFocusMode));
+    } catch (reason: unknown) {
+      console.error("[unknown-words] Could not load focus mode preference.", {
+        code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+      });
+    }
+    return () => {
+      if (frameId !== undefined) window.cancelAnimationFrame(frameId);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setSettingsOpen(false);
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [settingsOpen]);
+
+  useEffect(() => {
+    function handleNumberShortcut(event: KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.altKey || (event.key !== "1" && event.key !== "2")) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest('[role="dialog"], [aria-modal="true"]')) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "1") {
+        if (activePhrase && playerReady) playerRef.current?.playRange(activePhrase.startTime, activePhrase.endTime);
+      } else {
+        toggleTranslation();
+      }
+    }
+
+    window.addEventListener("keydown", handleNumberShortcut, true);
+    return () => window.removeEventListener("keydown", handleNumberShortcut, true);
+  }, [activePhrase, playerReady, toggleTranslation]);
 
   const saveReview = useCallback(async (phrase: UnknownWordReviewPhrase) => {
     setIsSavingReview(true);
@@ -117,14 +225,20 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
       }
 
       pendingPhraseRef.current = null;
+      phraseHadMistakeRef.current = false;
       setPendingPhrase(null);
       setReviewStreak(data.correct_streak);
       setPhrases((current) => current.filter((item) => item.id !== phrase.id));
       setCompletedPhrases((count) => count + 1);
       setWordIndex(0);
       setAnswer("");
-      setHintVisible(false);
       setFeedback("none");
+      lineTranslationRequestIdRef.current += 1;
+      setLineTranslation(null);
+      setLineTranslationCached(false);
+      setLineTranslationStatus("idle");
+      setLineTranslationError("");
+      setTranslationExpanded(false);
       wrongAttemptCountRef.current = 0;
       setConsecutiveMistakes(0);
 
@@ -227,6 +341,36 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
     setFeedback("none");
   }
 
+  function advancePastPhrase(phrase: UnknownWordReviewPhrase) {
+    setPhrases((current) => current[0]?.id === phrase.id ? current.slice(1) : current);
+    setCompletedPhrases((count) => count + 1);
+    setWordIndex(0);
+    setAnswer("");
+    setFeedback("none");
+    wrongAttemptCountRef.current = 0;
+    setConsecutiveMistakes(0);
+    phraseHadMistakeRef.current = false;
+    const nextPhrase = phrases.find((item) => item.id !== phrase.id);
+    setReviewStreak(nextPhrase?.correctStreak ?? 0);
+    lineTranslationRequestIdRef.current += 1;
+    setLineTranslation(null);
+    setLineTranslationCached(false);
+    setLineTranslationStatus("idle");
+    setLineTranslationError("");
+    setTranslationExpanded(false);
+  }
+
+  function advanceAfterIncorrectAnswer() {
+    if (!activePhrase || feedback !== "incorrect") return;
+    if (wordIndex + 1 < activePhrase.words.length) {
+      setWordIndex((index) => index + 1);
+      setAnswer("");
+      setFeedback("none");
+      return;
+    }
+    advancePastPhrase(activePhrase);
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!activePhrase || !activeWord || pendingPhraseRef.current || answerProcessingRef.current || !answer.trim()) return;
@@ -236,6 +380,7 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
     if (answer.trim().toLowerCase() !== activeWord.trim().toLowerCase()) {
       setAnswer("");
       setFeedback("incorrect");
+      phraseHadMistakeRef.current = true;
       resetCurrentStreak();
       const nextMistakeCount = wrongAttemptCountRef.current + 1;
       wrongAttemptCountRef.current = nextMistakeCount;
@@ -244,26 +389,25 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
         wrongAttemptCountRef.current = 0;
         setConsecutiveMistakes(0);
         if (userId && mistakesEnabled === true) {
-          try {
-            const { data: attempt, error } = await recordMistakeAttempt({
+          void recordMistakeAttempt({
               videoId: activePhrase.youtubeId,
               lineId: activePhrase.lineId,
               isCorrect: false,
-            });
-            if (error) {
-              console.error("[unknown-words] Could not record a mistake.", { code: error.message });
+            }).then(({ data: attempt, error }) => {
+              if (error) {
+                console.error("[unknown-words] Could not record a mistake.", { code: error.message });
+                setMistakeSaveError(true);
+              } else if (attempt) {
+                window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {
+                  detail: { total_count: attempt.total_count, due_count: attempt.due_count },
+                }));
+              }
+            }).catch((reason: unknown) => {
+              console.error("[unknown-words] Could not record a mistake.", {
+                code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+              });
               setMistakeSaveError(true);
-            } else if (attempt) {
-              window.dispatchEvent(new CustomEvent("lingomix-mistake-counts-changed", {
-                detail: { total_count: attempt.total_count, due_count: attempt.due_count },
-              }));
-            }
-          } catch (reason: unknown) {
-            console.error("[unknown-words] Could not record a mistake.", {
-              code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
             });
-            setMistakeSaveError(true);
-          }
         }
       }
       answerProcessingRef.current = false;
@@ -284,6 +428,12 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
 
     if (wordIndex + 1 < activePhrase.words.length) {
       setWordIndex((index) => index + 1);
+      answerProcessingRef.current = false;
+      return;
+    }
+
+    if (phraseHadMistakeRef.current) {
+      advancePastPhrase(activePhrase);
       answerProcessingRef.current = false;
       return;
     }
@@ -334,109 +484,245 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
     );
   }
 
+  const mediaTitleStrip = (
+    <div className={`flex h-10 items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100 ${focusMode ? "mt-1 order-[15]" : ""}`} aria-live="polite">
+      <span className="min-w-0 truncate font-medium">{activePhrase.songTitle}</span>
+      <span className="shrink-0 tracking-[0.15em] text-emerald-300" aria-label={t("unknownWords.reviewStreak", { count: Math.min(3, reviewStreak) })}>
+        {[0, 1, 2].map((index) => index < Math.min(3, reviewStreak) ? "●" : "○").join("")}
+      </span>
+    </div>
+  );
+  const translationPanel = translationExpanded ? (
+    <div className={`mt-3 rounded bg-muted/50 px-3 py-2 text-center text-sm text-muted-foreground ${focusOrder(30)}`} aria-live="polite">
+      {lineTranslationStatus === "loading" && t("lyrics.translationLoading")}
+      {lineTranslationStatus === "error" && <p role="alert" className="text-destructive">{lineTranslationError}</p>}
+      {lineTranslation && <p className={lineTranslationCached ? "text-green-700 dark:text-green-400" : undefined}>{lineTranslation}</p>}
+    </div>
+  ) : null;
+  const answerPanel = (
+    <div className={`mt-2 rounded-xl border bg-card p-4 ${focusOrder(30)}`}>
+      {maskedParts && (
+        <p className="text-center text-lg font-semibold leading-relaxed sm:text-xl" aria-live="polite">
+          {maskedParts[0]}<span className="whitespace-nowrap tracking-widest" aria-label={t("game.hiddenWord")}>{feedback === "incorrect" ? activeWord : maskedParts[1]}</span>{maskedParts[2]}
+        </p>
+      )}
+      {feedback === "correct" && <p role="status" className="mt-2 text-center text-sm text-emerald-600 dark:text-emerald-400">{t("unknownWords.correct")}</p>}
+      {feedback === "incorrect" && <p role="status" className="mt-2 text-center text-sm text-destructive">{t("unknownWords.revealedAnswer", { word: activeWord })}</p>}
+      {!pendingPhrase && !isSavingReview && (
+        <form onSubmit={(event) => void handleSubmit(event)} className="mt-4 flex flex-col gap-2 sm:flex-row">
+          <label className="sr-only" htmlFor="unknown-word-answer">{t("unknownWords.answerLabel")}</label>
+          <input
+            id="unknown-word-answer"
+            type="text"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={answer}
+            onChange={(event) => handleAnswerChange(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key.length === 1 &&
+                /\p{L}/u.test(event.key) &&
+                isKeyboardLayoutMismatch(event.key, sourceLanguage)
+              ) {
+                event.preventDefault();
+                showKeyboardWarning();
+                setAnswer("");
+              }
+            }}
+            placeholder={t("unknownWords.answerPlaceholder")}
+            disabled={authLoading || isSavingReview || feedback === "incorrect"}
+            className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          <Button type="submit" disabled={authLoading || isSavingReview || feedback === "incorrect" || !answer.trim()}>{t("unknownWords.check")}</Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isSavingReview || feedback !== "incorrect"}
+            onClick={advanceAfterIncorrectAnswer}
+          >
+            {t("unknownWords.next")}
+          </Button>
+        </form>
+      )}
+      {isSavingReview && <p role="status" className="mt-3 text-center text-sm text-muted-foreground">{t("unknownWords.saving")}</p>}
+      {reviewSaveError && (
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <p role="alert" className="text-sm text-destructive">{t("unknownWords.saveError")}</p>
+          <Button type="button" size="sm" variant="outline" disabled={isSavingReview} onClick={retryReviewSave}>{t("unknownWords.retry")}</Button>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <main className="home-course-layout mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 pb-8 pt-1 sm:px-4 sm:pt-6 xl:gap-4">
       <LearningPageSidebar side="left" />
-      <section className="mx-auto w-full min-w-0 max-w-3xl space-y-3 xl:col-start-2 xl:row-start-1">
-        <header>
-          <h1 className="text-xl font-bold sm:text-2xl">{t("unknownWords.title")}</h1>
-          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("unknownWords.description")}</p>
+      <section className={`mx-auto flex w-full min-w-0 max-w-3xl flex-col ${focusMode ? "gap-1" : "gap-3"} max-md:gap-0.5 xl:col-start-2 xl:row-start-1 xl:justify-self-center`}>
+        <header className={`flex flex-wrap items-start justify-between gap-3 ${focusMode ? "mt-[350px]" : ""} ${focusOrder(focusMode ? 80 : 60)}`}>
+          <div>
+            <h1 className="text-xl font-bold sm:text-2xl">{t("unknownWords.title")}</h1>
+            <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{t("unknownWords.description")}</p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 w-fit shrink-0 gap-1.5 px-2.5"
+            aria-expanded={settingsOpen}
+            onClick={() => setSettingsOpen((open) => !open)}
+          >
+            <SlidersHorizontal className="size-4" aria-hidden="true" />
+            <span>{t("game.phraseMix.settings")}</span>
+          </Button>
         </header>
-        {loadError && <p role="alert" className="text-sm text-destructive">{t("unknownWords.loadError")}</p>}
-        <div className="flex h-10 items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100" aria-live="polite">
-          <span className="min-w-0 truncate font-medium">{activePhrase.songTitle}</span>
-          <span className="shrink-0 tracking-[0.15em] text-emerald-300" aria-label={t("unknownWords.reviewStreak", { count: Math.min(3, reviewStreak) })}>
-            {[0, 1, 2].map((index) => index < Math.min(3, reviewStreak) ? "●" : "○").join("")}
-          </span>
+        {settingsOpen && (
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setSettingsOpen(false);
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("game.phraseMix.settings")}
+              className="relative w-full max-w-3xl rounded-xl border bg-card p-4 pt-11 text-sm shadow-xl"
+            >
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="absolute right-2 top-2 size-8 min-h-8 p-0"
+                aria-label={t("game.phraseMix.closeSettings")}
+                title={t("game.phraseMix.closeSettings")}
+                onClick={() => setSettingsOpen(false)}
+              >
+                <X className="size-4" aria-hidden="true" />
+              </Button>
+              <label className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  checked={focusMode}
+                  onChange={(event) => {
+                    const enabled = event.target.checked;
+                    setFocusMode(enabled);
+                    try {
+                      localStorage.setItem(FOCUS_MODE_KEY, enabled ? "true" : "false");
+                    } catch (reason: unknown) {
+                      console.error("[unknown-words] Could not save focus mode preference.", {
+                        code: reason instanceof Error ? reason.message : "UNKNOWN_ERROR",
+                      });
+                    }
+                  }}
+                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                />
+                <span>
+                  <span className="block font-medium">{t("game.phraseMix.focusMode")}</span>
+                  <span className="block text-xs text-muted-foreground">{t("game.phraseMix.focusModeDescription")}</span>
+                </span>
+              </label>
+            </div>
+          </div>
+        )}
+        {loadError && <p role="alert" className={`text-sm text-destructive ${focusOrder(50)}`}>{t("unknownWords.loadError")}</p>}
+        {!focusMode && mediaTitleStrip}
+        <div className={`relative w-full min-w-0 bg-card ${focusMode ? "flex flex-col" : ""}`}>
+        <div className={focusMode ? "grid grid-cols-[36px_minmax(0,1fr)_36px] gap-1" : ""}>
+          {focusMode && (
+            <PlayerControlBar
+              phraseMixLayout
+              compactMobile
+              compactRail="left"
+              compactTodayDesktopVisible
+              replayDisabled={!playerReady}
+              accuracy={accuracy}
+              progressPercent={progressPercent}
+              progressLabel={t("unknownWords.wordsProgress", { current: completedWords, total: totalWords })}
+              compactProgressLabel={`${completedWords}/${totalWords}`}
+              progressAriaLabel={t("unknownWords.wordsProgress", { current: completedWords, total: totalWords })}
+              mistakeCount={consecutiveMistakes}
+              translationLoading={lineTranslationStatus === "loading"}
+              translationExpanded={translationExpanded}
+              translationDisabled={!activePhrase}
+              onReplay={() => playerRef.current?.playRange(activePhrase.startTime, activePhrase.endTime)}
+              onTranslation={toggleTranslation}
+            />
+          )}
+          <div>
+            <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
+              <YouTubePlayer
+                key={activePhrase.id}
+                ref={playerRef}
+                videoId={activePhrase.youtubeId}
+                snippetRange={{ start: activePhrase.startTime, end: activePhrase.endTime }}
+                onReady={() => {
+                  setReadyPhraseId(activePhrase.id);
+                  playerRef.current?.playRange(activePhrase.startTime, activePhrase.endTime);
+                }}
+                onTimeUpdate={(seconds) => {
+                  if (seconds >= activePhrase.endTime + 0.4) playerRef.current?.pause();
+                }}
+              />
+            </div>
+          </div>
+          {focusMode && (
+            <PlayerControlBar
+              phraseMixLayout
+              compactMobile
+              compactRail="right"
+              onCompactSettings={() => setSettingsOpen((open) => !open)}
+              compactSettingsExpanded={settingsOpen}
+              compactTodayDesktopVisible
+              replayDisabled={!playerReady}
+              accuracy={accuracy}
+              progressPercent={progressPercent}
+              progressLabel={t("unknownWords.wordsProgress", { current: completedWords, total: totalWords })}
+              compactProgressLabel={`${completedWords}/${totalWords}`}
+              progressAriaLabel={t("unknownWords.wordsProgress", { current: completedWords, total: totalWords })}
+              mistakeCount={consecutiveMistakes}
+              translationLoading={lineTranslationStatus === "loading"}
+              translationExpanded={translationExpanded}
+              translationDisabled={!activePhrase}
+              onReplay={() => playerRef.current?.playRange(activePhrase.startTime, activePhrase.endTime)}
+              onTranslation={toggleTranslation}
+            />
+          )}
         </div>
-        <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
-          <YouTubePlayer
-            key={activePhrase.id}
-            ref={playerRef}
-            videoId={activePhrase.youtubeId}
-            snippetRange={{ start: activePhrase.startTime, end: activePhrase.endTime }}
-            onReady={() => {
-              setReadyPhraseId(activePhrase.id);
-              playerRef.current?.playRange(activePhrase.startTime, activePhrase.endTime);
-            }}
-            onTimeUpdate={(seconds) => {
-              if (seconds >= activePhrase.endTime + 0.4) playerRef.current?.pause();
-            }}
+          {focusMode && mediaTitleStrip}
+          {focusMode && translationPanel}
+          {focusMode && answerPanel}
+          {focusMode && <div className={focusOrder(50)}><KeyboardLayoutWarning visible={keyboardWarningVisible} faded={keyboardWarningFaded} /></div>}
+        </div>
+        <div className={`${focusMode ? "hidden" : "hidden md:block"} ${focusOrder(focusMode ? 20 : 50)}`}><TrainingStatsBar /></div>
+        <div className={`${focusMode ? "hidden" : ""} ${focusOrder(40)}`}>
+          <PlayerControlBar
+            phraseMixLayout
+            compactMobile
+            replayDisabled={!playerReady}
+            accuracy={accuracy}
+            progressPercent={progressPercent}
+            progressLabel={t("unknownWords.wordsProgress", { current: completedWords, total: totalWords })}
+            compactProgressLabel={`${completedWords}/${totalWords}`}
+            progressAriaLabel={t("unknownWords.wordsProgress", { current: completedWords, total: totalWords })}
+            mistakeCount={consecutiveMistakes}
+            translationLoading={lineTranslationStatus === "loading"}
+            translationExpanded={translationExpanded}
+            translationDisabled={!activePhrase}
+            onReplay={() => playerRef.current?.playRange(activePhrase.startTime, activePhrase.endTime)}
+            onTranslation={toggleTranslation}
           />
         </div>
-        <div className="hidden md:block"><TrainingStatsBar /></div>
-        <PlayerControlBar
-          phraseMixLayout
-          compactMobile
-          replayDisabled={!playerReady}
-          accuracy={accuracy}
-          progressPercent={progressPercent}
-          progressLabel={t("unknownWords.wordsProgress", { current: completedWords, total: totalWords })}
-          compactProgressLabel={`${completedWords}/${totalWords}`}
-          progressAriaLabel={t("unknownWords.wordsProgress", { current: completedWords, total: totalWords })}
-          mistakeCount={consecutiveMistakes}
-          translationDisabled
-          onReplay={() => {
-            playerRef.current?.playRange(activePhrase.startTime, activePhrase.endTime);
-          }}
-          onTranslation={() => {}}
-        />
-        <div className="rounded-xl border bg-card p-4">
-          {maskedParts && (
-            <p className="text-center text-lg font-semibold leading-relaxed sm:text-xl" aria-live="polite">
-              {maskedParts[0]}<span className="whitespace-nowrap tracking-widest" aria-label={t("game.hiddenWord")}>{maskedParts[1]}</span>{maskedParts[2]}
-            </p>
-          )}
-          {hintVisible && <p className="mt-2 text-center text-sm text-muted-foreground">{t("unknownWords.hintFirstLetter", { letter: Array.from(activeWord)[0] ?? "" })}</p>}
-          {feedback === "correct" && <p role="status" className="mt-2 text-center text-sm text-emerald-600 dark:text-emerald-400">{t("unknownWords.correct")}</p>}
-          {feedback === "incorrect" && <p role="status" className="mt-2 text-center text-sm text-destructive">{t("unknownWords.incorrect")}</p>}
-          {!pendingPhrase && !isSavingReview && (
-            <form onSubmit={(event) => void handleSubmit(event)} className="mt-4 flex flex-col gap-2 sm:flex-row">
-              <label className="sr-only" htmlFor="unknown-word-answer">{t("unknownWords.answerLabel")}</label>
-              <input
-                id="unknown-word-answer"
-                type="text"
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                value={answer}
-                onChange={(event) => handleAnswerChange(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (
-                    event.key.length === 1 &&
-                    /\p{L}/u.test(event.key) &&
-                    isKeyboardLayoutMismatch(event.key, sourceLanguage)
-                  ) {
-                    event.preventDefault();
-                    showKeyboardWarning();
-                    setAnswer("");
-                  }
-                }}
-                placeholder={t("unknownWords.answerPlaceholder")}
-                disabled={authLoading || isSavingReview}
-                className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-              <Button type="submit" disabled={authLoading || isSavingReview || !answer.trim()}>{t("unknownWords.check")}</Button>
-              <Button type="button" variant="outline" disabled={isSavingReview} onClick={() => setHintVisible(true)} aria-label={t("unknownWords.hint")} title={t("unknownWords.hint")}>
-                <Lightbulb className="size-4" aria-hidden="true" />
-                <span>{t("unknownWords.hint")}</span>
-              </Button>
-            </form>
-          )}
-            {isSavingReview && <p role="status" className="mt-3 text-center text-sm text-muted-foreground">{t("unknownWords.saving")}</p>}
-          {reviewSaveError && (
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-              <p role="alert" className="text-sm text-destructive">{t("unknownWords.saveError")}</p>
-              <Button type="button" size="sm" variant="outline" disabled={isSavingReview} onClick={retryReviewSave}>{t("unknownWords.retry")}</Button>
-            </div>
-          )}
+        {!focusMode && translationPanel}
+        {!focusMode && answerPanel}
+        {!focusMode && <KeyboardLayoutWarning visible={keyboardWarningVisible} faded={keyboardWarningFaded} />}
+        <div className={`${focusMode ? "hidden" : "max-md:block md:hidden"} ${focusOrder(focusMode ? 20 : 50)}`}><TrainingStatsBar hideToday /></div>
+        <div className={focusOrder(50)}>
+          {(statsSaveError || statsError) && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.saveError")}</p>}
+          {activitySaveError && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.activitySaveError")}</p>}
+          {mistakeSaveError && <p role="alert" className="text-sm text-destructive">{t("mistakes.saveError")}</p>}
         </div>
-        <KeyboardLayoutWarning visible={keyboardWarningVisible} faded={keyboardWarningFaded} />
-        <div className="max-md:block md:hidden"><TrainingStatsBar hideToday /></div>
-        {(statsSaveError || statsError) && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.saveError")}</p>}
-        {activitySaveError && <p role="alert" className="text-sm text-destructive">{t("game.phraseMix.activitySaveError")}</p>}
-        {mistakeSaveError && <p role="alert" className="text-sm text-destructive">{t("mistakes.saveError")}</p>}
       </section>
       <LearningPageSidebar side="right" />
     </main>

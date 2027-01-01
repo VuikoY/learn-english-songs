@@ -141,10 +141,12 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
     };
     window.addEventListener("lingomix-mistake-counts-changed", handleCountsChanged);
     const handleUnknownCountsChanged = (event: Event) => {
-      const detail = (event as CustomEvent<Partial<UnknownWordCounts>>).detail;
+      const detail = (event as CustomEvent<Partial<UnknownWordCounts> & { delta_total_count?: number }>).detail;
       if (!detail) return;
       setUnknownWordCounts((current) => ({
-        total_count: detail.total_count ?? current?.total_count ?? 0,
+        total_count: detail.delta_total_count
+          ? (current?.total_count ?? 0) + detail.delta_total_count
+          : detail.total_count ?? current?.total_count ?? 0,
         due_count: detail.due_count ?? current?.due_count ?? 0,
         resolved_unknown_words_count: detail.resolved_unknown_words_count ?? current?.resolved_unknown_words_count ?? 0,
       }));
