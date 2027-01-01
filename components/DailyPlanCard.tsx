@@ -251,7 +251,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
         </li>}
         {plan.config.include_unknown_words && <li>
           <Link onClick={onClose} href="/unknown-words" className="flex min-w-0 items-start gap-2 text-sm hover:text-primary">
-            <StatusMark className="mt-1.5" done={Boolean(unknownWordCounts && unknownWordCounts.due_count === 0)} />
+            <StatusMark className="mt-1.5" done={unknownWordCounts?.due_count === 0} />
             <div className="min-w-0 flex-1">
               <span className="block">{t("dailyPlan.unknownWords")}</span>
               <dl className="mt-1 space-y-0.5 text-right text-[11px] leading-4 text-muted-foreground">

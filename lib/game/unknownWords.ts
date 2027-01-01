@@ -58,7 +58,13 @@ export async function getUnknownWordCounts(): Promise<
       .maybeSingle(),
   ]);
 
-  const error = activeResult.error ?? dueResult.error ?? settingsResult.error;
+  const missingResolvedColumn =
+    settingsResult.error?.message.includes("resolved_unknown_words_count") &&
+    settingsResult.error.message.includes("does not exist");
+  const error =
+    activeResult.error ??
+    dueResult.error ??
+    (missingResolvedColumn ? null : settingsResult.error);
   if (error) return { data: null, error };
 
   return {
