@@ -2,6 +2,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import MyUnknownWordsList, { type UnknownWordListItem } from "@/app/my-unknown-words/MyUnknownWordsList";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { DICTIONARY } from "@/lib/i18n/dictionary";
 import { getInitialLanguages } from "@/lib/i18n/initial-languages";
@@ -43,30 +44,39 @@ export default async function MyUnknownWordsPage() {
     .order("next_review_at", { ascending: true });
 
   const videoIds = [...new Set((unknownWords ?? []).map((item) => item.video_id))];
-  const [{ data: songs }, { data: transcripts }, settingsResult] = await Promise.all([
+  const transcriptClient = createSupabaseAdminClient() ?? supabase;
+  const [{ data: songs }, { data: transcripts, error: transcriptError }, settingsResult] = await Promise.all([
     videoIds.length
       ? supabase.from("songs").select("id,youtube_id,title").in("youtube_id", videoIds)
-      : Promise.resolve({ data: [] }),
+      : Promise.resolve({ data: [], error: null }),
     videoIds.length
-      ? supabase.from("transcripts").select("video_id,lines_json").in("video_id", videoIds).eq("language", settings.sourceLanguage)
-      : Promise.resolve({ data: [] }),
+      ? transcriptClient.from("transcripts").select("video_id,language,lines_json").in("video_id", videoIds)
+      : Promise.resolve({ data: [], error: null }),
     supabase.from("user_settings").select("resolved_unknown_words_count").eq("user_id", user.id).maybeSingle(),
   ]);
 
   if (wordsError) console.error("[my-unknown-words] Could not load unknown words.", { code: wordsError.code });
+  if (transcriptError) console.error("[my-unknown-words] Could not load video transcripts.", { code: transcriptError.code });
 
   const songsByVideoId = new Map((songs ?? []).map((song) => [song.youtube_id, song]));
-  const transcriptsByVideoId = new Map<string, LyricLine[]>();
+  const transcriptsByVideoId = new Map<string, { language: string | null; lines: LyricLine[] }[]>();
   for (const transcript of transcripts ?? []) {
     if (!transcript.video_id || !Array.isArray(transcript.lines_json)) continue;
-    transcriptsByVideoId.set(transcript.video_id, transcript.lines_json as unknown as LyricLine[]);
+    const matchingTranscripts = transcriptsByVideoId.get(transcript.video_id) ?? [];
+    matchingTranscripts.push({ language: transcript.language, lines: transcript.lines_json as unknown as LyricLine[] });
+    transcriptsByVideoId.set(transcript.video_id, matchingTranscripts);
   }
 
   const items: UnknownWordListItem[] = [];
   for (const unknownWord of unknownWords ?? []) {
-    const lines = transcriptsByVideoId.get(unknownWord.video_id);
-    const lineIndex = lines?.findIndex((line) => line.id === unknownWord.line_id) ?? -1;
-    const line = lineIndex >= 0 ? lines?.[lineIndex] : undefined;
+    const transcriptsForVideo = transcriptsByVideoId.get(unknownWord.video_id) ?? [];
+    const transcript = transcriptsForVideo.find((candidate) =>
+      candidate.language === settings.sourceLanguage && candidate.lines.some((line) => line.id === unknownWord.line_id),
+    ) ?? transcriptsForVideo.find((candidate) =>
+      candidate.lines.some((line) => line.id === unknownWord.line_id),
+    );
+    const lineIndex = transcript?.lines.findIndex((line) => line.id === unknownWord.line_id) ?? -1;
+    const line = lineIndex >= 0 ? transcript?.lines[lineIndex] : undefined;
     items.push({
       id: unknownWord.id,
       videoId: unknownWord.video_id,
@@ -77,6 +87,7 @@ export default async function MyUnknownWordsPage() {
       nextReviewAt: unknownWord.next_review_at,
       songTitle: songsByVideoId.get(unknownWord.video_id)?.title ?? unknownWord.video_id,
       context: typeof line?.text === "string" ? line.text : "",
+      contextTranslations: line?.translations,
       startTime: typeof line?.start === "number" ? line.start : 0,
     });
   }

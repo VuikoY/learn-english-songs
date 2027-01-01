@@ -2,11 +2,13 @@ import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import type { Metadata } from "next";
 import UnknownWordsReview, { type UnknownWordReviewPhrase } from "@/app/unknown-words/UnknownWordsReview";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { DICTIONARY } from "@/lib/i18n/dictionary";
 import { getInitialLanguages } from "@/lib/i18n/initial-languages";
 import { LANGUAGE_SETTINGS_COOKIE, UI_LANGUAGE_COOKIE } from "@/lib/i18n/settings";
 import { maskUnknownWord } from "@/lib/game/unknownWordText";
+import { parseWordCollectionRefs, wordCollectionItemId } from "@/lib/wordCollectionRefs";
 import type { LyricLine } from "@/lib/types";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -48,19 +50,24 @@ export default async function UnknownWordsPage() {
   }
 
   const videoIds = [...new Set((unknownWords ?? []).map((item) => item.video_id))];
-  const [songsResult, transcriptsResult] = await Promise.all([
+  const transcriptClient = createSupabaseAdminClient() ?? supabase;
+  const [songsResult, transcriptsResult, collectionsResult] = await Promise.all([
     videoIds.length
-      ? supabase.from("songs").select("id,youtube_id,title").in("youtube_id", videoIds)
+      ? supabase.from("songs").select("id,youtube_id,title,created_by").in("youtube_id", videoIds)
       : Promise.resolve({ data: [], error: null }),
     videoIds.length
-      ? supabase.from("transcripts").select("video_id,lines_json").in("video_id", videoIds).eq("language", settings.sourceLanguage)
+      ? transcriptClient.from("transcripts").select("video_id,language,lines_json").in("video_id", videoIds).eq("language", settings.sourceLanguage)
       : Promise.resolve({ data: [], error: null }),
+    supabase.from("word_collections").select("id,items_jsonb").eq("user_id", user.id),
   ]);
   if (songsResult.error) {
     console.error("[unknown-words] Could not load video titles.", { code: songsResult.error.code });
   }
   if (transcriptsResult.error) {
     console.error("[unknown-words] Could not load source-language transcripts.", { code: transcriptsResult.error.code });
+  }
+  if (collectionsResult.error) {
+    console.error("[unknown-words] Could not load owned collections.", { code: collectionsResult.error.code });
   }
 
   const songsByVideoId = new Map((songsResult.data ?? []).map((song) => [song.youtube_id, song]));
@@ -71,6 +78,12 @@ export default async function UnknownWordsPage() {
       transcript.video_id,
       transcript.lines_json as unknown as LyricLine[],
     );
+  }
+  const collectionsByItem = new Map<string, string>();
+  for (const collection of collectionsResult.data ?? []) {
+    for (const ref of parseWordCollectionRefs(collection.items_jsonb)) {
+      collectionsByItem.set(wordCollectionItemId(ref), collection.id);
+    }
   }
 
   const phrases: UnknownWordReviewPhrase[] = [];
@@ -89,25 +102,34 @@ export default async function UnknownWordsPage() {
       });
       continue;
     }
+    const song = songsByVideoId.get(item.video_id);
+    const ownsVideo = song?.created_by === user.id;
+    const collectionItemId = wordCollectionItemId({ video_id: item.video_id, line_id: item.line_id });
+    const collectionId = ownsVideo ? undefined : collectionsByItem.get(collectionItemId);
 
     phrases.push({
       id: `${item.video_id}:${item.line_id}`,
       lineId: item.line_id,
       lineIndex,
       youtubeId: item.video_id,
-      songTitle: songsByVideoId.get(item.video_id)?.title ?? item.video_id,
+      songTitle: song?.title ?? item.video_id,
       lineText: line.text,
       startTime: line.start,
       endTime: line.start + line.duration,
       words: matchingWords,
       correctStreak: item.correct_streak,
+      line,
+      songId: song?.id ?? "",
+      canEdit: ownsVideo || Boolean(collectionId),
+      ...(ownsVideo ? { lines } : {}),
+      ...(collectionId ? { collectionId, collectionItemId } : {}),
     });
   }
 
   return (
     <UnknownWordsReview
       initialPhrases={phrases}
-      loadError={Boolean(wordsError || songsResult.error || transcriptsResult.error)}
+      loadError={Boolean(wordsError || songsResult.error || transcriptsResult.error || collectionsResult.error)}
     />
   );
 }

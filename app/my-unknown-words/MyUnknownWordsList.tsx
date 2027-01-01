@@ -7,6 +7,7 @@ import { Check, Trash2 } from "lucide-react";
 import LearningPageSidebar from "@/components/LearningPageSidebar";
 import { useLanguage } from "@/context/LanguageContext";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import type { Language } from "@/types/game";
 
 export type UnknownWordListItem = {
   id: string;
@@ -18,6 +19,7 @@ export type UnknownWordListItem = {
   nextReviewAt: string;
   songTitle: string;
   context: string;
+  contextTranslations?: Partial<Record<Language, string>>;
   startTime: number;
 };
 
@@ -36,7 +38,7 @@ type Props = {
 type Filter = "all" | "ready" | "scheduled";
 
 export default function MyUnknownWordsList({ initialItems, initialCounts, loadError }: Props) {
-  const { t, uiLanguage } = useLanguage();
+  const { t, uiLanguage, targetLanguage } = useLanguage();
   const [items, setItems] = useState(initialItems);
   const [counts, setCounts] = useState(initialCounts);
   const [filter, setFilter] = useState<Filter>("all");
@@ -218,6 +220,7 @@ export default function MyUnknownWordsList({ initialItems, initialCounts, loadEr
             {visibleItems.map((item) => {
               const ready = now !== null && new Date(item.nextReviewAt).getTime() <= now;
               const streak = Math.max(0, Math.min(3, item.correctStreak));
+              const contextTranslation = item.contextTranslations?.[targetLanguage]?.trim();
               const href = `/song/${encodeURIComponent(item.videoId)}?title=${encodeURIComponent(item.songTitle)}&t=${Math.floor(item.startTime)}&line=${item.lineIndex}`;
               return (
                 <article key={item.id} className="rounded-xl border bg-card p-3 sm:p-4">
@@ -230,8 +233,10 @@ export default function MyUnknownWordsList({ initialItems, initialCounts, loadEr
                       </Link>
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">{t("unknownWordsList.context")}</p>
                       <p className="mt-1 text-sm leading-6">{highlightContext(item.context, item.words)}</p>
+                      {contextTranslation && (
+                        <p className="mt-1 text-sm leading-6 text-muted-foreground">{contextTranslation}</p>
+                      )}
                     </div>
                     <div className="flex items-center justify-end gap-2 sm:flex-col sm:items-end">
                       <div aria-label={t("unknownWordsList.progress")} className="text-lg tracking-tight" title={`${streak}/3`}>

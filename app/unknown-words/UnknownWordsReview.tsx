@@ -8,6 +8,7 @@ import LearningPageSidebar from "@/components/LearningPageSidebar";
 import YouTubePlayer, { type PlayerHandle } from "@/components/YouTubePlayer";
 import PlayerControlBar from "@/components/game/PlayerControlBar";
 import TrainingStatsBar from "@/components/game/TrainingStatsBar";
+import TranscriptTimingModal, { type TranscriptEditContext, type TranscriptEditSave } from "@/components/TranscriptTimingEditor";
 import KeyboardLayoutWarning from "@/components/game/KeyboardLayoutWarning";
 import { useAuthState } from "@/context/AuthContext";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
@@ -21,6 +22,7 @@ import { recordUnknownWordReview } from "@/lib/game/unknownWords";
 import { maskUnknownWord } from "@/lib/game/unknownWordText";
 import { requestTranslationWithCache } from "@/lib/translation";
 import type { LearningActivity } from "@/lib/learningActivity";
+import type { LyricLine } from "@/lib/types";
 
 const FOCUS_MODE_KEY = "lingo-clips:phrase-mix-focus-mode:v1";
 
@@ -35,6 +37,12 @@ export type UnknownWordReviewPhrase = {
   endTime: number;
   words: string[];
   correctStreak: number;
+  line: LyricLine;
+  songId: string;
+  canEdit: boolean;
+  lines?: LyricLine[];
+  collectionId?: string;
+  collectionItemId?: string;
 };
 
 type Props = {
@@ -110,6 +118,17 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
   const playerReady = activePhrase !== null && readyPhraseId === activePhrase.id;
   const activeWord = activePhrase?.words[wordIndex] ?? "";
   const maskedParts = activePhrase ? maskUnknownWord(activePhrase.lineText, activeWord) : null;
+  const lineEditContext: TranscriptEditContext | undefined = activePhrase ? {
+    songId: activePhrase.songId,
+    videoId: activePhrase.youtubeId,
+    lineIndex: activePhrase.lineIndex,
+    line: activePhrase.line,
+    canEdit: activePhrase.canEdit,
+    lines: activePhrase.lines,
+    ...(activePhrase.collectionId && activePhrase.collectionItemId
+      ? { collectionId: activePhrase.collectionId, collectionItemId: activePhrase.collectionItemId }
+      : {}),
+  } : undefined;
   const totalWords = initialPhrases.reduce((total, phrase) => total + phrase.words.length, 0);
   const accuracy = attemptCount === 0 ? 100 : Math.round((correctCount / attemptCount) * 100);
   const progressPercent = totalWords === 0 ? 100 : Math.min(100, (completedWords / totalWords) * 100);
@@ -471,6 +490,34 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
     }
   };
 
+  function handleTranscriptSaved(save: TranscriptEditSave) {
+    if (!activePhrase) return;
+    const updatedLineIndex = save.collectionItemId
+      ? activePhrase.lineIndex
+      : save.lines?.findIndex((line) => line.id === activePhrase.lineId) ?? save.editedLineIndex ?? activePhrase.lineIndex;
+    const updatedLine = save.collectionItemId
+      ? save.updates[0]?.line
+      : save.lines?.[updatedLineIndex] ?? save.updates.find(({ lineIndex }) => lineIndex === updatedLineIndex)?.line;
+    if (!updatedLine) return;
+
+    const updatedPhrase: UnknownWordReviewPhrase = {
+      ...activePhrase,
+      lineId: updatedLine.id ?? activePhrase.lineId,
+      lineIndex: updatedLineIndex,
+      line: updatedLine,
+      lineText: updatedLine.text,
+      startTime: updatedLine.start,
+      endTime: updatedLine.start + updatedLine.duration,
+      ...(save.lines && !save.collectionItemId ? { lines: save.lines } : {}),
+    };
+    setPhrases((current) => current.map((phrase) => phrase.id === activePhrase.id ? updatedPhrase : phrase));
+    setLineTranslation(updatedLine.translations?.[targetLanguage] ?? null);
+    setLineTranslationCached(Boolean(updatedLine.translations?.[targetLanguage]));
+    setLineTranslationStatus("idle");
+    setLineTranslationError("");
+    setTranslationExpanded(false);
+  }
+
   if (!activePhrase) {
     const completed = completedPhrases > 0;
     return (
@@ -525,9 +572,19 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
   const answerPanel = (
     <div className={`mt-2 rounded-xl border bg-card p-4 ${focusOrder(30)}`}>
       {maskedParts && (
-        <p className="text-center text-lg font-semibold leading-relaxed sm:text-xl" aria-live="polite">
-          {maskedParts[0]}<span className="whitespace-nowrap tracking-widest" aria-label={t("game.hiddenWord")}>{feedback === "incorrect" ? activeWord : maskedParts[1]}</span>{maskedParts[2]}
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1 text-center text-lg font-semibold leading-relaxed sm:text-xl" aria-live="polite">
+            {maskedParts[0]}<span className="whitespace-nowrap tracking-widest" aria-label={t("game.hiddenWord")}>{feedback === "incorrect" ? activeWord : maskedParts[1]}</span>{maskedParts[2]}
+          </p>
+          <TranscriptTimingModal
+            context={lineEditContext}
+            onPause={() => playerRef.current?.pause()}
+            onPlayLine={(seconds, _lineIndex, duration) => {
+              playerRef.current?.playRange(seconds, seconds + duration);
+            }}
+            onSaved={handleTranscriptSaved}
+          />
+        </div>
       )}
       {feedback === "correct" && <p role="status" className="mt-2 text-center text-sm text-emerald-600 dark:text-emerald-400">{t("unknownWords.correct")}</p>}
       {feedback === "incorrect" && <p role="status" className="mt-2 text-center text-sm text-destructive">{t("unknownWords.revealedAnswer", { word: activeWord })}</p>}
