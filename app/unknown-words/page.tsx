@@ -58,7 +58,7 @@ export default async function UnknownWordsPage() {
     videoIds.length
       ? transcriptClient.from("transcripts").select("video_id,language,lines_json").in("video_id", videoIds).eq("language", settings.sourceLanguage)
       : Promise.resolve({ data: [], error: null }),
-    supabase.from("word_collections").select("id,items_jsonb").eq("user_id", user.id),
+    supabase.from("word_collections").select("id,title,items_jsonb"),
   ]);
   if (songsResult.error) {
     console.error("[unknown-words] Could not load video titles.", { code: songsResult.error.code });
@@ -79,10 +79,13 @@ export default async function UnknownWordsPage() {
       transcript.lines_json as unknown as LyricLine[],
     );
   }
-  const collectionsByItem = new Map<string, string>();
+  const collectionsByItem = new Map<string, { id: string; title: string }>();
   for (const collection of collectionsResult.data ?? []) {
     for (const ref of parseWordCollectionRefs(collection.items_jsonb)) {
-      collectionsByItem.set(wordCollectionItemId(ref), collection.id);
+      collectionsByItem.set(wordCollectionItemId(ref), {
+        id: collection.id,
+        title: collection.title,
+      });
     }
   }
 
@@ -105,14 +108,17 @@ export default async function UnknownWordsPage() {
     const song = songsByVideoId.get(item.video_id);
     const ownsVideo = song?.created_by === user.id;
     const collectionItemId = wordCollectionItemId({ video_id: item.video_id, line_id: item.line_id });
-    const collectionId = ownsVideo ? undefined : collectionsByItem.get(collectionItemId);
+    const collection = ownsVideo ? undefined : collectionsByItem.get(collectionItemId);
+    const songTitle = song?.title?.trim();
 
     phrases.push({
       id: `${item.video_id}:${item.line_id}`,
       lineId: item.line_id,
       lineIndex,
       youtubeId: item.video_id,
-      songTitle: song?.title ?? item.video_id,
+      songTitle: songTitle || item.video_id,
+      hasSongTitle: Boolean(songTitle),
+      ...(collection?.title ? { collectionTitle: collection.title } : {}),
       lineText: line.text,
       startTime: line.start,
       endTime: line.start + line.duration,
@@ -120,9 +126,9 @@ export default async function UnknownWordsPage() {
       correctStreak: item.correct_streak,
       line,
       songId: song?.id ?? "",
-      canEdit: ownsVideo || Boolean(collectionId),
+      canEdit: ownsVideo || Boolean(collection),
       ...(ownsVideo ? { lines } : {}),
-      ...(collectionId ? { collectionId, collectionItemId } : {}),
+      ...(collection ? { collectionId: collection.id, collectionItemId } : {}),
     });
   }
 

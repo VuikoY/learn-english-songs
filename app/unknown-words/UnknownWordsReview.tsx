@@ -32,6 +32,8 @@ export type UnknownWordReviewPhrase = {
   lineIndex: number;
   youtubeId: string;
   songTitle: string;
+  hasSongTitle: boolean;
+  collectionTitle?: string;
   lineText: string;
   startTime: number;
   endTime: number;
@@ -556,7 +558,19 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
 
   const mediaTitleStrip = (
     <div className={`flex h-10 items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-zinc-700 px-3 text-sm text-zinc-100 ${focusMode ? "mt-1 order-[15]" : ""}`} aria-live="polite">
-      <span className="min-w-0 truncate font-medium">{activePhrase.songTitle}</span>
+      {activePhrase.hasSongTitle ? (
+        <span className="min-w-0 truncate font-medium">{activePhrase.songTitle}</span>
+      ) : activePhrase.collectionId && activePhrase.collectionTitle ? (
+        <Link
+          href={`/collections/${encodeURIComponent(activePhrase.collectionId)}`}
+          className="min-w-0 truncate font-medium text-zinc-100 hover:underline"
+          title={activePhrase.collectionTitle}
+        >
+          {activePhrase.collectionTitle}
+        </Link>
+      ) : (
+        <span className="min-w-0 truncate font-medium">{activePhrase.songTitle}</span>
+      )}
       <span className="shrink-0 tracking-[0.15em] text-emerald-300" aria-label={t("unknownWords.reviewStreak", { count: Math.min(3, reviewStreak) })}>
         {[0, 1, 2].map((index) => index < Math.min(3, reviewStreak) ? "●" : "○").join("")}
       </span>
