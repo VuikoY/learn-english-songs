@@ -18,6 +18,9 @@ export type UnknownWordListItem = {
   correctStreak: number;
   nextReviewAt: string;
   songTitle: string;
+  hasSongTitle: boolean;
+  collectionId?: string;
+  collectionTitle?: string;
   context: string;
   contextTranslations?: Partial<Record<Language, string>>;
   startTime: number;
@@ -228,9 +231,19 @@ export default function MyUnknownWordsList({ initialItems, initialCounts, loadEr
                     <div className="min-w-0">
                       <p className="text-xs text-muted-foreground">{t("unknownWordsList.words")}</p>
                       <p className="mt-1 text-sm font-semibold">{item.words.join(", ")}</p>
-                      <Link href={href} className="mt-2 block truncate text-xs text-primary hover:underline" title={item.songTitle}>
-                        {item.songTitle}
-                      </Link>
+                      {item.hasSongTitle ? (
+                        <Link href={href} className="mt-2 block truncate text-xs text-primary hover:underline" title={item.songTitle}>
+                          {item.songTitle}
+                        </Link>
+                      ) : item.collectionId && item.collectionTitle ? (
+                        <Link
+                          href={`/collections/${encodeURIComponent(item.collectionId)}`}
+                          className="mt-1 block truncate text-xs text-primary hover:underline"
+                          title={item.collectionTitle}
+                        >
+                          {item.collectionTitle}
+                        </Link>
+                      ) : null}
                     </div>
                     <div className="min-w-0">
                       <p className="mt-1 text-sm leading-6">{highlightContext(item.context, item.words)}</p>
