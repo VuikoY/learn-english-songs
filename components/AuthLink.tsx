@@ -87,7 +87,7 @@ export default function AuthLink({ favoriteCount }: { favoriteCount: number }) {
       <Link href="/my-collections" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("collections.myCollections")}</Link>
       <Link href="/learning-stats" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("nav.learningStats")}</Link>
       <Link href="/my-mistakes" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("nav.myMistakes")}</Link>
-      <Link href="/unknown-words" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("unknownWords.title")}</Link>
+      <Link href="/my-unknown-words" onClick={() => menuRef.current?.removeAttribute("open")} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">{t("unknownWordsList.title")}</Link>
       <Link href="/achievements" onClick={() => menuRef.current?.removeAttribute("open")} className="flex items-center justify-between rounded-md px-3 py-2 text-sm hover:bg-muted">
         <span>{t("nav.achievements")}</span>
         <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">

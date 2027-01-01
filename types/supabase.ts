@@ -297,6 +297,10 @@ isOneToOne: false
             "record_unknown_word_review": {
               Args: { p_video_id: string; p_line_id: string }
               Returns: { correct_streak: number; resolved: boolean; total_count: number; due_count: number; resolved_unknown_words_count: number }[]
+            },
+            "remove_unknown_word": {
+              Args: { p_video_id: string; p_line_id: string; p_mark_learned?: boolean }
+              Returns: { total_count: number; due_count: number; resolved_unknown_words_count: number }[]
             }
           }
           Enums: {

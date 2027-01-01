@@ -174,8 +174,8 @@ export default function MyMistakesList({ initialItems, initialCounts, loadError 
           >
             {readyCount === null ? t("mistakesList.reviewShort") : readyCount > 0 ? t("mistakesList.review") : t("mistakesList.reviewShort")}
           </Link>
-          <Link href="/unknown-words" className="inline-flex min-h-10 items-center justify-center rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">
-            {t("unknownWords.title")}
+          <Link href="/my-unknown-words" className="inline-flex min-h-10 items-center justify-center rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-muted">
+            {t("unknownWordsList.title")}
           </Link>
         </div>
 
