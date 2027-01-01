@@ -2,7 +2,7 @@
 
 Next.js app for learning English through song subtitles, on-demand word and line translations, AI explanations, vocabulary practice and learning progress. Line translations are cached in each transcript's `lines_json` and can be corrected from the media subtitle editor or a saved collection snippet; corrections replace the cached translation for that target language.
 
-The home page includes a Daily Plan for signed-in learners. It stores a daily word goal and activity checklist in the user's settings; media, collection, and sprint completion are tracked for the current UTC day.
+The home page includes a Daily Plan for signed-in learners. It stores a daily word goal and activity checklist in the user's settings; media, collection, sprint, mistake, and unknown-word options can be enabled independently, and media, collection, and sprint completion are tracked for the current UTC day.
 
 ## Local setup
 

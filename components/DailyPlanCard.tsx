@@ -8,6 +8,7 @@ import { useAuthState } from "@/context/AuthContext";
 import { useDailyWordCounter } from "@/context/DailyWordCounterContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { getMistakeCounts, type MistakeCounts } from "@/lib/game/mistakes";
+import { getUnknownWordCounts, type UnknownWordCounts } from "@/lib/game/unknownWords";
 import { useMistakeTracking } from "@/context/MistakeTrackingContext";
 
 type Plan = {
@@ -27,6 +28,7 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
   const [settings, setSettings] = useState(false);
   const [sprintTarget, setSprintTarget] = useState(0);
   const [mistakeCounts, setMistakeCounts] = useState<MistakeCounts | null>(null);
+  const [unknownWordCounts, setUnknownWordCounts] = useState<UnknownWordCounts | null>(null);
 
   useEffect(() => {
     const syncSprintTarget = (event?: Event) => {
@@ -57,7 +59,10 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
 
   useEffect(() => {
     if (!userId) {
-      queueMicrotask(() => setMistakeCounts(null));
+      queueMicrotask(() => {
+        setMistakeCounts(null);
+        setUnknownWordCounts(null);
+      });
       return;
     }
     let active = true;
@@ -111,7 +116,16 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
       await loadMatchingRows();
       updateDueCount();
     };
+    const loadUnknownCounts = async () => {
+      const { data, error } = await getUnknownWordCounts();
+      if (error) {
+        console.error("[daily-plan] Could not load unknown word counts.", { code: error.message });
+        return;
+      }
+      if (active && data) setUnknownWordCounts(data);
+    };
     void loadCounts();
+    void loadUnknownCounts();
     const intervalId = window.setInterval(updateDueCount, 60_000);
     window.addEventListener("focus", updateDueCount);
     document.addEventListener("visibilitychange", updateDueCount);
@@ -126,12 +140,23 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
       void loadMatchingRows();
     };
     window.addEventListener("lingomix-mistake-counts-changed", handleCountsChanged);
+    const handleUnknownCountsChanged = (event: Event) => {
+      const detail = (event as CustomEvent<Partial<UnknownWordCounts>>).detail;
+      if (!detail) return;
+      setUnknownWordCounts((current) => ({
+        total_count: detail.total_count ?? current?.total_count ?? 0,
+        due_count: detail.due_count ?? current?.due_count ?? 0,
+        resolved_unknown_words_count: detail.resolved_unknown_words_count ?? current?.resolved_unknown_words_count ?? 0,
+      }));
+    };
+    window.addEventListener("lingomix-unknown-word-counts-changed", handleUnknownCountsChanged);
     return () => {
       active = false;
       window.clearInterval(intervalId);
       window.removeEventListener("focus", updateDueCount);
       document.removeEventListener("visibilitychange", updateDueCount);
       window.removeEventListener("lingomix-mistake-counts-changed", handleCountsChanged);
+      window.removeEventListener("lingomix-unknown-word-counts-changed", handleUnknownCountsChanged);
     };
   }, [sourceLanguage, userId]);
 
@@ -197,6 +222,9 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
               {key === "mistakes" && <p className="ml-6 mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("dailyPlan.mistakesExplanation")}</p>}
             </div>;
           })}
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={plan.config.include_unknown_words} onChange={(event) => {
+            void save({ ...plan, config: { ...plan.config, include_unknown_words: event.target.checked } });
+          }} />{t("dailyPlan.unknownWords")}</label>
         </div>}
       </> : null}
     </section>
@@ -220,6 +248,19 @@ export default function DailyPlanCard({ compact = false, onClose }: { compact?: 
               </dl>
             </div>
           </Link>
+        </li>}
+        {plan.config.include_unknown_words && <li>
+          <div className="flex min-w-0 items-start gap-2 text-sm">
+            <StatusMark className="mt-1.5" done={Boolean(unknownWordCounts && unknownWordCounts.due_count === 0)} />
+            <div className="min-w-0 flex-1">
+              <span className="block">{t("dailyPlan.unknownWords")}</span>
+              <dl className="mt-1 space-y-0.5 text-right text-[11px] leading-4 text-muted-foreground">
+                <div><dt className="inline">{t("mistakes.statsDue")}</dt><dd className="inline tabular-nums"> {unknownWordCounts?.due_count ?? 0}</dd></div>
+                <div><dt className="inline">{t("mistakes.statsActive")}</dt><dd className="inline tabular-nums"> {unknownWordCounts?.total_count ?? 0}</dd></div>
+                <div><dt className="inline">{t("mistakes.statsResolved")}</dt><dd className="inline tabular-nums"> {unknownWordCounts?.resolved_unknown_words_count ?? 0}</dd></div>
+              </dl>
+            </div>
+          </div>
         </li>}
       </ul> : <div className="relative min-h-28 overflow-hidden rounded-md">
         <ul aria-hidden="true" className="space-y-2 p-1 opacity-40 blur-[2px]">
