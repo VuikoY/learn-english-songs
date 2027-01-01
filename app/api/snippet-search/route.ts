@@ -5,6 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cleanTranscript } from "@/lib/utils/cleanTranscript";
 import { isValidVideoId } from "@/lib/youtube";
+import { createPhraseMatcher } from "@/lib/phraseMatcher";
 import { isLearningLanguage } from "@/types/game";
 import { parseWordCollectionRefs } from "@/lib/wordCollectionRefs";
 import type { LyricLine } from "@/lib/types";
@@ -39,11 +40,6 @@ function parseLines(value: unknown): LyricLine[] {
       typeof line.duration !== "number" || !Number.isFinite(line.duration) || line.duration <= 0) return [];
     return [{ text: line.text, start: line.start, duration: line.duration }];
   });
-}
-
-function makeMatcher(phrase: string): RegExp {
-  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  return new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "iu");
 }
 
 function getMatchingSnippets(
@@ -110,7 +106,7 @@ export async function GET(request: Request) {
   const db = await createSupabaseServerClient();
   if (!db) return NextResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
 
-  const matcher = makeMatcher(phrase);
+  const matcher = createPhraseMatcher(phrase);
   const existingVideoIds = new Set<string>(excludedVideoIds);
   const { data: collections, error: collectionsError } = await db
     .from("word_collections")

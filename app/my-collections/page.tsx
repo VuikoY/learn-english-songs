@@ -11,6 +11,9 @@ import SnippetPlayer from "@/components/SnippetPlayer";
 import CollectionSnippetRow, { type EditableCollectionSnippet } from "@/components/CollectionSnippetRow";
 import CollectionFavoriteButton from "@/components/CollectionFavoriteButton";
 import CollectionProgressBadge from "@/components/CollectionProgressBadge";
+import { createPhraseMatcher } from "@/lib/phraseMatcher";
+import { extractVideoId } from "@/lib/youtube";
+import type { LyricLine } from "@/lib/types";
 
 type Collection = {
   id: string;
@@ -40,8 +43,25 @@ type DraftSnippet = {
   text: string;
   source: "collection" | "db" | "youtube";
 };
+type UrlSnippetMatch = Pick<LyricLine, "text" | "start" | "duration">;
+type UrlSearchStatus =
+  | "idle"
+  | "invalid-video"
+  | "invalid-phrase"
+  | "no-subtitles"
+  | "no-matches"
+  | "failed"
+  | "added"
+  | "manual-added"
+  | "already-in-collection";
+type UrlSearchResult = {
+  status: UrlSearchStatus;
+  videoId: string | null;
+  matches: UrlSnippetMatch[];
+};
 
 const SNIPPET_BATCH_SIZE = 5;
+const EMPTY_URL_SEARCH: UrlSearchResult = { status: "idle", videoId: null, matches: [] };
 
 function roundToTenth(value: number): number {
   return Number(value.toFixed(1));
@@ -89,6 +109,17 @@ function isDraftSnippet(value: unknown): value is Omit<DraftSnippet, "id"> {
     "source" in value && (value.source === "collection" || value.source === "db" || value.source === "youtube");
 }
 
+function isTranscriptLine(value: unknown): value is UrlSnippetMatch {
+  return typeof value === "object" && value !== null && !Array.isArray(value) &&
+    "text" in value && typeof value.text === "string" &&
+    "start" in value && typeof value.start === "number" && Number.isFinite(value.start) && value.start >= 0 &&
+    "duration" in value && typeof value.duration === "number" && Number.isFinite(value.duration) && value.duration >= 0;
+}
+
+function isTranscript(value: unknown): value is UrlSnippetMatch[] {
+  return Array.isArray(value) && value.every(isTranscriptLine);
+}
+
 export default function MyCollectionsPage() {
   const { userId, role, loading: authLoading } = useAuthState();
   const { uiLanguage, sourceLanguage, t } = useLanguage();
@@ -102,6 +133,11 @@ export default function MyCollectionsPage() {
   const [persistedSnippets, setPersistedSnippets] = useState<Record<string, CollectionSnippet[]>>({});
   const [collectionSearchPhrase, setCollectionSearchPhrase] = useState<Record<string, string>>({});
   const [excludeExistingCollectionVideos, setExcludeExistingCollectionVideos] = useState<Record<string, boolean>>({});
+  const [urlSearchFormsOpen, setUrlSearchFormsOpen] = useState<Record<string, boolean>>({});
+  const [youtubeUrlDrafts, setYoutubeUrlDrafts] = useState<Record<string, string>>({});
+  const [urlSearchPhrases, setUrlSearchPhrases] = useState<Record<string, string>>({});
+  const [urlSearchResults, setUrlSearchResults] = useState<Record<string, UrlSearchResult>>({});
+  const [urlSearchingCollectionId, setUrlSearchingCollectionId] = useState<string | null>(null);
   const [addingSnippetsCollectionId, setAddingSnippetsCollectionId] = useState<string | null>(null);
   const [collectionAddErrorId, setCollectionAddErrorId] = useState<string | null>(null);
   const [collectionAddNoResultsId, setCollectionAddNoResultsId] = useState<string | null>(null);
@@ -454,6 +490,168 @@ export default function MyCollectionsPage() {
     });
   }
 
+  function toggleUrlSearchForm(collection: Collection) {
+    const collectionId = collection.id;
+    const opening = !urlSearchFormsOpen[collectionId];
+    setUrlSearchFormsOpen((current) => ({ ...current, [collectionId]: opening }));
+    if (!opening) return;
+
+    const title = (collectionTitles[collectionId] ?? collection.title).trim();
+    const firstTitlePart = title.split(/\s*[|:—–]\s*/u, 1)[0]?.trim() || title;
+    setUrlSearchPhrases((current) => ({
+      ...current,
+      [collectionId]: current[collectionId] ?? (collectionSearchPhrase[collectionId]?.trim() || firstTitlePart.slice(0, 100)),
+    }));
+    setUrlSearchResults((current) => ({ ...current, [collectionId]: EMPTY_URL_SEARCH }));
+  }
+
+  function addUrlMatch(
+    collection: Collection,
+    videoId: string,
+    match: UrlSnippetMatch,
+    allMatches: UrlSnippetMatch[],
+  ) {
+    const collectionId = collection.id;
+    const excludeExistingVideos = excludeExistingCollectionVideos[collectionId] !== false;
+    const videoAlreadyExists = [...(snippets[collectionId] ?? []), ...(persistedSnippets[collectionId] ?? [])]
+      .some((snippet) => snippet.videoId === videoId);
+    if (excludeExistingVideos && videoAlreadyExists) {
+      setUrlSearchResults((current) => ({
+        ...current,
+        [collectionId]: { status: "already-in-collection", videoId, matches: allMatches },
+      }));
+      return;
+    }
+
+    const snippet: CollectionSnippet = {
+      id: `new:${crypto.randomUUID()}`,
+      collectionId,
+      videoId,
+      songTitle: videoId,
+      lineText: match.text,
+      start: roundToTenth(match.start),
+      duration: roundDurationToTenth(match.duration),
+    };
+    setCollectionSaveErrorId(null);
+    setRemoveMinimumId(null);
+    setSnippets((current) => ({ ...current, [collectionId]: [...(current[collectionId] ?? []), snippet] }));
+    setUrlSearchResults((current) => ({
+      ...current,
+      [collectionId]: { status: "added", videoId, matches: [] },
+    }));
+  }
+
+  function addManualUrlSnippet(collection: Collection, result: UrlSearchResult) {
+    const videoId = result.videoId;
+    if (!videoId) return;
+    const collectionId = collection.id;
+    const videoAlreadyExists = [...(snippets[collectionId] ?? []), ...(persistedSnippets[collectionId] ?? [])]
+      .some((snippet) => snippet.videoId === videoId);
+    if (excludeExistingCollectionVideos[collectionId] !== false && videoAlreadyExists) {
+      setUrlSearchResults((current) => ({
+        ...current,
+        [collectionId]: { ...result, status: "already-in-collection" },
+      }));
+      return;
+    }
+
+    const snippet: CollectionSnippet = {
+      id: `new:${crypto.randomUUID()}`,
+      collectionId,
+      videoId,
+      songTitle: videoId,
+      lineText: "",
+      start: Number.NaN,
+      duration: Number.NaN,
+    };
+    setCollectionSaveErrorId(null);
+    setRemoveMinimumId(null);
+    setSnippets((current) => ({ ...current, [collectionId]: [...(current[collectionId] ?? []), snippet] }));
+    setUrlSearchResults((current) => ({
+      ...current,
+      [collectionId]: { ...result, status: "manual-added" },
+    }));
+  }
+
+  async function searchSpecificVideo(event: FormEvent<HTMLFormElement>, collection: Collection) {
+    event.preventDefault();
+    const collectionId = collection.id;
+    const videoId = extractVideoId(youtubeUrlDrafts[collectionId] ?? "");
+    const searchPhrase = (urlSearchPhrases[collectionId] ?? "").trim();
+    if (!videoId) {
+      setUrlSearchResults((current) => ({
+        ...current,
+        [collectionId]: { status: "invalid-video", videoId: null, matches: [] },
+      }));
+      return;
+    }
+    if (!searchPhrase) {
+      setUrlSearchResults((current) => ({
+        ...current,
+        [collectionId]: { status: "invalid-phrase", videoId, matches: [] },
+      }));
+      return;
+    }
+
+    setUrlSearchingCollectionId(collectionId);
+    setUrlSearchResults((current) => ({
+      ...current,
+      [collectionId]: { status: "idle", videoId, matches: [] },
+    }));
+    try {
+      const response = await fetch(
+        `/api/transcript?videoId=${encodeURIComponent(videoId)}&lang=${encodeURIComponent(collection.sourceLanguage)}`,
+        { cache: "no-store" },
+      );
+      const payload: unknown = await response.json().catch(() => null);
+      if (response.status === 404) {
+        setUrlSearchResults((current) => ({
+          ...current,
+          [collectionId]: { status: "no-subtitles", videoId, matches: [] },
+        }));
+        return;
+      }
+      if (!response.ok || !isTranscript(payload)) throw new Error("TRANSCRIPT_SEARCH_FAILED");
+
+      if (payload.length === 0) {
+        setUrlSearchResults((current) => ({
+          ...current,
+          [collectionId]: { status: "no-subtitles", videoId, matches: [] },
+        }));
+        return;
+      }
+      const matcher = createPhraseMatcher(searchPhrase);
+      const matches = payload
+        .filter((line) => matcher.test(line.text))
+        .map(({ text, start, duration }) => ({ text, start, duration }));
+      if (matches.length === 0) {
+        setUrlSearchResults((current) => ({
+          ...current,
+          [collectionId]: { status: "no-matches", videoId, matches: [] },
+        }));
+        return;
+      }
+      if (matches.length === 1) {
+        addUrlMatch(collection, videoId, matches[0], matches);
+        return;
+      }
+      setUrlSearchResults((current) => ({
+        ...current,
+        [collectionId]: { status: "idle", videoId, matches },
+      }));
+    } catch (error) {
+      console.error("[my-collections] Could not search a specific video transcript.", {
+        errorType: error instanceof Error ? error.name : "UnknownError",
+      });
+      setUrlSearchResults((current) => ({
+        ...current,
+        [collectionId]: { status: "failed", videoId, matches: [] },
+      }));
+    } finally {
+      setUrlSearchingCollectionId(null);
+    }
+  }
+
   function collectionHasUnsavedChanges(collectionId: string): boolean {
     const collection = collections.find((item) => item.id === collectionId);
     if (collection && (collectionTitles[collectionId] ?? collection.title).trim() !== collection.title) return true;
@@ -468,7 +666,7 @@ export default function MyCollectionsPage() {
   }
 
   async function saveCollectionChanges(collection: Collection) {
-    if (savingCollectionId || addingSnippetsCollectionId) return;
+    if (savingCollectionId || addingSnippetsCollectionId || urlSearchingCollectionId) return;
     const collectionId = collection.id;
     const current = snippets[collectionId] ?? [];
     const persisted = persistedSnippets[collectionId] ?? [];
@@ -789,7 +987,9 @@ export default function MyCollectionsPage() {
             <p role="status" className="text-muted-foreground">{t("collections.loading")}</p>
           ) : collections.length > 0 ? (
             <ul className="space-y-2">
-              {collections.map((collection) => (
+              {collections.map((collection) => {
+                const urlSearch = urlSearchResults[collection.id] ?? EMPTY_URL_SEARCH;
+                return (
                 <li key={collection.id}>
                   <details className="group rounded-md border bg-card" onToggle={(event) => {
                     const isOpen = event.currentTarget.open;
@@ -846,28 +1046,127 @@ export default function MyCollectionsPage() {
                           placeholder={t("collections.searchPhrasePlaceholder")}
                           aria-label={t("collections.searchPhrasePlaceholder")}
                           className="h-10 min-w-[220px] flex-1 rounded-md border bg-background px-3"
-                          disabled={savingCollectionId === collection.id || addingSnippetsCollectionId === collection.id}
+                          disabled={savingCollectionId === collection.id || addingSnippetsCollectionId === collection.id || urlSearchingCollectionId !== null}
                         />
                         <label className="flex basis-full items-center gap-2 text-sm text-muted-foreground">
                           <input
                             type="checkbox"
                             checked={excludeExistingCollectionVideos[collection.id] !== false}
                             onChange={(event) => setExcludeExistingCollectionVideos((previous) => ({ ...previous, [collection.id]: event.target.checked }))}
-                            disabled={savingCollectionId === collection.id || addingSnippetsCollectionId === collection.id}
+                            disabled={savingCollectionId === collection.id || addingSnippetsCollectionId === collection.id || urlSearchingCollectionId !== null}
                             className="size-4 accent-primary"
                           />
                           {t("collections.excludeExistingVideos")}
                         </label>
                         <button
                           type="submit"
-                          disabled={!collectionSearchPhrase[collection.id]?.trim() || savingCollectionId !== null || addingSnippetsCollectionId !== null}
+                          disabled={!collectionSearchPhrase[collection.id]?.trim() || savingCollectionId !== null || addingSnippetsCollectionId !== null || urlSearchingCollectionId !== null}
                           className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
                         >
                           {addingSnippetsCollectionId === collection.id ? (
                             <><Loader2 className="mr-2 inline size-4 animate-spin" aria-hidden="true" />{t("collections.searchingSnippets")}</>
                           ) : t("collections.addFiveMore", { count: SNIPPET_BATCH_SIZE })}
                         </button>
+                        <button
+                          type="button"
+                          aria-expanded={urlSearchFormsOpen[collection.id] === true}
+                          aria-controls={`collection-url-search-${collection.id}`}
+                          onClick={() => toggleUrlSearchForm(collection)}
+                          disabled={savingCollectionId !== null || addingSnippetsCollectionId !== null || urlSearchingCollectionId !== null}
+                          className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                        >
+                          {t("collections.urlAddButton")}
+                        </button>
                       </form>
+                      {urlSearchFormsOpen[collection.id] && (
+                        <form
+                          id={`collection-url-search-${collection.id}`}
+                          onSubmit={(event) => void searchSpecificVideo(event, collection)}
+                          className="mt-3 space-y-2 rounded-md border bg-muted/30 p-3"
+                        >
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <div className="min-w-0">
+                              <label className="mb-1 block text-sm font-medium" htmlFor={`collection-video-url-${collection.id}`}>
+                                {t("collections.urlInputLabel")}
+                              </label>
+                              <input
+                                id={`collection-video-url-${collection.id}`}
+                                type="text"
+                                value={youtubeUrlDrafts[collection.id] ?? ""}
+                                onChange={(event) => setYoutubeUrlDrafts((current) => ({ ...current, [collection.id]: event.target.value }))}
+                                required
+                                disabled={urlSearchingCollectionId !== null || savingCollectionId !== null}
+                                className="h-9 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <label className="mb-1 block text-sm font-medium" htmlFor={`collection-video-phrase-${collection.id}`}>
+                                {t("collections.urlSearchPhraseLabel")}
+                              </label>
+                              <input
+                                id={`collection-video-phrase-${collection.id}`}
+                                type="search"
+                                value={urlSearchPhrases[collection.id] ?? ""}
+                                onChange={(event) => setUrlSearchPhrases((current) => ({ ...current, [collection.id]: event.target.value }))}
+                                maxLength={100}
+                                required
+                                disabled={urlSearchingCollectionId !== null || savingCollectionId !== null}
+                                className="h-9 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
+                              />
+                            </div>
+                          </div>
+                          <button
+                            type="submit"
+                            disabled={urlSearchingCollectionId !== null || savingCollectionId !== null || addingSnippetsCollectionId !== null}
+                            className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                          >
+                            {urlSearchingCollectionId === collection.id
+                              ? <><Loader2 className="mr-2 inline size-4 animate-spin" aria-hidden="true" />{t("collections.searchingSnippets")}</>
+                              : t("collections.urlFindSnippet")}
+                          </button>
+                          {urlSearch.status === "invalid-video" && <p role="alert" className="text-sm text-destructive">{t("collections.urlInvalidVideo")}</p>}
+                          {urlSearch.status === "invalid-phrase" && <p role="alert" className="text-sm text-destructive">{t("collections.urlEmptyPhrase")}</p>}
+                          {urlSearch.status === "no-subtitles" && <p role="status" className="text-sm text-muted-foreground">{t("collections.urlNoSubtitles")}</p>}
+                          {urlSearch.status === "no-matches" && <p role="status" className="text-sm text-muted-foreground">{t("collections.urlNoMatches")}</p>}
+                          {urlSearch.status === "failed" && <p role="alert" className="text-sm text-destructive">{t("collections.urlSearchFailed")}</p>}
+                          {urlSearch.status === "added" && <p role="status" className="text-sm text-emerald-600">{t("collections.urlAdded")}</p>}
+                          {urlSearch.status === "manual-added" && <p role="status" className="text-sm text-emerald-600">{t("collections.urlManualAdded")}</p>}
+                          {urlSearch.status === "already-in-collection" && <p role="status" className="text-sm text-muted-foreground">{t("collections.urlAlreadyInCollection")}</p>}
+                          {urlSearch.matches.length > 1 && <p role="status" className="text-sm text-muted-foreground">{t("collections.urlChooseMatch")}</p>}
+                          {urlSearch.matches.length > 0 && urlSearch.videoId && (
+                            <ul className="max-h-40 space-y-1 overflow-y-auto" aria-label={t("collections.urlChooseMatch")}>
+                              {urlSearch.matches.map((match, index) => (
+                                <li key={`${match.start}:${index}`}>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (urlSearch.videoId) addUrlMatch(collection, urlSearch.videoId, match, urlSearch.matches);
+                                    }}
+                                    disabled={urlSearchingCollectionId !== null || savingCollectionId !== null || addingSnippetsCollectionId !== null}
+                                    className="flex w-full min-w-0 items-start gap-2 rounded px-2 py-1 text-left text-sm hover:bg-muted disabled:opacity-50"
+                                  >
+                                    <span className="shrink-0 text-muted-foreground">{match.start.toFixed(1)} s</span>
+                                    <span className="min-w-0 flex-1">{match.text}</span>
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {(urlSearch.status === "no-subtitles" ||
+                            urlSearch.status === "no-matches" ||
+                            (urlSearch.status === "already-in-collection" && urlSearch.matches.length === 0)) &&
+                            urlSearch.videoId && (
+                              <button
+                                type="button"
+                                onClick={() => addManualUrlSnippet(collection, urlSearch)}
+                                disabled={urlSearchingCollectionId !== null || savingCollectionId !== null || addingSnippetsCollectionId !== null}
+                                className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                              >
+                                {t("collections.urlAddManual")}
+                              </button>
+                            )}
+                        </form>
+                      )}
                       {collectionAddErrorId === collection.id && <p role="alert" className="mt-2 text-sm text-destructive">{t("collections.searchError")}</p>}
                       {collectionAddNoResultsId === collection.id && <p role="status" className="mt-2 text-sm text-muted-foreground">{t("collections.noSnippetsFound")}</p>}
                       {collectionAddWarningId === collection.id && <p role="status" className="mt-2 text-sm text-muted-foreground">{t("collections.youtubeWarning")}</p>}
@@ -938,7 +1237,7 @@ export default function MyCollectionsPage() {
                       )}
                       <button
                         type="button"
-                        disabled={savingCollectionId !== null || addingSnippetsCollectionId !== null || !collectionHasUnsavedChanges(collection.id)}
+                        disabled={savingCollectionId !== null || addingSnippetsCollectionId !== null || urlSearchingCollectionId !== null || !collectionHasUnsavedChanges(collection.id)}
                         onClick={() => void saveCollectionChanges(collection)}
                         className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
                       >
@@ -950,7 +1249,8 @@ export default function MyCollectionsPage() {
                     </div>}
                   </details>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           ) : !loadError ? (
             <p className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">{t("collections.empty")}</p>
