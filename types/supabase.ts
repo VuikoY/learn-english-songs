@@ -197,6 +197,11 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"unknown_words": {
+                  Row: { correct_streak: number; created_at: string; id: string; line_id: string; next_review_at: string; updated_at: string; user_id: string; video_id: string; words: string[] }
+                  Insert: { correct_streak?: number; created_at?: string; id?: string; line_id: string; next_review_at?: string; updated_at?: string; user_id: string; video_id: string; words: string[] }
+                  Update: { correct_streak?: number; created_at?: string; id?: string; line_id?: string; next_review_at?: string; updated_at?: string; user_id?: string; video_id?: string; words?: string[] }
+                  Relationships: []
                 },"user_mistakes": {
                   Row: { correct_streak: number; created_at: string; id: string; line_id: string; next_review_at: string; updated_at: string; user_id: string; video_id: string }
                   Insert: { correct_streak?: number; created_at?: string; id?: string; line_id: string; next_review_at?: string; updated_at?: string; user_id: string; video_id: string }

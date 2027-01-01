@@ -11,10 +11,10 @@ import { getMistakeCounts, type MistakeCounts } from "@/lib/game/mistakes";
 import { useMistakeTracking } from "@/context/MistakeTrackingContext";
 
 type Plan = {
-  config: { daily_words_goal: number; mistakes_enabled: boolean; media_enabled: boolean; collection_enabled: boolean; sprint_enabled: boolean };
+  config: { daily_words_goal: number; mistakes_enabled: boolean; media_enabled: boolean; collection_enabled: boolean; sprint_enabled: boolean; include_unknown_words: boolean };
   today: { date: string; media_done: boolean; collection_done: boolean; sprint_done: boolean };
 };
-const fallback: Plan = { config: { daily_words_goal: 300, mistakes_enabled: true, media_enabled: true, collection_enabled: true, sprint_enabled: true }, today: { date: "", media_done: false, collection_done: false, sprint_done: false } };
+const fallback: Plan = { config: { daily_words_goal: 300, mistakes_enabled: true, media_enabled: true, collection_enabled: true, sprint_enabled: true, include_unknown_words: false }, today: { date: "", media_done: false, collection_done: false, sprint_done: false } };
 
 export default function DailyPlanCard({ compact = false, onClose }: { compact?: boolean; onClose?: () => void }) {
   const { t, sourceLanguage } = useLanguage();

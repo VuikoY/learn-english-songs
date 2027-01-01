@@ -1,8 +1,8 @@
 ﻿import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-type Plan = { config: { daily_words_goal: number; mistakes_enabled: boolean; media_enabled: boolean; collection_enabled: boolean; sprint_enabled: boolean }; today: { date: string; media_done: boolean; collection_done: boolean; sprint_done: boolean } };
-const defaults = (date: string): Plan => ({ config: { daily_words_goal: 300, mistakes_enabled: true, media_enabled: true, collection_enabled: true, sprint_enabled: true }, today: { date, media_done: false, collection_done: false, sprint_done: false } });
+type Plan = { config: { daily_words_goal: number; mistakes_enabled: boolean; media_enabled: boolean; collection_enabled: boolean; sprint_enabled: boolean; include_unknown_words: boolean }; today: { date: string; media_done: boolean; collection_done: boolean; sprint_done: boolean } };
+const defaults = (date: string): Plan => ({ config: { daily_words_goal: 300, mistakes_enabled: true, media_enabled: true, collection_enabled: true, sprint_enabled: true, include_unknown_words: false }, today: { date, media_done: false, collection_done: false, sprint_done: false } });
 const day = () => new Date().toISOString().slice(0, 10);
 async function account() {
   const db = await createSupabaseServerClient();
@@ -16,7 +16,7 @@ function normalized(value: unknown): Plan {
   const raw = value as Partial<Plan>;
   const config = raw.config ?? base.config;
   const today = raw.today ?? base.today;
-  return { config: { daily_words_goal: [100, 300, 700].includes(config.daily_words_goal) ? config.daily_words_goal : 300, mistakes_enabled: config.mistakes_enabled !== false, media_enabled: config.media_enabled !== false, collection_enabled: config.collection_enabled !== false, sprint_enabled: config.sprint_enabled !== false }, today: today.date === day() ? { date: day(), media_done: today.media_done === true, collection_done: today.collection_done === true, sprint_done: today.sprint_done === true } : base.today };
+  return { config: { daily_words_goal: [100, 300, 700].includes(config.daily_words_goal) ? config.daily_words_goal : 300, mistakes_enabled: config.mistakes_enabled !== false, media_enabled: config.media_enabled !== false, collection_enabled: config.collection_enabled !== false, sprint_enabled: config.sprint_enabled !== false, include_unknown_words: config.include_unknown_words === true }, today: today.date === day() ? { date: day(), media_done: today.media_done === true, collection_done: today.collection_done === true, sprint_done: today.sprint_done === true } : base.today };
 }
 export async function GET() {
   const auth = await account();

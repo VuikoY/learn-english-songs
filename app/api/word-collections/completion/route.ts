@@ -132,7 +132,7 @@ export async function POST(request: Request) {
   const current = settings?.learning_plan && typeof settings.learning_plan === "object" ? settings.learning_plan as Record<string, unknown> : {};
   const oldToday = current.today && typeof current.today === "object" ? current.today as Record<string, unknown> : {};
   const date = new Date().toISOString().slice(0, 10);
-  const learningPlan = { config: current.config ?? { daily_words_goal: 300, mistakes_enabled: true, media_enabled: true, collection_enabled: true, sprint_enabled: true }, today: { date, media_done: date === oldToday.date && oldToday.media_done === true, collection_done: true, sprint_done: date === oldToday.date && oldToday.sprint_done === true } } as NonNullable<Json>;
+  const learningPlan = { config: current.config ?? { daily_words_goal: 300, mistakes_enabled: true, media_enabled: true, collection_enabled: true, sprint_enabled: true, include_unknown_words: false }, today: { date, media_done: date === oldToday.date && oldToday.media_done === true, collection_done: true, sprint_done: date === oldToday.date && oldToday.sprint_done === true } } as NonNullable<Json>;
   await auth.db.from("user_settings").upsert({ user_id: auth.user.id, learning_plan: learningPlan }, { onConflict: "user_id" });
   return NextResponse.json({ completed: true, collectionId });
 }
