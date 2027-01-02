@@ -9,6 +9,7 @@ import type { LanguageSettings } from "@/types/game";
 import AchievementToast from "@/components/AchievementToast";
 import PostHogProvider from "@/components/PostHogProvider";
 import { MistakeTrackingProvider } from "@/context/MistakeTrackingContext";
+import CookieConsentBanner from "@/components/CookieConsentBanner";
 
 export default function Providers({
   children,
@@ -37,6 +38,7 @@ export default function Providers({
             <MistakeTrackingProvider>
               {children}
               <AchievementToast />
+              <CookieConsentBanner />
             </MistakeTrackingProvider>
           </TrainingStatsProvider>
         </DailyWordCounterProvider>
