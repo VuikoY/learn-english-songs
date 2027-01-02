@@ -7,7 +7,7 @@ export type UnknownWordCounts = {
   resolved_unknown_words_count: number;
 };
 
-export type UnknownWordReviewResult = {
+type UnknownWordReviewResult = {
   correct_streak: number;
   resolved: boolean;
   total_count: number;

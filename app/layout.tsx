@@ -21,8 +21,27 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "LingoMix — language learning with phrases and media",
-  description: "Practice languages with phrases from songs, videos, and collections.",
+  metadataBase: new URL("https://learn-english-songs.vercel.app"),
+  title: "LingoMix — Learn languages with real YouTube clips",
+  description: "Interactive sprints, mistake review, and active vocabulary powered by short YouTube clips.",
+  icons: {
+    icon: [
+      { url: "/favicon.ico" },
+      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png" }],
+  },
+  manifest: "/site.webmanifest",
+  openGraph: {
+    title: "LingoMix — Learn languages with real YouTube clips",
+    description: "Interactive sprints, mistake review, and active vocabulary powered by short YouTube clips.",
+    type: "website",
+    images: ["/og-image.jpg"],
+  },
+  twitter: {
+    card: "summary_large_image",
+  },
   robots: {
     index: false,
     follow: false,
