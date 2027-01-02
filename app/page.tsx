@@ -44,7 +44,7 @@ export default async function HomePage() {
   return (
     <main className="home-course-layout mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 pb-8 pt-1 sm:px-4 sm:pt-6 xl:gap-4">
       <LearningPageSidebar side="left" />
-      <div className="w-full min-w-0 max-w-3xl xl:col-start-2 xl:row-start-1 xl:justify-self-center"><PhraseMixGame fallbackPreviewMedia={roundFallbackMedia} /></div>
+      <div className="w-full min-w-0 max-w-3xl xl:col-start-2 xl:row-start-1 xl:justify-self-center"><PhraseMixGame fallbackPreviewMedia={roundFallbackMedia} skipFirstAutoPlay /></div>
       <LearningPageSidebar side="right" />
       <div className="xl:col-start-2 xl:col-span-1"><PhraseMixSeoSection heroMedia={heroMedia} popularMedia={popularMedia} randomPreviewMedia={randomPreviewMedia} /></div>
     </main>

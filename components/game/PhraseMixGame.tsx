@@ -130,6 +130,7 @@ type PhraseMixGameProps = {
   courseMix?: CourseMixConfig;
   mistakeMix?: MistakeMixConfig;
   fallbackPreviewMedia?: { youtubeId: string; title: string }[];
+  skipFirstAutoPlay?: boolean;
 };
 
 const ONLY_FAVORITES_KEY = "lingo-clips:phrase-mix-only-favorites:v1";
@@ -178,7 +179,7 @@ function createSessionId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMedia = [] }: PhraseMixGameProps = {}) {
+export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMedia = [], skipFirstAutoPlay = false }: PhraseMixGameProps = {}) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { t, sourceLanguage, targetLanguage } = useLanguage();
@@ -282,6 +283,7 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
   const handledUnavailablePlayerRef = useRef<string | null>(null);
   const unavailableVideoIdsRef = useRef(new Set<string>());
   const autoPlayedPhraseRef = useRef<string | null>(null);
+  const firstPhraseAutoPlaySkippedRef = useRef(false);
   const courseRoundKeyRef = useRef<string | null>(null);
   const courseIndexRef = useRef(0);
   const courseResultsRef = useRef<CourseMixPhraseResult[]>([]);
@@ -1337,12 +1339,18 @@ export default function PhraseMixGame({ courseMix, mistakeMix, fallbackPreviewMe
   }, [phrase, playerReady, rewardReady]);
 
   useEffect(() => {
-    if (!phrase || phrase.activeRecall || !playerReady || loadingPhrase || transcriptEditOpen) return;
+    if (!phrase || loadingPhrase || transcriptEditOpen) return;
     const phraseKey = String(phraseInstanceId);
     if (autoPlayedPhraseRef.current === phraseKey) return;
+    if (skipFirstAutoPlay && !firstPhraseAutoPlaySkippedRef.current) {
+      firstPhraseAutoPlaySkippedRef.current = true;
+      autoPlayedPhraseRef.current = phraseKey;
+      return;
+    }
+    if (phrase.activeRecall || !playerReady) return;
     autoPlayedPhraseRef.current = phraseKey;
     replayPhrase();
-  }, [loadingPhrase, phrase, phraseInstanceId, playerReady, replayPhrase, transcriptEditOpen]);
+  }, [loadingPhrase, phrase, phraseInstanceId, playerReady, replayPhrase, skipFirstAutoPlay, transcriptEditOpen]);
 
   const finishPhrase = useCallback((answeredCorrectly: boolean) => {
     if (!phrase) return;

@@ -106,6 +106,7 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
   const [keyboardWarningVisible, setKeyboardWarningVisible] = useState(false);
   const [keyboardWarningFaded, setKeyboardWarningFaded] = useState(false);
   const playerRef = useRef<PlayerHandle>(null);
+  const answerInputRef = useRef<HTMLInputElement>(null);
   const wrongAttemptCountRef = useRef(0);
   const phraseHadMistakeRef = useRef(false);
   const answerProcessingRef = useRef(false);
@@ -134,6 +135,7 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
   const totalWords = initialPhrases.reduce((total, phrase) => total + phrase.words.length, 0);
   const accuracy = attemptCount === 0 ? 100 : Math.round((correctCount / attemptCount) * 100);
   const progressPercent = totalWords === 0 ? 100 : Math.min(100, (completedWords / totalWords) * 100);
+  const answerDisabled = authLoading || isSavingReview || feedback === "incorrect";
   const focusOrder = (order: number) => {
     if (!focusMode) return "";
     switch (order) {
@@ -147,6 +149,14 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
       default: return "";
     }
   };
+
+  useEffect(() => {
+    if (answerDisabled) return;
+    const timeoutId = window.setTimeout(() => {
+      answerInputRef.current?.focus({ preventScroll: true });
+    }, 50);
+    return () => window.clearTimeout(timeoutId);
+  }, [activePhrase?.id, answerDisabled, playerReady, wordIndex]);
 
   const showKeyboardWarning = useCallback(() => {
     setKeyboardWarningVisible(true);
@@ -606,6 +616,7 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
         <form onSubmit={(event) => void handleSubmit(event)} className="mt-4 flex flex-col gap-2 sm:flex-row">
           <label className="sr-only" htmlFor="unknown-word-answer">{t("unknownWords.answerLabel")}</label>
           <input
+            ref={answerInputRef}
             id="unknown-word-answer"
             type="text"
             autoComplete="off"
@@ -626,7 +637,7 @@ export default function UnknownWordsReview({ initialPhrases, loadError }: Props)
               }
             }}
             placeholder={t("unknownWords.answerPlaceholder")}
-            disabled={authLoading || isSavingReview || feedback === "incorrect"}
+            disabled={answerDisabled}
             className="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <Button type="submit" disabled={authLoading || isSavingReview || feedback === "incorrect" || !answer.trim()}>{t("unknownWords.check")}</Button>
